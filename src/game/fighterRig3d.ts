@@ -1018,15 +1018,6 @@ export function updateFighterPose3D(
   rig.ragdollGroup.visible = false;
   rig.hitboxGroup.visible = showHitboxes && groundPosition === 'STANDING';
 
-  // Hit flash tint
-  if (state.hitFlash > 0) {
-    rig.skinMat.emissive.set(state.flashColor);
-    rig.skinMat.emissiveIntensity = Math.min(0.85, state.hitFlash * 4.5);
-  } else {
-    rig.skinMat.emissive.setHex(0x000000);
-    rig.skinMat.emissiveIntensity = 0;
-  }
-
   // Progressive facial swelling & cuts
   const sw = state.faceSwelling;
   rig.swellLeft.visible = sw > 0.12;
@@ -1082,7 +1073,11 @@ export function updateFighterPose3D(
   rig.pelvis.rotation.set(pose.pelvisRot.x, pose.pelvisRot.y, pose.pelvisRot.z);
 
   rig.torsoGroup.rotation.set(pose.torsoRot.x, pose.torsoRot.y, pose.torsoRot.z);
-  rig.headGroup.rotation.set(pose.headRot.x, pose.headRot.y, pose.headRot.z);
+  rig.headGroup.rotation.set(
+    pose.headRot.x - state.headRecoil * 0.48,
+    pose.headRot.y,
+    pose.headRot.z
+  );
 
   rig.leadArm.upper.rotation.set(pose.leadUpperArm.x, pose.leadUpperArm.y, pose.leadUpperArm.z);
   rig.leadArm.lower.rotation.set(pose.leadLowerArm.x, pose.leadLowerArm.y, pose.leadLowerArm.z);
