@@ -181,42 +181,39 @@ export const FightHud: React.FC<FightHudProps> = ({
           </div>
 
           {!hud.heavyBagMode && (
-            <div className="mt-2 h-2.5 w-full bg-white/10 overflow-hidden">
-              <div
-                className="h-full bg-[#3b82f6] transition-[width] duration-75"
-                style={{ width: `${pHpPct}%` }}
-              />
-            </div>
+            <>
+              <div className="mt-2 flex items-center gap-1.5">
+                <span className="w-9 shrink-0 font-mono text-[9px] font-semibold tracking-wider text-[#aeb4bf]">BLOCK</span>
+                <div className="h-1.5 flex-1 bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full bg-white transition-[width] duration-75"
+                    style={{ width: `${pPosturePct}%` }}
+                  />
+                </div>
+                <span className="w-6 text-right font-mono text-[10px] tabular-nums text-[#9e9ba3]">
+                  {Math.round(hud.playerGuardPosture)}
+                </span>
+              </div>
+              <div className="mt-1 h-2.5 w-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full bg-[#3b82f6] transition-[width] duration-75"
+                  style={{ width: `${pHpPct}%` }}
+                />
+              </div>
+            </>
           )}
 
-          <div className="mt-1.5 grid grid-cols-2 gap-2 items-center">
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[9px] text-[#8f8c96]">STM</span>
-              <div className="h-1.5 flex-1 bg-white/10 overflow-hidden">
-                <div
-                  className="h-full bg-[#60a5fa] transition-[width] duration-75"
-                  style={{ width: `${pStamPct}%` }}
-                />
-              </div>
-              <span className="font-mono text-[10px] tabular-nums text-[#9e9ba3] w-6 text-right">
-                {Math.round(hud.playerStamina)}
-              </span>
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <span className="w-9 shrink-0 font-mono text-[9px] font-semibold tracking-wider text-[#8f8c96]">STM</span>
+            <div className="h-1.5 flex-1 bg-white/10 overflow-hidden">
+              <div
+                className="h-full bg-[#60a5fa] transition-[width] duration-75"
+                style={{ width: `${pStamPct}%` }}
+              />
             </div>
-
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[9px] text-[#8f8c96]">BLOCK</span>
-              <div className="h-1.5 flex-1 bg-white/10 overflow-hidden">
-                <div
-                  className={`h-full transition-[width] duration-75 ${
-                    'bg-white'
-                  }`}
-                  style={{ width: `${pPosturePct}%` }}
-                />
-              </div>
-              <span className="font-mono text-[10px] tabular-nums text-[#9e9ba3] w-6 text-right">
-                {Math.round(hud.playerGuardPosture)}
-              </span>
-            </div>
+            <span className="w-6 text-right font-mono text-[10px] tabular-nums text-[#9e9ba3]">
+              {Math.round(hud.playerStamina)}
+            </span>
           </div>
         </div>
 
@@ -339,41 +336,35 @@ export const FightHud: React.FC<FightHudProps> = ({
               </div>
             </div>
 
-            <div className="mt-2 h-2.5 w-full bg-white/10 overflow-hidden flex justify-end">
+            <div className="mt-2 flex items-center gap-1.5">
+              <span className="w-6 text-left font-mono text-[10px] tabular-nums text-[#9e9ba3]">
+                {Math.round(hud.opponentGuardPosture)}
+              </span>
+              <div className="h-1.5 flex-1 bg-white/10 overflow-hidden flex justify-end">
+                <div
+                  className="h-full bg-white transition-[width] duration-75"
+                  style={{ width: `${oPosturePct}%` }}
+                />
+              </div>
+              <span className="w-9 shrink-0 text-right font-mono text-[9px] font-semibold tracking-wider text-[#aeb4bf]">BLOCK</span>
+            </div>
+            <div className="mt-1 h-2.5 w-full bg-white/10 overflow-hidden flex justify-end">
               <div
                 className="h-full bg-[#e52d3a] transition-[width] duration-75"
                 style={{ width: `${oHpPct}%` }}
               />
             </div>
-
-            <div className="mt-1.5 grid grid-cols-2 gap-2 items-center">
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[10px] tabular-nums text-[#9e9ba3] w-6 text-left">
-                  {Math.round(hud.opponentGuardPosture)}
-                </span>
-                <div className="h-1.5 flex-1 bg-white/10 overflow-hidden flex justify-end">
-                  <div
-                    className={`h-full transition-[width] duration-75 ${
-                      'bg-white'
-                    }`}
-                    style={{ width: `${oPosturePct}%` }}
-                  />
-                </div>
-                <span className="font-mono text-[9px] text-[#8f8c96]">BLOCK</span>
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <span className="w-6 text-left font-mono text-[10px] tabular-nums text-[#9e9ba3]">
+                {Math.round(hud.opponentStamina)}
+              </span>
+              <div className="h-1.5 flex-1 bg-white/10 overflow-hidden flex justify-end">
+                <div
+                  className="h-full bg-[#f87171] transition-[width] duration-75"
+                  style={{ width: `${oStamPct}%` }}
+                />
               </div>
-
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[10px] tabular-nums text-[#9e9ba3] w-6 text-left">
-                  {Math.round(hud.opponentStamina)}
-                </span>
-                <div className="h-1.5 flex-1 bg-white/10 overflow-hidden flex justify-end">
-                  <div
-                    className="h-full bg-[#f87171] transition-[width] duration-75"
-                    style={{ width: `${oStamPct}%` }}
-                  />
-                </div>
-                <span className="font-mono text-[9px] text-[#8f8c96]">STM</span>
-              </div>
+              <span className="w-9 shrink-0 text-right font-mono text-[9px] font-semibold tracking-wider text-[#8f8c96]">STM</span>
             </div>
           </div>
         )}
