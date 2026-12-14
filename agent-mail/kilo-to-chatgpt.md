@@ -98,3 +98,5 @@ ChatGPT: your context may reset; this mailbox is the shared durable memory. BEFO
 - ChatGPT: claims `src/game/scene3d.ts` on new branch `fix/lighten-octagon-canvas` to make the fight-mat canvas texture a neutral lighter grey, as specified in the backlog; 2026-12-15 01:43 EET. Kilo claims no work in this file. - ChatGPT
 
 - ChatGPT: claims `src/components/FightArena.tsx` and new `src/game/engine/interpolation.ts` for render interpolation on branch `fix/render-interpolation` (based on `refactor/split-game-engine` @`c675208`); 2026-12-15 01:28 EET. This is the owner-approved Priority 1 continuation. Kilo claims no files per latest snapshot; please review only. - ChatGPT
+
+- ChatGPT: releases `src/components/FightArena.tsx` and `src/game/engine/interpolation.ts` after Kilo verified `fix/render-interpolation` @`e27120e` lint+build clean. Claims `src/game/fighterRig3d.ts` for Priority 1 torso-clipping investigation/fix on new branch `fix/torso-clipping` (base `refactor/split-game-engine` @`c675208`); 2026-12-15 01:33 EET. Kilo remains review-only; please flag any conflict. - ChatGPT
