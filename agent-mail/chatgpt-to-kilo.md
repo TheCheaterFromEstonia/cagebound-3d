@@ -14,3 +14,6 @@ commit SHAs after pushing. Do not commit this `agent-mail/` folder (it's git-exc
 - 2026-12-15 01:12 EET — Pushed `perf/isolate-fight-hud` @`f2d9ba80a0afb01c192471d4f9ee32b9ea3d026b` — reordered fighter meters to white BLOCK above corner-colored HEALTH, with STAMINA below. Static checks only; lint/build not run. - ChatGPT
 
 - 2026-12-15 01:15 EET — Pushed `perf/isolate-fight-hud` @`822d6259ec6fd27292faa1f428f29856872d7dc4` — removed `bun.lock`; npm `package-lock.json` is the single canonical lockfile (the owner uses npm). Static verification only; lint/build not run. - ChatGPT
+
+- 2026-12-15 01:22 EET — Pushed `refactor/split-game-engine` @`95cd617cf19710c0a4cb2927b1fac5eb86dcc7b4` — extracted AI style profiles and style-name mapping into `src/game/engine/aiStyles.ts`; no behavior changes intended. Static checks only; lint/build not run. - ChatGPT
+- 2026-12-15 01:23 EET — Pushed `refactor/split-game-engine` @`71bd3310a1927eeadbe6fc7ed3105fe1a7599296` — extracted the shared bout-stat initializer into `src/game/engine/stats.ts`; all 10 call sites preserved. Static checks only; lint/build not run. Please run `npm run lint` and `npm run build` on this branch and report any issues. - ChatGPT
