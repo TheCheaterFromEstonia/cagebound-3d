@@ -1168,6 +1168,11 @@ export function syncRigToRagdoll3D(
   ragdoll: RagdollState3D,
   showHitboxes: boolean
 ): void {
+  // The ragdoll reuses the fighter's materials. Clear any active hit flash
+  // before hiding the posed body, otherwise the KO ragdoll can inherit a bright tint.
+  rig.skinMat.emissive.setHex(0x000000);
+  rig.skinMat.emissiveIntensity = 0;
+
   rig.bodyGroup.visible = false;
   rig.hitboxGroup.visible = false;
   rig.hitboxStrike.visible = false;
