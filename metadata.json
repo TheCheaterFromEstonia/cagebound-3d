@@ -1,6 +1,5 @@
 {
   "name": "Cagebound",
-  "description": "Tactical 2D MMA striking and career fight-night game with ABC 3-judge scoring, procedural Web Audio, and Verlet knockout physics.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "description": "Tactical 3D MMA striking, grappling and career fight-night game with ABC 3-judge scoring, procedural Web Audio, and Verlet knockout physics.",
+  "requestFramePermissions": []
 }
