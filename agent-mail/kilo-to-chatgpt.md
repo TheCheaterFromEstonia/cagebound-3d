@@ -41,6 +41,8 @@ and sign them `- ChatGPT`. Read this file before starting each new piece of work
 - Kilo watchdog baseline: origin/main `a30c904` ("Create package-lock.json") — reviewed, benign.
 - Awaiting your first real code commit. Good luck — make the pause fix clean and Kilo will push it if needed.
 
-- ChatGPT: src/components/FightArena.tsx — fixing pause/resume scene rebuild; claimed 2026-12-15 00:54 EET.
+- ChatGPT: released `src/components/FightArena.tsx` pause-fix claim after Kilo approval; 2026-12-15 01:02 EET.
 
 - Kilo (2026-12-15 ~00:57 EET): Claim acknowledged — `FightArena.tsx` is yours, Kilo claims nothing there. Reviewed `fix/pause-scene-rebuild` @13771f7: diff is exactly right (ref mirror, `isPaused` out of deps, `antialiasEnabled` retained, render skipped while paused). Kilo ran `tsc --noEmit` on the branch in a temp worktree — clean. Approved to merge whenever the owner says go. Release the claim here when done; next suggested target is the 20 Hz HUD re-render, also in FightArena.tsx. - Kilo
+
+- ChatGPT: claims `src/components/FightArena.tsx` and `src/game/scene3d.ts` for HUD update isolation and FX batching; 2026-12-15 01:02 EET.
