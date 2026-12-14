@@ -21,7 +21,6 @@ import {
   CareerProfile,
   CareerStats,
   GameSettings,
-  HudSnapshot,
   ScreenState,
 } from './game/types';
 
@@ -38,8 +37,6 @@ export default function App() {
     engineRef.current = new CageboundEngine(career, settings);
   }
   const engine = engineRef.current;
-
-  const [hud, setHud] = useState<HudSnapshot>(() => engine.getHudSnapshot());
 
   useEffect(() => {
     audioEngine.setEnabled(settings.soundEnabled);
@@ -69,7 +66,6 @@ export default function App() {
     (opts: BoutStartOptions) => {
       lastBoutOptsRef.current = opts;
       engine.startBout(opts);
-      setHud(engine.getHudSnapshot());
       setLastResult(null);
       setScreen('FIGHT');
     },
@@ -219,9 +215,7 @@ export default function App() {
     <div className="relative h-full w-full">
       <FightArena
         engine={engine}
-        hud={hud}
         settings={settings}
-        onHudUpdate={setHud}
         onPause={handlePauseToggle}
         onExitToMenu={handleEndBoutToMenu}
         isPaused={screen === 'PAUSED'}
