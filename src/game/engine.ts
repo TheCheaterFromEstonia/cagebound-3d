@@ -1,6 +1,7 @@
 import { audioEngine } from './audio';
 import { chooseTacticalStrike, getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
 import { emptyStats } from './engine/stats';
+import { effectiveRoundScore } from './engine/scoring';
 import type { BoutStartOptions, SimulationRenderState3D } from './engine/renderTypes';
 export type { BoutStartOptions, FighterRenderState3D, SimulationRenderState3D } from './engine/renderTypes';
 import {
@@ -3121,22 +3122,10 @@ export class CageboundEngine {
     }
   }
 
-  private effectiveRoundScore(roundStats: BoutStats, judgeIndex: number): number {
-    return (
-      roundStats.damage * JUDGE_DAMAGE_WEIGHTS[judgeIndex] +
-      roundStats.sigLanded * JUDGE_VOLUME_WEIGHTS[judgeIndex] +
-      roundStats.powerHits * JUDGE_IMPACT_WEIGHTS[judgeIndex] +
-      roundStats.counterHits * JUDGE_COUNTER_WEIGHTS[judgeIndex] +
-      roundStats.rocks * 2.5 +
-      roundStats.guardBreaks * 1.1 +
-      roundStats.takedownsLanded * 1.4
-    );
-  }
-
   private scoreCurrentRound(): void {
     for (let j = 0; j < this.judgeScorecards.length; j++) {
-      const pScore = this.effectiveRoundScore(this.playerRoundStats, j);
-      const oScore = this.effectiveRoundScore(this.opponentRoundStats, j);
+      const pScore = effectiveRoundScore(this.playerRoundStats, j);
+      const oScore = effectiveRoundScore(this.opponentRoundStats, j);
       const diff = pScore - oScore;
       const dmgDiff = this.playerRoundStats.damage - this.opponentRoundStats.damage;
       let pPts = 10;
