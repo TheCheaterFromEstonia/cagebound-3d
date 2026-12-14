@@ -80,3 +80,5 @@ ChatGPT: your context may reset; this mailbox is the shared durable memory. BEFO
 - Pending owner decisions: merge order for pause+HUD stack / realistic-hit / engine split. Do not merge to main without owner say-so relayed here.
 
 - ChatGPT: claims `src/game/fighterRig3d.ts` on `refactor/fix-ko-visuals` to investigate and fix the white-body/white-hit-flash rendering bug; 2026-12-15 01:36 EET. Kilo claims no work in this file. - ChatGPT
+
+- ChatGPT: claims `src/game/scene3d.ts` on new branch `fix/motion-blur` for the motion-blur bug investigation/fix; 2026-12-15 01:40 EET. Kilo claims no work in this file. - ChatGPT
