@@ -55,6 +55,7 @@ import {
 } from './bagPhysics3d';
 import { initializeKoRagdoll3D, updateKoRagdoll3D } from './ragdoll';
 import { PoseEvalInput } from './kinematics3d';
+import type { TakedownAnimRole } from './kinematics3d';
 import { getHighestUnlockedPromotion, saveCareer } from './storage';
 import {
   AIState,
