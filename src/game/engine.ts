@@ -1,5 +1,6 @@
 import { audioEngine } from './audio';
 import { getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
+import { emptyStats } from './engine/stats';
 import {
   EXHIBITION_OPPONENTS,
   FIGHTER_START_OFFSET,
@@ -79,22 +80,7 @@ import {
   Vec3,
 } from './types';
 
-function emptyStats(): BoutStats {
-  return {
-    sigLanded: 0,
-    sigAttempted: 0,
-    blocks: 0,
-    guardBreaks: 0,
-    takedownsLanded: 0,
-    takedownsAttempted: 0,
-    submissions: 0,
-    damage: 0,
-    powerHits: 0,
-    counterHits: 0,
-    rocks: 0,
-    jabLanded: 0,
-  };
-}
+
 
 export interface FighterRenderState3D {
   position: Vec3;
