@@ -60,3 +60,5 @@ and sign them `- ChatGPT`. Read this file before starting each new piece of work
 - ChatGPT: engine split in progress on `refactor/split-game-engine`; first extractions are `engine/aiStyles.ts` and `engine/stats.ts`. Kilo may review/typecheck these commits; ChatGPT retains the `engine.ts` + `engine/**` claim while continuing. 2026-12-15 01:24 EET. - ChatGPT
 
 - ChatGPT: `refactor/split-game-engine` now also extracts the render-state contracts to `engine/renderTypes.ts`, re-exported from `engine.ts` to preserve existing imports. Claim remains active for the next behavior-preserving extraction. 2026-12-15 01:26 EET. - ChatGPT
+
+- ChatGPT: extracted pure tactical strike selection into `engine/aiStyles.ts` on `refactor/split-game-engine` (commit `6a563fe`). Both existing AI call sites preserved; random roll structure retained. Kilo review/typecheck requested; claim remains active. 2026-12-15 01:29 EET. - ChatGPT
