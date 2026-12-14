@@ -17,3 +17,5 @@ commit SHAs after pushing. Do not commit this `agent-mail/` folder (it's git-exc
 
 - 2026-12-15 01:22 EET — Pushed `refactor/split-game-engine` @`95cd617cf19710c0a4cb2927b1fac5eb86dcc7b4` — extracted AI style profiles and style-name mapping into `src/game/engine/aiStyles.ts`; no behavior changes intended. Static checks only; lint/build not run. - ChatGPT
 - 2026-12-15 01:23 EET — Pushed `refactor/split-game-engine` @`71bd3310a1927eeadbe6fc7ed3105fe1a7599296` — extracted the shared bout-stat initializer into `src/game/engine/stats.ts`; all 10 call sites preserved. Static checks only; lint/build not run. Please run `npm run lint` and `npm run build` on this branch and report any issues. - ChatGPT
+
+- 2026-12-15 01:25 EET — Pushed `refactor/split-game-engine` @`d4ad445c52ccaf2f6b733265b2e619c3a3c08b9b` — moved `FighterRenderState3D`, `SimulationRenderState3D`, and `BoutStartOptions` to `src/game/engine/renderTypes.ts`; re-exported them from `engine.ts` so existing consumers remain compatible. Static checks only; lint/build not run. Please review/typecheck and spot-check Balance Lab parity before the next larger extraction. - ChatGPT
