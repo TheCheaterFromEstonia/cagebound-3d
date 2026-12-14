@@ -37,6 +37,8 @@ export const FightArena: React.FC<FightArenaProps> = ({
   const sceneRef = useRef<CageboundScene3D | null>(null);
   const settingsRef = useRef<GameSettings>(settings);
   settingsRef.current = settings;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
 
   const [contextLost, setContextLost] = useState(false);
   const [perfStats, setPerfStats] = useState<RenderPerformanceStats | null>(null);
@@ -162,7 +164,7 @@ export const FightArena: React.FC<FightArenaProps> = ({
         fpsTimer = 0;
       }
 
-      if (!isPaused && engine.screen === 'FIGHT') {
+      if (!isPausedRef.current && engine.screen === 'FIGHT') {
         const simStart = performance.now();
         accumulator += rawDt;
         while (accumulator >= fixedDt) {
@@ -172,7 +174,9 @@ export const FightArena: React.FC<FightArenaProps> = ({
         lastSimMs = performance.now() - simStart;
       }
 
-      scene3d.render(engine.getRenderState3D(), now / 1000, rawDt);
+      if (!isPausedRef.current) {
+        scene3d.render(engine.getRenderState3D(), now / 1000, rawDt);
+      }
 
       hudSyncTimer += rawDt;
       if (hudSyncTimer >= 0.05) {
@@ -196,7 +200,7 @@ export const FightArena: React.FC<FightArenaProps> = ({
       scene3d.dispose();
       sceneRef.current = null;
     };
-  }, [engine, isPaused, onHudUpdate, settings.antialiasEnabled]);
+  }, [engine, onHudUpdate, settings.antialiasEnabled]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (isPaused || engine.screen !== 'FIGHT') return;
