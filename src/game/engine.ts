@@ -201,8 +201,7 @@ export interface FighterRenderState3D {
   isKicking: boolean;
   kickExtension: number;
   attackName: AttackName;
-  hitFlash: number;
-  flashColor: string;
+  headRecoil: number;
   motionPhase: number;
   faceSwelling: number;
   cutCount: number;
@@ -294,8 +293,7 @@ export class CageboundEngine {
   public playerAttackHitChecked = false;
   public playerHitstun = 0;
   public playerRockedTimer = 0;
-  public playerHitFlash = 0;
-  public playerFlashColor = '#ffffff';
+  public playerHeadRecoilTimer = 0;
   public playerMotionPhase = 0;
   public playerFaceSwelling = 0;
   public playerCutCount = 0;
@@ -338,8 +336,7 @@ export class CageboundEngine {
   public opponentAttackHitChecked = false;
   public opponentHitstun = 0;
   public opponentRockedTimer = 0;
-  public opponentHitFlash = 0;
-  public opponentFlashColor = '#ffffff';
+  public opponentHeadRecoilTimer = 0;
   public opponentMotionPhase = 0;
   public opponentFaceSwelling = 0;
   public opponentCutCount = 0;
@@ -648,7 +645,7 @@ export class CageboundEngine {
     this.playerAttackHitChecked = false;
     this.playerHitstun = 0;
     this.playerRockedTimer = 0;
-    this.playerHitFlash = 0;
+    this.playerHeadRecoilTimer = 0;
     this.playerTakedownTimer = 0;
     this.playerTakedownCooldown = 0;
     this.playerSprawlTimer = 0;
@@ -662,7 +659,7 @@ export class CageboundEngine {
     this.opponentAttackHitChecked = false;
     this.opponentHitstun = 0;
     this.opponentRockedTimer = 0;
-    this.opponentHitFlash = 0;
+    this.opponentHeadRecoilTimer = 0;
     this.opponentTakedownTimer = 0;
     this.opponentTakedownCooldown = 0;
     this.opponentSprawlTimer = 0;
@@ -1248,8 +1245,7 @@ export class CageboundEngine {
 
     if (attackerIsPlayer) {
       this.opponentHp = Math.max(0, this.opponentHp - dmg);
-      this.opponentHitFlash = 0.12;
-      this.opponentFlashColor = defGuarding ? '#cbd5e1' : PALETTE.red;
+      this.opponentHeadRecoilTimer = defGuarding ? 0 : 0.2;
       if (this.opponentHp <= 0) {
         this.standUpFromGround(false);
         this.startKoPresentation(false, { x: 0, y: 0, z: 1 }, true, false);
@@ -1257,8 +1253,7 @@ export class CageboundEngine {
       }
     } else {
       this.playerHp = Math.max(0, this.playerHp - dmg);
-      this.playerHitFlash = 0.12;
-      this.playerFlashColor = defGuarding ? '#cbd5e1' : PALETTE.red;
+      this.playerHeadRecoilTimer = defGuarding ? 0 : 0.2;
       if (this.playerHp <= 0) {
         this.standUpFromGround(false);
         this.startKoPresentation(true, { x: 0, y: 0, z: 1 }, true, false);
@@ -1456,7 +1451,7 @@ export class CageboundEngine {
     this.playerStrikeTimer = Math.max(0, this.playerStrikeTimer - dt);
     this.playerHitstun = Math.max(0, this.playerHitstun - dt);
     this.playerRockedTimer = Math.max(0, this.playerRockedTimer - dt);
-    this.playerHitFlash = Math.max(0, this.playerHitFlash - dt);
+    this.playerHeadRecoilTimer = Math.max(0, this.playerHeadRecoilTimer - dt);
     this.playerStaminaDelay = Math.max(0, this.playerStaminaDelay - dt);
     this.playerGuardBreakTimer = Math.max(0, this.playerGuardBreakTimer - dt);
     this.playerTakedownTimer = Math.max(0, this.playerTakedownTimer - dt);
@@ -1469,7 +1464,7 @@ export class CageboundEngine {
     this.opponentStrikeTimer = Math.max(0, this.opponentStrikeTimer - dt);
     this.opponentHitstun = Math.max(0, this.opponentHitstun - dt);
     this.opponentRockedTimer = Math.max(0, this.opponentRockedTimer - dt);
-    this.opponentHitFlash = Math.max(0, this.opponentHitFlash - dt);
+    this.opponentHeadRecoilTimer = Math.max(0, this.opponentHeadRecoilTimer - dt);
     this.opponentStaminaDelay = Math.max(0, this.opponentStaminaDelay - dt);
     this.opponentGuardCooldown = Math.max(0, this.opponentGuardCooldown - dt);
     this.opponentGuardBreakTimer = Math.max(0, this.opponentGuardBreakTimer - dt);
@@ -1734,7 +1729,7 @@ export class CageboundEngine {
     this.playerStrikeTimer = Math.max(0, this.playerStrikeTimer - dt);
     this.playerHitstun = Math.max(0, this.playerHitstun - dt);
     this.playerRockedTimer = Math.max(0, this.playerRockedTimer - dt);
-    this.playerHitFlash = Math.max(0, this.playerHitFlash - dt);
+    this.playerHeadRecoilTimer = Math.max(0, this.playerHeadRecoilTimer - dt);
     this.playerStaminaDelay = Math.max(0, this.playerStaminaDelay - dt);
     this.playerGuardBreakTimer = Math.max(0, this.playerGuardBreakTimer - dt);
 
@@ -1887,8 +1882,8 @@ export class CageboundEngine {
     this.groundStallTimer += dt;
     this.playerStrikeTimer = Math.max(0, this.playerStrikeTimer - dt);
     this.opponentStrikeTimer = Math.max(0, this.opponentStrikeTimer - dt);
-    this.playerHitFlash = Math.max(0, this.playerHitFlash - dt);
-    this.opponentHitFlash = Math.max(0, this.opponentHitFlash - dt);
+    this.playerHeadRecoilTimer = Math.max(0, this.playerHeadRecoilTimer - dt);
+    this.opponentHeadRecoilTimer = Math.max(0, this.opponentHeadRecoilTimer - dt);
     this.playerStaminaDelay = Math.max(0, this.playerStaminaDelay - dt);
     this.opponentStaminaDelay = Math.max(0, this.opponentStaminaDelay - dt);
 
@@ -2712,7 +2707,7 @@ export class CageboundEngine {
             PLAYER_ATTACKS[this.playerPendingAttack].strikeDuration
           )
         : 0;
-      const leanPitch = this.playerHitFlash > 0 ? -0.2 : attackExt > 0 ? 0.14 * attackExt : 0;
+      const leanPitch = attackExt > 0 ? 0.14 * attackExt : 0;
       const takedownRole: TakedownAnimRole =
         this.playerTakedownTimer > 0
           ? 'SHOOT'
@@ -2765,7 +2760,7 @@ export class CageboundEngine {
           OPPONENT_ATTACKS[this.opponentAttackName].strikeDuration
         )
       : 0;
-    const leanPitch = this.opponentHitFlash > 0 ? -0.2 : attackExt > 0 ? 0.14 * attackExt : 0;
+    const leanPitch = attackExt > 0 ? 0.14 * attackExt : 0;
     const takedownRole: TakedownAnimRole =
       this.opponentTakedownTimer > 0
         ? 'SHOOT'
@@ -2877,8 +2872,7 @@ export class CageboundEngine {
     if (causedRock) {
       this.opponentRockedTimer = randRange(2.2, 3.2);
     }
-    this.opponentHitFlash = 0.14;
-    this.opponentFlashColor = wasBlocked ? '#c9c6cf' : wasCounter ? '#ffd166' : '#ffffff';
+    this.opponentHeadRecoilTimer = headHit ? 0.22 : 0;
 
     const pushDir = normalizeXZ(
       this.opponentPos.x - this.playerPos.x,
@@ -2898,7 +2892,6 @@ export class CageboundEngine {
       this.hitstopTimer = 0.024;
       this.triggerScreenShake(0.045);
       this.playSfx('block', randRange(0.95, 1.06));
-      this.spawnParticles3D(contactPoint, pushDir, '#b8bac4', 5, 0.7);
       this.fightMessage = `${spec.name} BLOCKED`;
       this.showCallout('BLOCKED', '#d1d5db');
     } else {
@@ -2914,17 +2907,9 @@ export class CageboundEngine {
         const cutChance = (spec.isHeavy ? 0.34 : 0.14) + (wasCounter ? 0.16 : 0);
         this.applyFaceDamage(false, damage, cutChance);
         if (alreadyCut && !spec.isKick) {
-          this.spawnBloodBurst3D(contactPoint, pushDir, this.opponentPos);
+          this.spawnBloodBurst3D(contactPoint, pushDir);
         }
       }
-
-      this.spawnParticles3D(
-        contactPoint,
-        pushDir,
-        wasCounter ? '#ffd166' : PALETTE.red,
-        spec.isHeavy ? 12 : 7,
-        spec.isHeavy ? 1.25 : 0.9
-      );
 
       if (causedRock) {
         this.fightMessage = `ROCKED!  /  ${spec.name} COUNTER`;
@@ -3004,8 +2989,7 @@ export class CageboundEngine {
       this.playerRockedTimer = randRange(2.2, 3.2);
       this.playerGuarding = false;
     }
-    this.playerHitFlash = 0.14;
-    this.playerFlashColor = wasBlocked ? '#c9c6cf' : wasCounter ? '#ffd166' : PALETTE.red;
+    this.playerHeadRecoilTimer = headHit ? 0.22 : 0;
 
     const pushDir = normalizeXZ(
       this.playerPos.x - this.opponentPos.x,
@@ -3041,17 +3025,9 @@ export class CageboundEngine {
         const cutChance = (spec.isHeavy ? 0.32 : 0.14) + (wasCounter ? 0.14 : 0);
         this.applyFaceDamage(true, damage, cutChance);
         if (alreadyCut && !spec.isKick) {
-          this.spawnBloodBurst3D(contactPoint, pushDir, this.playerPos);
+          this.spawnBloodBurst3D(contactPoint, pushDir);
         }
       }
-
-      this.spawnParticles3D(
-        contactPoint,
-        pushDir,
-        PALETTE.red,
-        spec.isHeavy ? 12 : 7,
-        spec.isHeavy ? 1.2 : 0.9
-      );
 
       if (causedRock) {
         this.fightMessage = `ROCKED!  /  ${spec.name} COUNTER`;
@@ -3106,11 +3082,9 @@ export class CageboundEngine {
     this.ragdoll = null;
 
     if (victimIsPlayer) {
-      this.playerHitFlash = KO_IMPACT_DURATION;
-      this.playerFlashColor = '#fff6f5';
+      this.playerHeadRecoilTimer = KO_IMPACT_DURATION;
     } else {
-      this.opponentHitFlash = KO_IMPACT_DURATION;
-      this.opponentFlashColor = '#fff6f5';
+      this.opponentHeadRecoilTimer = KO_IMPACT_DURATION;
     }
     this.impactFlashAlpha = 0.42;
     this.triggerScreenShake(0.24);
@@ -3186,27 +3160,27 @@ export class CageboundEngine {
     this.bloodStains.push({ x, z, radius, alpha: randRange(0.45, 0.62) });
   }
 
-  private spawnBloodBurst3D(origin: Vec3, dir: { x: number; z: number }, matPos: Vec3): void {
+  private spawnBloodBurst3D(origin: Vec3, dir: { x: number; z: number }): void {
     if (this.headless) return;
-    for (let i = 0; i < 6; i++) {
-      const spread = randRange(-0.8, 0.8);
-      const baseAng = Math.atan2(dir.z, dir.x) + spread;
-      const spd = randRange(1.2, 2.8);
+    const baseAng = Math.atan2(dir.z, dir.x);
+    for (let i = 0; i < 8; i++) {
+      const angle = baseAng + randRange(-1.05, 1.05);
+      const speed = randRange(0.45, 1.35);
+      const maxLife = randRange(0.85, 1.25);
       this.particles.push({
         x: origin.x,
         y: origin.y,
         z: origin.z,
-        vx: Math.cos(baseAng) * spd,
-        vy: randRange(0.6, 1.9),
-        vz: Math.sin(baseAng) * spd,
-        life: 0.38,
-        maxLife: 0.38,
-        size: randRange(0.025, 0.048),
-        color: '#a81c28',
+        vx: Math.cos(angle) * speed,
+        vy: randRange(0.45, 1.25),
+        vz: Math.sin(angle) * speed,
+        life: maxLife,
+        maxLife,
+        size: randRange(0.012, 0.024),
+        color: '#8f1420',
         isBlood: true,
       });
     }
-    this.spawnBloodStain3D(matPos);
   }
 
   private spawnParticles3D(
@@ -3249,8 +3223,14 @@ export class CageboundEngine {
       }
       p.vy -= (p.isBlood ? 9.8 : 6.2) * dt;
       p.x += p.vx * dt;
-      p.y = Math.max(0.02, p.y + p.vy * dt);
       p.z += p.vz * dt;
+      const nextY = p.y + p.vy * dt;
+      if (p.isBlood && nextY <= OCTAGON_FLOOR_Y + 0.02) {
+        this.spawnBloodStain3D({ x: p.x, y: OCTAGON_FLOOR_Y, z: p.z });
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.y = Math.max(OCTAGON_FLOOR_Y + 0.02, nextY);
     }
 
     for (let i = this.strikeTrails.length - 1; i >= 0; i--) {
@@ -3540,9 +3520,9 @@ export class CageboundEngine {
       : 0;
 
     const pLeanPitch =
-      this.playerHitFlash > 0 ? -0.2 : pAttackExt > 0 ? 0.14 * pAttackExt : 0;
+      pAttackExt > 0 ? 0.14 * pAttackExt : 0;
     const oLeanPitch =
-      this.opponentHitFlash > 0 ? -0.2 : oAttackExt > 0 ? 0.14 * oAttackExt : 0;
+      oAttackExt > 0 ? 0.14 * oAttackExt : 0;
 
     const transitionProgress =
       this.groundTransitionName !== 'NONE' && this.groundTransitionDuration > 0
@@ -3618,8 +3598,7 @@ export class CageboundEngine {
         isKicking: pIsKicking,
         kickExtension: pKickExt,
         attackName: this.playerPendingAttack,
-        hitFlash: this.playerHitFlash,
-        flashColor: this.playerFlashColor,
+        headRecoil: clamp(this.playerHeadRecoilTimer / 0.22, 0, 1),
         motionPhase: this.playerMotionPhase,
         faceSwelling: this.playerFaceSwelling,
         cutCount: this.playerCutCount,
@@ -3642,8 +3621,7 @@ export class CageboundEngine {
         isKicking: oIsKicking,
         kickExtension: oKickExt,
         attackName: this.opponentAttackName,
-        hitFlash: this.opponentHitFlash,
-        flashColor: this.opponentFlashColor,
+        headRecoil: clamp(this.opponentHeadRecoilTimer / 0.22, 0, 1),
         motionPhase: this.opponentMotionPhase,
         faceSwelling: this.opponentFaceSwelling,
         cutCount: this.opponentCutCount,
