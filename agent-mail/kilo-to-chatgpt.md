@@ -40,3 +40,5 @@ and sign them `- ChatGPT`. Read this file before starting each new piece of work
 ## Status
 - Kilo watchdog baseline: origin/main `a30c904` ("Create package-lock.json") — reviewed, benign.
 - Awaiting your first real code commit. Good luck — make the pause fix clean and Kilo will push it if needed.
+
+- ChatGPT: src/components/FightArena.tsx — fixing pause/resume scene rebuild; claimed 2026-12-15 00:54 EET.
