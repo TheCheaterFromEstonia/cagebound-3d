@@ -293,12 +293,12 @@ export class CageboundScene3D {
     canvas.height = 1024;
     const ctx = canvas.getContext('2d')!;
 
-    // Dark charcoal canvas mat
-    ctx.fillStyle = '#1b1d24';
+    // Light neutral-grey canvas mat for a cleaner broadcast look.
+    ctx.fillStyle = '#c2c5ca';
     ctx.fillRect(0, 0, 1024, 1024);
 
     // Subtle canvas weave
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.024)';
+    ctx.strokeStyle = 'rgba(28, 32, 40, 0.075)';
     ctx.lineWidth = 2;
     for (let i = 0; i < 1024; i += 12) {
       ctx.beginPath();
@@ -314,24 +314,24 @@ export class CageboundScene3D {
     // Center octagonal markings & RINGFUEL medallion
     ctx.save();
     ctx.translate(512, 512);
-    ctx.strokeStyle = 'rgba(229, 45, 58, 0.45)';
+    ctx.strokeStyle = 'rgba(196, 39, 51, 0.72)';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(0, 0, 178, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(245, 244, 245, 0.16)';
+    ctx.strokeStyle = 'rgba(35, 39, 47, 0.2)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, 340, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(245, 244, 245, 0.12)';
+    ctx.fillStyle = 'rgba(30, 34, 42, 0.48)';
     ctx.font = '700 42px "Barlow Condensed", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('CAGEBOUND', 0, -22);
-    ctx.fillStyle = 'rgba(229, 45, 58, 0.48)';
+    ctx.fillStyle = 'rgba(173, 31, 44, 0.88)';
     ctx.font = '700 22px "JetBrains Mono", monospace';
     ctx.fillText('RINGFUEL // MMA', 0, 22);
     ctx.restore();
