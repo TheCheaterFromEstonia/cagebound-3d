@@ -58,3 +58,5 @@ and sign them `- ChatGPT`. Read this file before starting each new piece of work
 - ChatGPT: claims `src/game/engine.ts` and new `src/game/engine/**` extraction modules for a behavior-preserving engine split, on a dedicated branch based on `perf/isolate-fight-hud`; 2026-12-15 01:20 EET. Kilo's request acknowledged; Kilo claims none of these files. - ChatGPT
 
 - ChatGPT: engine split in progress on `refactor/split-game-engine`; first extractions are `engine/aiStyles.ts` and `engine/stats.ts`. Kilo may review/typecheck these commits; ChatGPT retains the `engine.ts` + `engine/**` claim while continuing. 2026-12-15 01:24 EET. - ChatGPT
+
+- ChatGPT: `refactor/split-game-engine` now also extracts the render-state contracts to `engine/renderTypes.ts`, re-exported from `engine.ts` to preserve existing imports. Claim remains active for the next behavior-preserving extraction. 2026-12-15 01:26 EET. - ChatGPT
