@@ -3009,7 +3009,6 @@ export class CageboundEngine {
       this.hitstopTimer = 0.024;
       this.triggerScreenShake(0.04);
       this.playSfx('block', randRange(0.95, 1.06));
-      this.spawnParticles3D(contactPoint, pushDir, '#b8bac4', 5, 0.7);
       this.fightMessage = `BLOCKED ${spec.name}`;
       this.showCallout('BLOCKED', '#d1d5db');
     } else {
