@@ -1,4 +1,5 @@
 import { audioEngine } from './audio';
+import { calculateStrikeDamage } from './engine/combat';
 import { chooseTacticalStrike, getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
 import { emptyStats } from './engine/stats';
 import { effectiveRoundScore } from './engine/scoring';
@@ -2604,7 +2605,7 @@ export class CageboundEngine {
     const spec = PLAYER_ATTACKS[this.playerPendingAttack];
     const alreadyCut = this.opponentCutCount > 0;
 
-    let damage =
+    const baseDamage =
       this.playerPendingDamage +
       (this.aiVsAiMode ? 0 : this.career.stats.technique * 0.16 + this.career.stats.power * 0.14);
 
@@ -2619,13 +2620,16 @@ export class CageboundEngine {
       (this.opponentWindup > 0 ||
         (this.opponentStrikeTimer > 0 && !this.opponentAttackHitChecked));
 
+    const chipRatio =
+      this.playerPendingIsKick || this.playerPendingAttack.includes('HOOK') ? 0.32 : 0.22;
+    const damage = calculateStrikeDamage(baseDamage, wasCounter, wasBlocked, chipRatio);
+
     const causedRock =
       !wasBlocked &&
       this.playerPendingCanRock &&
       (wasCounter || (this.playerPendingHeavy && this.opponentHp < 58 && Math.random() < 0.34));
 
     if (wasCounter) {
-      damage *= 1.24;
       this.opponentWindup = 0;
       this.opponentStrikeTimer = 0;
       this.opponentAttackHitChecked = true;
@@ -2633,9 +2637,6 @@ export class CageboundEngine {
     }
 
     if (wasBlocked) {
-      const chipRatio =
-        this.playerPendingIsKick || this.playerPendingAttack.includes('HOOK') ? 0.32 : 0.22;
-      damage *= chipRatio;
       this.opponentStamina = Math.max(0, this.opponentStamina - 5);
       this.opponentStaminaDelay = 0.65;
       this.opponentGuardPosture = Math.max(
@@ -2746,7 +2747,7 @@ export class CageboundEngine {
     const spec = OPPONENT_ATTACKS[this.opponentAttackName];
     const alreadyCut = this.playerCutCount > 0;
 
-    let damage = spec.baseDamage + this.opponentDamageBonus;
+    const baseDamage = spec.baseDamage + this.opponentDamageBonus;
 
     const wasBlocked =
       this.playerGuarding &&
@@ -2758,13 +2759,15 @@ export class CageboundEngine {
       !wasBlocked &&
       (this.playerWindup > 0 || (this.playerStrikeTimer > 0 && !this.playerAttackHitChecked));
 
+    const chipRatio = spec.isKick || spec.name.includes('HOOK') ? 0.32 : 0.22;
+    const damage = calculateStrikeDamage(baseDamage, wasCounter, wasBlocked, chipRatio);
+
     const causedRock =
       !wasBlocked &&
       spec.canRock &&
       (wasCounter || (spec.isHeavy && this.playerHp < 58 && Math.random() < 0.34));
 
     if (wasCounter) {
-      damage *= 1.24;
       this.playerWindup = 0;
       this.playerStrikeTimer = 0;
       this.playerAttackHitChecked = true;
@@ -2772,8 +2775,6 @@ export class CageboundEngine {
     }
 
     if (wasBlocked) {
-      const chipRatio = spec.isKick || spec.name.includes('HOOK') ? 0.32 : 0.22;
-      damage *= chipRatio;
       this.playerStamina = Math.max(0, this.playerStamina - 5.5);
       this.playerStaminaDelay = 0.65;
       this.playerGuardPosture = Math.max(0, this.playerGuardPosture - spec.postureDamage);
