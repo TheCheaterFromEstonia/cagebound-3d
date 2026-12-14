@@ -1,5 +1,5 @@
 import { audioEngine } from './audio';
-import { getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
+import { chooseTacticalStrike, getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
 import { emptyStats } from './engine/stats';
 import type { BoutStartOptions, SimulationRenderState3D } from './engine/renderTypes';
 export type { BoutStartOptions, FighterRenderState3D, SimulationRenderState3D } from './engine/renderTypes';
@@ -2121,7 +2121,7 @@ export class CageboundEngine {
         }
 
         if (Math.random() < atkChance) {
-          chosen = this.chooseTacticalStrike(
+          chosen = chooseTacticalStrike(
             dist,
             this.oppBlitzTimer > 0,
             weights,
@@ -2302,7 +2302,7 @@ export class CageboundEngine {
         }
 
         if (Math.random() < atkChance) {
-          const atk = this.chooseTacticalStrike(
+          const atk = chooseTacticalStrike(
             dist,
             this.playerAiBlitzTimer > 0,
             weights,
@@ -2375,47 +2375,6 @@ export class CageboundEngine {
     }
 
     return normalizeXZ(vx, vz);
-  }
-
-  private chooseTacticalStrike(
-    distance: number,
-    blitzing: boolean,
-    weights: StyleWeights,
-    targetGuarding: boolean
-  ): AttackName {
-    const roll = Math.random();
-
-    if (targetGuarding && distance <= 1.66) {
-      if (distance > 1.35) return roll < 0.5 ? 'FRONT KICK' : 'REAR KICK';
-      if (roll < 0.36) return 'LEFT HOOK';
-      if (roll < 0.72) return 'RIGHT HOOK';
-      return 'REAR KICK';
-    }
-
-    if (blitzing) {
-      if (distance > 1.35) return 'CROSS';
-      if (roll < 0.28) return 'JAB';
-      if (roll < 0.58) return 'CROSS';
-      if (roll < 0.8) return 'LEFT HOOK';
-      return 'RIGHT HOOK';
-    }
-
-    // Outer kicking range (1.42m - 1.68m)
-    if (distance > 1.42) {
-      return roll < 0.45 + weights.kickBias * 0.25 ? 'REAR KICK' : 'FRONT KICK';
-    }
-
-    // Mid range (1.24m - 1.42m): jabs, crosses, front/rear kicks
-    if (distance > 1.24) {
-      if (roll < weights.kickBias * 0.55) return Math.random() < 0.5 ? 'FRONT KICK' : 'REAR KICK';
-      return roll < weights.kickBias * 0.55 + weights.jabBias ? 'JAB' : 'CROSS';
-    }
-
-    // Pocket (< 1.24m): hooks, crosses, jabs
-    if (roll < weights.jabBias) return 'JAB';
-    if (roll < weights.jabBias + 0.28) return 'CROSS';
-    if (roll < weights.jabBias + 0.58) return 'LEFT HOOK';
-    return 'RIGHT HOOK';
   }
 
   private updateOpponentGuard(dt: number): void {

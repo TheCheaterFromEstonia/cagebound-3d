@@ -93,3 +93,45 @@ export function mapStyleNameToMode(styleName: string): BotStyleMode {
   if (s.includes('grappler') || s.includes('submission')) return 'GRAPPLER';
   return 'BALANCED';
 }
+
+
+export function chooseTacticalStrike(
+  distance: number,
+  blitzing: boolean,
+  weights: StyleWeights,
+  targetGuarding: boolean
+): import('../types').AttackName {
+  const roll = Math.random();
+
+  if (targetGuarding && distance <= 1.66) {
+    if (distance > 1.35) return roll < 0.5 ? 'FRONT KICK' : 'REAR KICK';
+    if (roll < 0.36) return 'LEFT HOOK';
+    if (roll < 0.72) return 'RIGHT HOOK';
+    return 'REAR KICK';
+  }
+
+  if (blitzing) {
+    if (distance > 1.35) return 'CROSS';
+    if (roll < 0.28) return 'JAB';
+    if (roll < 0.58) return 'CROSS';
+    if (roll < 0.8) return 'LEFT HOOK';
+    return 'RIGHT HOOK';
+  }
+
+  // Outer kicking range (1.42m - 1.68m)
+  if (distance > 1.42) {
+    return roll < 0.45 + weights.kickBias * 0.25 ? 'REAR KICK' : 'FRONT KICK';
+  }
+
+  // Mid range (1.24m - 1.42m): jabs, crosses, front/rear kicks
+  if (distance > 1.24) {
+    if (roll < weights.kickBias * 0.55) return Math.random() < 0.5 ? 'FRONT KICK' : 'REAR KICK';
+    return roll < weights.kickBias * 0.55 + weights.jabBias ? 'JAB' : 'CROSS';
+  }
+
+  // Pocket (< 1.24m): hooks, crosses, jabs
+  if (roll < weights.jabBias) return 'JAB';
+  if (roll < weights.jabBias + 0.28) return 'CROSS';
+  if (roll < weights.jabBias + 0.58) return 'LEFT HOOK';
+  return 'RIGHT HOOK';
+}
