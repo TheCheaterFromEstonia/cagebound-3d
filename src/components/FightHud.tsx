@@ -360,7 +360,7 @@ export const FightHud: React.FC<FightHudProps> = ({
 
       {/* UFC-style broadcast scorebug: compact floating fight clock and corner names. */}
       {hud.heavyBagMode ? (
-        <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 border border-white/15 border-l-2 border-l-[#e8c34a] bg-[#10141b]/95 px-4 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.38)]">
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 border border-white/15 border-l-2 border-l-[#e8c34a] bg-[#10141b]/95 px-4 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.38)]">
           <span className="font-mono text-[9px] font-bold tracking-[0.18em] text-[#e8c34a]">TRAINING</span>
           <span className="font-mono text-xl font-bold tabular-nums text-white">
             {Math.floor(hud.boutTime).toString().padStart(2, '0')}s
@@ -368,7 +368,7 @@ export const FightHud: React.FC<FightHudProps> = ({
           <span className="font-display text-sm font-bold tracking-wide text-[#d4d7de]">HEAVY BAG</span>
         </div>
       ) : (
-        <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 grid w-[calc(100%-2rem)] max-w-[430px] -translate-x-1/2 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch overflow-hidden border border-white/20 bg-[#10141b]/96 shadow-[0_10px_32px_rgba(0,0,0,0.42)]">
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-10 grid w-[calc(100%-2rem)] max-w-[430px] -translate-x-1/2 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch overflow-hidden border border-white/20 bg-[#10141b]/96 shadow-[0_10px_32px_rgba(0,0,0,0.42)]">
           <div className="flex min-w-0 flex-col justify-center border-l-[3px] border-l-[#3b82f6] bg-[#172338] px-3 py-2">
             <span className="font-mono text-[8px] font-bold uppercase tracking-[0.2em] text-[#8fbaff]">BLUE CORNER</span>
             <span className="truncate font-display text-[21px] font-extrabold uppercase italic leading-[0.95] tracking-tight text-white">{hud.playerName}</span>
