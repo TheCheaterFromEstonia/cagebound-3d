@@ -2032,7 +2032,12 @@ export class CageboundEngine {
       this.opponentStrikeTimer > 0 ||
       this.opponentGuardBreakTimer > 0;
 
-    if (!isBusy) {
+    if (
+      !isBusy ||
+      (this.oppBlitzTimer > 0 &&
+        this.opponentHitstun <= 0 &&
+        this.opponentGuardBreakTimer <= 0)
+    ) {
       if (this.oppBlitzTimer > 0) {
         targetVx = toward.x * 2.8;
         targetVz = toward.z * 2.8;
@@ -2343,9 +2348,9 @@ export class CageboundEngine {
 
     if (
       this.playerHitstun > 0 ||
-      this.playerWindup > 0 ||
-      this.playerStrikeTimer > 0 ||
-      this.playerGuardBreakTimer > 0
+      this.playerGuardBreakTimer > 0 ||
+      (this.playerAiBlitzTimer <= 0 &&
+        (this.playerWindup > 0 || this.playerStrikeTimer > 0))
     ) {
       return { x: 0, z: 0 };
     }
