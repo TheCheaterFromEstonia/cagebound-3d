@@ -26,6 +26,10 @@ const _vB = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 const _mid = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
+const _headUp = new THREE.Vector3();
+const _headRight = new THREE.Vector3();
+const _headForward = new THREE.Vector3();
+const _headBasis = new THREE.Matrix4();
 
 interface LimbSegments {
   upper: THREE.Group;
@@ -1181,13 +1185,28 @@ export function syncRigToRagdoll3D(
   const head = ragdoll.points[KORagdollJoint.HEAD];
   const neck = ragdoll.points[KORagdollJoint.NECK];
   rig.headGroup.position.set(head.x, head.y, head.z);
-  rig.headGroup.rotation.set(
-    // Preserve the sign of the neck-to-head vector so a folded/inverted head
-    // can rotate naturally instead of being forced to one side of vertical.
-    Math.atan2(head.z - neck.z, head.y - neck.y),
-    ragdoll.facingYaw,
-    -Math.atan2(head.x - neck.x, head.y - neck.y)
-  );
+  // Build a stable world-space orientation instead of composing Euler angles.
+  // Euler pitch/roll becomes ambiguous as the head passes upside down, causing
+  // visible 180-degree flips. Keep the original facing as a reference axis,
+  // align local +Y with the live neck-to-head vector, then rebuild an orthogonal
+  // right-handed basis around that axis.
+  _headUp.set(head.x - neck.x, head.y - neck.y, head.z - neck.z);
+  if (_headUp.lengthSq() < 1e-8) _headUp.set(0, 1, 0);
+  else _headUp.normalize();
+
+  // Project the fighter's original local-right axis onto the plane perpendicular
+  // to the head-up axis. This preserves facing without introducing roll flips.
+  _headRight.set(Math.cos(ragdoll.facingYaw), 0, -Math.sin(ragdoll.facingYaw));
+  _headRight.addScaledVector(_headUp, -_headRight.dot(_headUp));
+  if (_headRight.lengthSq() < 1e-8) {
+    _headRight.set(1, 0, 0);
+    _headRight.addScaledVector(_headUp, -_headRight.dot(_headUp));
+  }
+  _headRight.normalize();
+  _headForward.crossVectors(_headRight, _headUp).normalize();
+  _headBasis.makeBasis(_headRight, _headUp, _headForward);
+  _quat.setFromRotationMatrix(_headBasis);
+  rig.headGroup.quaternion.copy(_quat);
   rig.hitboxGroup.visible = false;
   rig.hitboxStrike.visible = false;
   rig.ragdollGroup.visible = true;
