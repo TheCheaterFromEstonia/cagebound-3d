@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-15
+### Added
+- **Detailed KO Head Preservation & Stable Orientation** (`fighterRig3d.ts`): retain the detailed head mesh, facial features, hair, swelling and cuts throughout KO ragdolls; use an orthonormal-basis quaternion so the head follows the neck-to-head vector without Euler-angle flips.
+- **More Articulated KO Collapses** (`ragdoll.ts`): varied joint velocities and occasional asymmetric fencing-response poses create less uniform head-impact knockouts.
+### Fixed
+- **HUD Alignment** (`FightHud.tsx`): bottom scorebug is viewport-centred at all breakpoints, and the red-corner fighter panel is anchored to the far right.
+- **Kick Rock States** (`engine.ts`): kicks can no longer trigger rocked states for either fighter; kick damage and knockout eligibility remain intact.
+- **AI Blitz Strike Variety** (`engine/aiStyles.ts`): blitz-specific selection now takes priority over guard-punish selection, preventing repetitive hook-only flurries against guarding opponents.
+
 ## [0.0.6] - 2026-12-15
 ### Added
 - **UFC-Style Broadcast Scorebug** (`FightHud.tsx`): compact floating bottom scorebug with blue/red corner fighter names and round/clock readout (condensed display typography); top panels now show corner labels, pause/range/FPS retained top-centre, control hint moved left; heavy-bag mode gets a small training timer. Canvas untouched.
