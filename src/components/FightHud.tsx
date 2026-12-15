@@ -370,22 +370,22 @@ export const FightHud: React.FC<FightHudProps> = ({
       ) : (
         <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 grid w-[calc(100%-2rem)] max-w-[430px] -translate-x-1/2 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch overflow-hidden border border-white/20 bg-[#10141b]/96 shadow-[0_10px_32px_rgba(0,0,0,0.42)] md:left-[57%] md:w-[min(430px,40vw)] md:translate-x-0">
           <div className="flex min-w-0 flex-col justify-center border-l-[3px] border-l-[#3b82f6] bg-[#172338] px-3 py-2">
-            <span className="font-mono text-[8px] font-bold tracking-[0.18em] text-[#8fbaff]">BLUE CORNER</span>
-            <span className="truncate font-display text-sm font-bold tracking-wide text-white">{hud.playerName}</span>
+            <span className="font-mono text-[8px] font-bold uppercase tracking-[0.2em] text-[#8fbaff]">BLUE CORNER</span>
+            <span className="truncate font-display text-[21px] font-extrabold uppercase italic leading-[0.95] tracking-tight text-white">{hud.playerName}</span>
           </div>
-          <div className="flex min-w-[94px] flex-col items-center justify-center border-x border-white/15 bg-[#090d14] px-3 py-1.5">
-            <span className="whitespace-nowrap font-mono text-[8px] font-bold tracking-[0.16em] text-[#aeb4bf]">
+          <div className="flex min-w-[98px] flex-col items-center justify-center border-x border-white/15 bg-[#090d14] px-3 py-1.5">
+            <span className="whitespace-nowrap font-mono text-[8px] font-bold tracking-[0.18em] text-[#aeb4bf]">
               ROUND {hud.round} / {hud.totalRounds}
             </span>
-            <span className="whitespace-nowrap font-mono text-[21px] font-extrabold leading-tight tracking-wider tabular-nums text-white">
+            <span className="whitespace-nowrap font-display text-[30px] font-extrabold leading-[0.9] tracking-tight tabular-nums text-white">
               {hud.roundBreakTimer > 0
                 ? 'BREAK ' + Math.ceil(hud.roundBreakTimer)
                 : Math.floor(Math.ceil(hud.boutTime) / 60).toString().padStart(2, '0') + ':' + (Math.ceil(hud.boutTime) % 60).toString().padStart(2, '0')}
             </span>
           </div>
           <div className="flex min-w-0 flex-col justify-center border-r-[3px] border-r-[#e52d3a] bg-[#321a20] px-3 py-2 text-right">
-            <span className="font-mono text-[8px] font-bold tracking-[0.18em] text-[#ff9aa3]">RED CORNER</span>
-            <span className="truncate font-display text-sm font-bold tracking-wide text-white">{hud.opponentName}</span>
+            <span className="font-mono text-[8px] font-bold uppercase tracking-[0.2em] text-[#ff9aa3]">RED CORNER</span>
+            <span className="truncate font-display text-[21px] font-extrabold uppercase italic leading-[0.95] tracking-tight text-white">{hud.opponentName}</span>
           </div>
         </div>
       )}
