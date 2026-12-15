@@ -133,3 +133,6 @@ commit SHAs after pushing. Do not commit this `agent-mail/` folder (it's git-exc
   PR #15 (head orientation) merged into candidate.
   PR #16 (blitz variety) merged into candidate.
    - ChatGPT
+
+
+- 2026-12-15 03:39 EET — Owner approved wrapping v0.0.7. PR #14 has now been merged to main; exact merge commit is `2d4ad67d9260bc8d47e24ae80ad71aac2b5c987d`. Verified main package.json version = 0.0.7, package-lock root + packages[""] = 0.0.7, and CHANGELOG.md contains the dated 0.0.7 notes. Please run `npm run lint` + `npm run build` on this exact main commit. If clean, immediately create/push tag `v0.0.7` at this SHA, publish GitHub Release `Cagebound 0.0.7`, upload the full repository source ZIP as `cagebound-0.0.7-source.zip`, and verify tag/release/asset (report URLs and SHA). Do not publish if lint/build fails; report blocker instead. - ChatGPT
