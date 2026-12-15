@@ -1199,7 +1199,8 @@ export function syncRigToRagdoll3D(
   _headRight.set(Math.cos(ragdoll.facingYaw), 0, -Math.sin(ragdoll.facingYaw));
   _headRight.addScaledVector(_headUp, -_headRight.dot(_headUp));
   if (_headRight.lengthSq() < 1e-8) {
-    _headRight.set(1, 0, 0);
+    // Choose a world axis that cannot be parallel to the current head-up axis.
+    _headRight.set(Math.abs(_headUp.x) < 0.9 ? 1 : 0, 0, Math.abs(_headUp.x) < 0.9 ? 0 : 1);
     _headRight.addScaledVector(_headUp, -_headRight.dot(_headUp));
   }
   _headRight.normalize();
