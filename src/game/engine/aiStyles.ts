@@ -103,19 +103,22 @@ export function chooseTacticalStrike(
 ): import('../types').AttackName {
   const roll = Math.random();
 
-  if (targetGuarding && distance <= 1.66) {
-    if (distance > 1.35) return roll < 0.5 ? 'FRONT KICK' : 'REAR KICK';
-    if (roll < 0.36) return 'LEFT HOOK';
-    if (roll < 0.72) return 'RIGHT HOOK';
-    return 'REAR KICK';
-  }
-
+  // Blitz selection takes priority over the usual guard-punish logic.
+  // Otherwise a guarding target at pocket range forces hooks every time,
+  // making the blitz look like a repetitive hook-only flurry.
   if (blitzing) {
     if (distance > 1.35) return 'CROSS';
     if (roll < 0.28) return 'JAB';
     if (roll < 0.58) return 'CROSS';
     if (roll < 0.8) return 'LEFT HOOK';
     return 'RIGHT HOOK';
+  }
+
+  if (targetGuarding && distance <= 1.66) {
+    if (distance > 1.35) return roll < 0.5 ? 'FRONT KICK' : 'REAR KICK';
+    if (roll < 0.36) return 'LEFT HOOK';
+    if (roll < 0.72) return 'RIGHT HOOK';
+    return 'REAR KICK';
   }
 
   // Outer kicking range (1.42m - 1.68m)
