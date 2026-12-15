@@ -2653,6 +2653,7 @@ export class CageboundEngine {
 
     const causedRock =
       !wasBlocked &&
+      !this.playerPendingIsKick &&
       this.playerPendingCanRock &&
       (wasCounter || (this.playerPendingHeavy && this.opponentHp < 58 && Math.random() < 0.34));
 
@@ -2791,6 +2792,7 @@ export class CageboundEngine {
 
     const causedRock =
       !wasBlocked &&
+      !spec.isKick &&
       spec.canRock &&
       (wasCounter || (spec.isHeavy && this.playerHp < 58 && Math.random() < 0.34));
 
