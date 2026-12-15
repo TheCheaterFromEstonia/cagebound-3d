@@ -1014,6 +1014,11 @@ export function updateFighterPose3D(
   groundTransitionName: GroundTransitionName = 'NONE'
 ): void {
   rig.root.visible = true;
+  if (rig.headGroup.parent !== rig.torsoGroup) {
+    rig.torsoGroup.add(rig.headGroup);
+    rig.headGroup.position.set(0, RIG_DIMS.headOffsetY, RIG_DIMS.headOffsetZ);
+    rig.headGroup.rotation.set(0, 0, 0);
+  }
   rig.bodyGroup.visible = true;
   rig.ragdollGroup.visible = false;
   rig.hitboxGroup.visible = showHitboxes && groundPosition === 'STANDING';
@@ -1170,6 +1175,17 @@ export function syncRigToRagdoll3D(
   rig.skinMat.emissiveIntensity = 0;
 
   rig.bodyGroup.visible = false;
+  // Keep the actual detailed head (eyes, nose, hair, swelling and cuts) visible
+  // instead of replacing it with the featureless spherical ragdoll joint.
+  rig.ragdollGroup.add(rig.headGroup);
+  const head = ragdoll.points[KORagdollJoint.HEAD];
+  const neck = ragdoll.points[KORagdollJoint.NECK];
+  rig.headGroup.position.set(head.x, head.y, head.z);
+  rig.headGroup.rotation.set(
+    Math.atan2(head.z - neck.z, Math.max(0.001, head.y - neck.y)),
+    ragdoll.facingYaw,
+    -Math.atan2(head.x - neck.x, Math.max(0.001, head.y - neck.y))
+  );
   rig.hitboxGroup.visible = false;
   rig.hitboxStrike.visible = false;
   rig.ragdollGroup.visible = true;
@@ -1182,6 +1198,8 @@ export function syncRigToRagdoll3D(
     const m = rig.ragdollJoints[i];
     m.position.set(pt.x, pt.y, pt.z);
     if (i === KORagdollJoint.HEAD) {
+      // The detailed head mesh occupies this joint; hide its plain proxy sphere.
+      m.visible = false;
       m.scale.set(r * 0.92, r * 1.05, r * 0.95);
     } else if (i === KORagdollJoint.LEAD_WRIST || i === KORagdollJoint.REAR_WRIST) {
       m.scale.set(r * 1.15, r * 1.15, r * 1.15);
