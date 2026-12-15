@@ -293,21 +293,33 @@ export class CageboundScene3D {
     canvas.height = 1024;
     const ctx = canvas.getContext('2d')!;
 
-    // Light neutral-grey canvas mat for a cleaner broadcast look.
-    ctx.fillStyle = '#c2c5ca';
+    // Cool charcoal-grey mat with the faint blue cast seen on UFC canvases.
+    ctx.fillStyle = '#c1c7d0';
     ctx.fillRect(0, 0, 1024, 1024);
 
-    // Subtle canvas weave
-    ctx.strokeStyle = 'rgba(28, 32, 40, 0.075)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 1024; i += 12) {
+    // Fine, irregular fabric fibres. A seeded sequence keeps the texture stable
+    // between runs while avoiding the obvious repeating square-grid pattern.
+    let textureSeed = 0x4c3a21;
+    const random = () => {
+      textureSeed = (textureSeed * 1664525 + 1013904223) >>> 0;
+      return textureSeed / 4294967296;
+    };
+
+    for (let i = 0; i < 9200; i++) {
+      const x = random() * 1024;
+      const y = random() * 1024;
+      const length = 1.5 + random() * 4.5;
+      const angle = random() < 0.72
+        ? (random() - 0.5) * 0.42
+        : Math.PI / 2 + (random() - 0.5) * 0.42;
+      const light = random() > 0.48;
+      ctx.strokeStyle = light
+        ? `rgba(239, 244, 250, ${0.035 + random() * 0.045})`
+        : `rgba(42, 52, 66, ${0.025 + random() * 0.04})`;
+      ctx.lineWidth = 0.7 + random() * 0.65;
       ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, 1024);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i);
-      ctx.lineTo(1024, i);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
       ctx.stroke();
     }
 
