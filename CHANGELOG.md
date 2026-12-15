@@ -1,6 +1,8 @@
 # Cagebound Changelog
 
 ## [Unreleased]
+
+## [0.0.6] - 2026-12-15
 ### Added
 - **UFC-Style Broadcast Scorebug** (`FightHud.tsx`): compact floating bottom scorebug with blue/red corner fighter names and round/clock readout (condensed display typography); top panels now show corner labels, pause/range/FPS retained top-centre, control hint moved left; heavy-bag mode gets a small training timer. Canvas untouched.
 ### Fixed
