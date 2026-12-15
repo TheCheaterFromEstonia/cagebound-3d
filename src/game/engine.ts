@@ -3,6 +3,7 @@ import { calculateStrikeDamage } from './engine/combat';
 import { chooseTacticalStrike, getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
 import { emptyStats } from './engine/stats';
 import { effectiveRoundScore } from './engine/scoring';
+import { countDecisionVotes } from './engine/judging';
 import type { BoutStartOptions, SimulationRenderState3D } from './engine/renderTypes';
 export type { BoutStartOptions, FighterRenderState3D, SimulationRenderState3D } from './engine/renderTypes';
 import {
@@ -3154,15 +3155,7 @@ export class CageboundEngine {
   }
 
   private getDecisionVotes(): { player: number; opponent: number; draw: number } {
-    let player = 0;
-    let opponent = 0;
-    let draw = 0;
-    for (const card of this.judgeScorecards) {
-      if (card.playerTotal > card.opponentTotal) player++;
-      else if (card.opponentTotal > card.playerTotal) opponent++;
-      else draw++;
-    }
-    return { player, opponent, draw };
+    return countDecisionVotes(this.judgeScorecards);
   }
 
   private getDecisionLabel(playerWon: boolean): string {
