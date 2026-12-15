@@ -293,7 +293,7 @@ export const FightHud: React.FC<FightHudProps> = ({
             </div>
           </div>
         ) : (
-          <div className="w-full min-w-0 max-w-[480px] bg-[#10141b]/95 border border-white/15 border-t-2 border-t-[#e52d3a] px-4 py-3 shadow-[0_8px_28px_rgba(0,0,0,0.28)]">
+          <div className="w-full min-w-0 max-w-[480px] justify-self-end bg-[#10141b]/95 border border-white/15 border-t-2 border-t-[#e52d3a] px-4 py-3 shadow-[0_8px_28px_rgba(0,0,0,0.28)]">
             <div className="flex items-baseline justify-between gap-3">
               <div className="flex items-center gap-2 font-mono text-xs tabular-nums shrink-0">
                 <span className="text-[#f5f4f5] font-semibold">
