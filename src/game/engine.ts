@@ -1972,9 +1972,9 @@ export class CageboundEngine {
         this.oppBlitzCooldown <= 0 &&
         this.opponentHitstun <= 0 &&
         this.opponentRockedTimer <= 0 &&
-        this.opponentStamina >= 44
+        this.opponentStamina >= 68
       ) {
-        this.oppBlitzTimer = 1.8;
+        this.oppBlitzTimer = 3.5;
         this.oppAiState = 'POCKET';
         if (!this.aiVsAiMode) {
           this.fightMessage = 'OPPONENT BLITZ!  /  CIRCLE OR COUNTER';
@@ -2004,6 +2004,9 @@ export class CageboundEngine {
     this.oppAiTimer -= dt;
     if (this.opponentRockedTimer > 0 || this.opponentStamina < 24) {
       this.oppAiState = 'SHELL';
+    } else if (this.oppBlitzTimer > 0) {
+      this.oppAiState = 'POCKET';
+      this.oppAiTimer = 0.2;
     } else if (this.oppAiTimer <= 0) {
       if (Math.random() < 0.35) this.oppCircleDir *= -1;
       if (dist > weights.idealRange + 0.45) {
@@ -2030,7 +2033,10 @@ export class CageboundEngine {
       this.opponentGuardBreakTimer > 0;
 
     if (!isBusy) {
-      if (this.oppAiState === 'FOOTSIES') {
+      if (this.oppBlitzTimer > 0) {
+        targetVx = toward.x * 2.8;
+        targetVz = toward.z * 2.8;
+      } else if (this.oppAiState === 'FOOTSIES') {
         const approach = dist > weights.idealRange + 0.15 ? 1.65 : dist < weights.idealRange - 0.15 ? -0.85 : 0.2;
         targetVx = toward.x * approach + tangent.x * 1.1;
         targetVz = toward.z * approach + tangent.z * 1.1;
@@ -2092,6 +2098,7 @@ export class CageboundEngine {
       this.oppAiState !== 'SHELL'
     ) {
       const wantsLevelChange =
+        this.oppBlitzTimer <= 0 &&
         dist <= 1.62 &&
         this.opponentTakedownCooldown <= 0 &&
         this.opponentStamina >= 32 &&
@@ -2240,9 +2247,9 @@ export class CageboundEngine {
         this.playerAiBlitzCooldown <= 0 &&
         this.playerHitstun <= 0 &&
         this.playerRockedTimer <= 0 &&
-        this.playerStamina >= 44
+        this.playerStamina >= 68
       ) {
-        this.playerAiBlitzTimer = 1.8;
+        this.playerAiBlitzTimer = 3.5;
         this.playerAiState = 'POCKET';
       }
     }
@@ -2250,6 +2257,9 @@ export class CageboundEngine {
     this.playerAiTimer -= dt;
     if (this.playerRockedTimer > 0 || this.playerStamina < 24) {
       this.playerAiState = 'SHELL';
+    } else if (this.playerAiBlitzTimer > 0) {
+      this.playerAiState = 'POCKET';
+      this.playerAiTimer = 0.2;
     } else if (this.playerAiTimer <= 0) {
       if (Math.random() < 0.35) this.playerAiCircleDir *= -1;
       if (dist > weights.idealRange + 0.45) {
@@ -2279,6 +2289,7 @@ export class CageboundEngine {
       this.playerAiState !== 'SHELL'
     ) {
       const wantsTd =
+        this.playerAiBlitzTimer <= 0 &&
         dist <= 1.62 &&
         this.playerTakedownCooldown <= 0 &&
         this.playerStamina >= 32 &&
@@ -2341,7 +2352,10 @@ export class CageboundEngine {
 
     let vx = 0;
     let vz = 0;
-    if (this.playerAiState === 'FOOTSIES') {
+    if (this.playerAiBlitzTimer > 0) {
+      vx = toward.x * 2.8;
+      vz = toward.z * 2.8;
+    } else if (this.playerAiState === 'FOOTSIES') {
       const appr = dist > weights.idealRange + 0.15 ? 1.65 : dist < weights.idealRange - 0.15 ? -0.85 : 0.2;
       vx = toward.x * appr + tangent.x * 1.1;
       vz = toward.z * appr + tangent.z * 1.1;
