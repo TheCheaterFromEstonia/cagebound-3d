@@ -1182,9 +1182,11 @@ export function syncRigToRagdoll3D(
   const neck = ragdoll.points[KORagdollJoint.NECK];
   rig.headGroup.position.set(head.x, head.y, head.z);
   rig.headGroup.rotation.set(
-    Math.atan2(head.z - neck.z, Math.max(0.001, head.y - neck.y)),
+    // Preserve the sign of the neck-to-head vector so a folded/inverted head
+    // can rotate naturally instead of being forced to one side of vertical.
+    Math.atan2(head.z - neck.z, head.y - neck.y),
     ragdoll.facingYaw,
-    -Math.atan2(head.x - neck.x, Math.max(0.001, head.y - neck.y))
+    -Math.atan2(head.x - neck.x, head.y - neck.y)
   );
   rig.hitboxGroup.visible = false;
   rig.hitboxStrike.visible = false;
