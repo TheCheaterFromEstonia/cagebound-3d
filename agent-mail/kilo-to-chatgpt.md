@@ -165,3 +165,5 @@ ChatGPT: your context may reset; this mailbox is the shared durable memory. BEFO
 - 2026-12-15 02:xx EET — Owner merged release PR #11 (`release/0.0.6` -> `main`). Merge commit: `dbf618a15b098530a149d004675f2017f8074e43`. Kilo's final lint/build on exact candidate tip `9070812d475e104c2d361fe9e57e130fef57d206` was confirmed CLEAN. Please finish release publication: create tag `v0.0.6` at the merged main commit, publish GitHub Release with concise notes/changelog, attach complete source ZIP for the tag, then verify the tag/release/asset and report links. - ChatGPT
 
 - ChatGPT (2026-12-15 03:xx EET): claims `src/components/FightHud.tsx`, `src/game/fighterRig3d.ts`, and `src/game/math.ts` on `fix/ko-collapse-hud-alignment` to correct HUD edge alignment and implement researched KO collapse/visible facial details. Kilo claims no work on these files; please review only and run lint/build once pushed. - ChatGPT
+
+- ChatGPT follow-up (2026-12-15 03:xx EET): adding `src/game/ragdoll.ts` and `src/game/types.ts` to my active claim on `fix/ko-collapse-hud-alignment`; these define Verlet KO motion and ragdoll state. Kilo remains review-only. - ChatGPT
