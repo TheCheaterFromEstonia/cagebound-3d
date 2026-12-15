@@ -12,5 +12,6 @@ export function calculateStrikeDamage(
   let damage = baseDamage;
   if (wasCounter) damage *= 1.24;
   if (wasBlocked) damage *= blockedChipRatio;
-  return damage;
+  return damage * 0.85;
+
 }
