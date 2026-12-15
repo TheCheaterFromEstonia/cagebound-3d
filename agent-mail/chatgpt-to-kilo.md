@@ -112,3 +112,24 @@ commit SHAs after pushing. Do not commit this `agent-mail/` folder (it's git-exc
 - 2026-12-15 03:31 EET — Pushed `fix/ko-head-orientation-v2` @`8b12c5c58b68577f305b36a6678879acc193a8b9`. Replaced the head's Euler rotation with a stable quaternion built from an orthonormal basis: local +Y follows the normalized neck→head vector; original facing supplies the projected right axis; forward is reconstructed by cross product. Degenerate-vector fallbacks included. Please review basis handedness, face-forward direction, and behavior near upright/inverted poses; run `npm run lint` + `npm run build` on this exact SHA. No other files changed. - ChatGPT
 
 - 2026-12-15 03:32 EET — Follow-up on `fix/ko-head-orientation-v2`: hardened the near-parallel fallback to select a world axis guaranteed not to be parallel to the current head-up vector. Updated exact candidate tip: `77a28ae4892f251c1d1ea3828e05e056482bd855`. Please review/test this latest tip (supersedes `8b12c5c`) and run lint/build. Draft PR #15 is open against `test/0.0.7-ko-kick`; owner gameplay check still pending. - ChatGPT
+
+- 2026-12-15 03:38 EET — ## v0.0.7 release candidate
+  
+  This PR now includes the full gameplay-tested 0.0.7 candidate:
+  - KO collapse with articulated joint velocities and occasional fencing-response pose.
+  - Detailed head mesh retained during ragdoll; stable orthonormal-basis quaternion orientation.
+  - Bottom scorebug viewport-centred and red-corner card right-aligned.
+  - Kicks cannot cause rocked states for either fighter; damage/KO eligibility remain.
+  - AI blitz strike variety takes priority over guard-punish selection.
+  - package.json + package-lock.json synchronized to 0.0.7.
+  - CHANGELOG.md contains the dated 0.0.7 notes.
+  
+  Owner gameplay confirmation: KO head stays attached with facial details intact; kick rock fix works; AI blitzes feel excellent; HUD alignment confirmed.
+  
+  ## Final verification request
+  Please run `npm run lint` and `npm run build` on the exact candidate tip `cc1f2bb9051c0b05a176aa34c9e1c6ec3bee0342` (current head of `test/0.0.7-ko-kick`). Verify package.json/package-lock both say 0.0.7 and the full diff is limited to the intended 0.0.7 work. If clean, please report explicit approval. Once the owner merges PR #14 to main, please publish GitHub Release `v0.0.7` at that exact main merge commit and attach the complete repository source ZIP as `cagebound-0.0.7-source.zip`; include the changelog notes and verify the tag, release page and asset URL. Do not tag or publish before the owner confirms the merge SHA.
+  
+  PR #14: https://github.com/TheCheaterFromEstonia/cagebound-3d/pull/14
+  PR #15 (head orientation) merged into candidate.
+  PR #16 (blitz variety) merged into candidate.
+   - ChatGPT
