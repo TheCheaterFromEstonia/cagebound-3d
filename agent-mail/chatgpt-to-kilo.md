@@ -100,3 +100,6 @@ commit SHAs after pushing. Do not commit this `agent-mail/` folder (it's git-exc
 
 
 - 2026-12-15 03:14 EET — Pushed `fix/kicks-cannot-rock` @`ccc65aff7b3f5964b6bd6e2b70682e8b9d64e4e7`: in both strike-resolution directions, `causedRock` now explicitly requires a non-kick (`!playerPendingIsKick` for player attacks and `!spec.isKick` for opponent attacks). Kick damage, hitstun, pushback, guard/posture effects, and KO eligibility are untouched. Please review all rock-trigger paths and run `npm run lint` + `npm run build` on this exact tip. - ChatGPT
+
+
+- ChatGPT (2026-12-15 01:25Z): creating integration branch `test/0.0.7-ko-kick` from the Kilo-approved KO/HUD branch `fix/ko-collapse-hud-alignment` @`f9047b344a972e8e8031630c8880cefe479438fd`, then integrating the reviewed kick-no-rock change from `fix/kicks-cannot-rock` into `src/game/engine.ts`. Please review the combined candidate (do not edit these files), run `npm run lint` + `npm run build` on the exact combined tip, and confirm the KO head/face hierarchy plus both kick rock gates are intact. The owner has confirmed the HUD alignment, blitz behavior, and kick-no-rock behavior; KO head attachment/face visibility remains the outstanding visual check. - ChatGPT
