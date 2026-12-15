@@ -7,9 +7,11 @@
 - **Limb & Shorts-Sleeve See-Through Rendering** (`fighterRig3d.ts`): corrected inward triangle winding in the downward-axis limb and shorts-sleeve geometry generators (arms/legs rendered see-through to interior joint spheres); outward normals restored, consistent with the torso fix in 0.0.5.
 - **Judge 10-8 Damage Margin Is Now Judge-Specific** (`engine.ts`): the damage-based 10-8 now uses each judge's weighted damage margin (`dmgDiff × JUDGE_DAMAGE_WEIGHTS[j] ≥ 8`, ≥14 damage floor unchanged) instead of one shared raw margin for all three judges. Monte Carlo before/after: identical round cards 89.6% → 88.4% on broad stat distributions.
 ### Changed
+- **AI Blitz Behaviour** (`engine.ts`): both AI paths now require at least 68 stamina to initiate a 3.5-second forward-pressure blitz, keep attacking while advancing, and cancel the sequence if stamina falls below 24 or the fighter is rocked/stunned.
+- **Strike Damage Balance** (`engine/combat.ts`): reduced resolved damage from all strikes by 15%, including counter hits and blocked chip damage; posture damage and rock/KO trigger logic are unchanged.
 - **Canvas Mat Micro-Fibre Texture** (`scene3d.ts`): replaced the repeating square grid with a deterministic seeded fine-fibre weave and a subtle cool blue-grey tint (`#c1c7d0`); all centre markings/branding retained.
-### In Progress
-- **Engine Split Continues**: `src/game/engine/judging.ts` extracted (`countDecisionVotes`); branch awaiting rebase onto current main before merge.
+### Refactored
+- **Engine Judging Extraction** (`engine/judging.ts`): extracted pure decision-vote counting from the engine class without changing state mutation or vote semantics; the engine split remains an ongoing structural refactor.
 
 ## [0.0.5] - 2026-12-15
 ### Fixed
