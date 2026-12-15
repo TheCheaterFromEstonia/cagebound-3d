@@ -1,5 +1,33 @@
 # Cagebound Changelog
 
+## [Unreleased]
+
+## [0.0.6] - 2026-12-15
+### Added
+- **UFC-Style Broadcast Scorebug** (`FightHud.tsx`): compact floating bottom scorebug with blue/red corner fighter names and round/clock readout (condensed display typography); top panels now show corner labels, pause/range/FPS retained top-centre, control hint moved left; heavy-bag mode gets a small training timer. Canvas untouched.
+### Fixed
+- **Limb & Shorts-Sleeve See-Through Rendering** (`fighterRig3d.ts`): corrected inward triangle winding in the downward-axis limb and shorts-sleeve geometry generators (arms/legs rendered see-through to interior joint spheres); outward normals restored, consistent with the torso fix in 0.0.5.
+- **Judge 10-8 Damage Margin Is Now Judge-Specific** (`engine.ts`): the damage-based 10-8 now uses each judge's weighted damage margin (`dmgDiff × JUDGE_DAMAGE_WEIGHTS[j] ≥ 8`, ≥14 damage floor unchanged) instead of one shared raw margin for all three judges. Monte Carlo before/after: identical round cards 89.6% → 88.4% on broad stat distributions.
+### Changed
+- **AI Blitz Behaviour** (`engine.ts`): both AI paths now require at least 68 stamina to initiate a 3.5-second forward-pressure blitz, keep attacking while advancing, and cancel the sequence if stamina falls below 24 or the fighter is rocked/stunned.
+- **Strike Damage Balance** (`engine/combat.ts`): reduced resolved damage from all strikes by 15%, including counter hits and blocked chip damage; posture damage and rock/KO trigger logic are unchanged.
+- **Canvas Mat Micro-Fibre Texture** (`scene3d.ts`): replaced the repeating square grid with a deterministic seeded fine-fibre weave and a subtle cool blue-grey tint (`#c1c7d0`); all centre markings/branding retained.
+### Refactored
+- **Engine Judging Extraction** (`engine/judging.ts`): extracted pure decision-vote counting from the engine class without changing state mutation or vote semantics; the engine split remains an ongoing structural refactor.
+
+## [0.0.5] - 2026-12-15
+### Fixed
+- **Pause Scene Rebuild** (`FightArena.tsx`): pausing no longer tears down and rebuilds the 3D scene — `isPaused` is mirrored into a ref, removed from the scene effect dependencies, and rendering is skipped while paused.
+- **Torso See-Through Rendering** (`fighterRig3d.ts`): corrected inverted triangle winding in the sculpted torso, shorts-trunk, and waistband geometry generators. Fighters previously rendered see-through (camera saw the torso interior and joint spheres) because front faces were culled and normals pointed inward; winding and `computeVertexNormals()` now produce outward faces/normals.
+- **KO / Hit-Flash White Wash** (`fighterRig3d.ts`): removed the full-body hit-flash emissive tint from the pose path (hit feedback now lives in the pose/reaction system) and clear emissive on ragdoll sync, so KO bodies cannot inherit a bright white tint.
+### Added & Upgraded
+- **Render Interpolation for High-Refresh Displays** (`engine/interpolation.ts`, `FightArena.tsx`): previous/current fixed-step simulation snapshots are blended by accumulator alpha (fighter/bag positions, yaw shortest-arc, continuous pose scalars, bag swing/spin); discrete states, ground transitions, and ragdoll/KO snap to current. The simulation itself remains fixed at 60 Hz (Balance Lab parity preserved); paused frames still skip rendering. Motion is now smooth on 320 Hz displays where the sim previously updated only every ~5th frame.
+- **Fight HUD Isolation** (`FightHud.tsx`): HUD state and rendering moved out of `App`/canvas mount into a dedicated component, eliminating full-app re-renders at HUD refresh rate during fights. `bun.lock` removed; npm `package-lock.json` is canonical.
+- **Behavior-Preserving Engine Split (first extractions)**: split the ~133 KB `engine.ts` monolith into `src/game/engine/aiStyles.ts` (AI profiles + tactical strike selection), `stats.ts`, `renderTypes.ts`, `scoring.ts` (round scoring), and `combat.ts` (shared strike-damage resolver; counter 1.24× and chip-damage parity verified).
+- **Lighter Octagon Canvas** (`scene3d.ts`): fight mat changed from charcoal to a neutral light grey (`#c2c5ca`) with contrast-adjusted weave and markings for a cleaner broadcast look.
+### Changed
+- **Version 0.0.5**: `package.json` and `package-lock.json` bumped in sync; tagged `v0.0.5` with a GitHub Release and full source ZIP.
+
 ## [0.0.4] - 2026-12-14
 ### Added & Upgraded
 - **Side Control Stance & Tutorial-Accurate Animated Ground Transitions**: Added `SIDE_CONTROL` (90° perpendicular chest-to-chest crossface/underhook & bottom forearm framing) and replaced instant ground snaps with ~0.78s multi-phase biomechanical transitions (`GUARD_WEDGE_PASS`, `KNEE_CUT_PASS`, `STEP_OVER_MOUNT`, `UPA_BRIDGE_ESCAPE`, `SHRIMP_GUARD_RECOVERY`, `KNEE_SHIELD_SHRIMP`, `TECHNICAL_STANDUP`, `SUBMISSION_ENTRY`).
