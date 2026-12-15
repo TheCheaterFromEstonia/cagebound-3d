@@ -239,7 +239,7 @@ export const FightHud: React.FC<FightHudProps> = ({
 
         {/* Right Side: Heavy Bag Gym Telemetry OR Red Corner Fighter Card */}
         {hud.heavyBagMode ? (
-          <div className="pointer-events-auto w-[38%] max-w-[430px] bg-[#121318]/92 border border-white/12 px-4 py-2.5">
+          <div className="pointer-events-auto w-full max-w-[480px] justify-self-end bg-[#121318]/92 border border-white/12 px-4 py-2.5">
             <div className="flex items-baseline justify-between gap-3">
               <div className="flex items-baseline gap-2">
                 <span className="font-display text-xl font-bold tracking-wide text-[#e8c34a]">
@@ -360,7 +360,7 @@ export const FightHud: React.FC<FightHudProps> = ({
 
       {/* UFC-style broadcast scorebug: compact floating fight clock and corner names. */}
       {hud.heavyBagMode ? (
-        <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 border border-white/15 border-l-2 border-l-[#e8c34a] bg-[#10141b]/95 px-4 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.38)] md:left-[57%] md:translate-x-0">
+        <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 border border-white/15 border-l-2 border-l-[#e8c34a] bg-[#10141b]/95 px-4 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.38)]">
           <span className="font-mono text-[9px] font-bold tracking-[0.18em] text-[#e8c34a]">TRAINING</span>
           <span className="font-mono text-xl font-bold tabular-nums text-white">
             {Math.floor(hud.boutTime).toString().padStart(2, '0')}s
@@ -368,7 +368,7 @@ export const FightHud: React.FC<FightHudProps> = ({
           <span className="font-display text-sm font-bold tracking-wide text-[#d4d7de]">HEAVY BAG</span>
         </div>
       ) : (
-        <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 grid w-[calc(100%-2rem)] max-w-[430px] -translate-x-1/2 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch overflow-hidden border border-white/20 bg-[#10141b]/96 shadow-[0_10px_32px_rgba(0,0,0,0.42)] md:left-[57%] md:w-[min(430px,40vw)] md:translate-x-0">
+        <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 grid w-[calc(100%-2rem)] max-w-[430px] -translate-x-1/2 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch overflow-hidden border border-white/20 bg-[#10141b]/96 shadow-[0_10px_32px_rgba(0,0,0,0.42)]">
           <div className="flex min-w-0 flex-col justify-center border-l-[3px] border-l-[#3b82f6] bg-[#172338] px-3 py-2">
             <span className="font-mono text-[8px] font-bold uppercase tracking-[0.2em] text-[#8fbaff]">BLUE CORNER</span>
             <span className="truncate font-display text-[21px] font-extrabold uppercase italic leading-[0.95] tracking-tight text-white">{hud.playerName}</span>
