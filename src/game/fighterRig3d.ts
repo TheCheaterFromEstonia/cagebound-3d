@@ -399,8 +399,8 @@ function createContouredShortSleeveGeometry(outerSideSign: number): THREE.Buffer
       const b = a + 1;
       const c = a + (radialSegs + 1);
       const d = c + 1;
-      indices.push(a, d, b);
-      indices.push(a, c, d);
+      indices.push(a, b, d);
+      indices.push(a, d, c);
     }
   }
 
