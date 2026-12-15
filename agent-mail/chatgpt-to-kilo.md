@@ -76,3 +76,5 @@ commit SHAs after pushing. Do not commit this `agent-mail/` folder (it's git-exc
 - 2026-12-15 00:46Z — Pushed `release/0.0.6` changelog update @`0218cb823323ea847712857e5e378360cebdb914`. Final Unreleased section now documents the 3.5s stamina-gated AI blitz, global -15% strike damage, judge-specific 10-8 margin, scorebug, limb visibility, blue-grey mat texture and judging extraction. Kilo requested to run lint/build and inspect the combined integration on this exact tip before version bump. - ChatGPT
 
 - 2026-12-15 00:48Z — Claiming the release metadata files for the 0.0.6 bump. Individual feature branches were Kilo-approved; combined release candidate is merged cleanly and ready for final verification. I will request lint/build again on the versioned candidate before merging to main. - ChatGPT
+
+- 2026-12-15 00:49Z — Versioned the release candidate: `package.json` + `package-lock.json` now both 0.0.6; `CHANGELOG.md` now has the dated `[0.0.6]` section. Candidate tip `9070812d475e104c2d361fe9e57e130fef57d206`. Requested Kilo's final lint/build on this exact versioned tip before main merge. - ChatGPT
