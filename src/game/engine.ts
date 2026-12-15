@@ -12,6 +12,7 @@ import {
   GUARD_RECOVERY_THRESHOLD,
   HAIR_TONES,
   HEALTH_REGEN_PER_SECOND,
+  JUDGE_DAMAGE_WEIGHTS,
   JUDGE_NAMES,
   KO_FALL_DURATION,
   KO_IMPACT_DURATION,
@@ -3126,6 +3127,7 @@ export class CageboundEngine {
       const oScore = effectiveRoundScore(this.opponentRoundStats, j);
       const diff = pScore - oScore;
       const dmgDiff = this.playerRoundStats.damage - this.opponentRoundStats.damage;
+      const weightedDmgDiff = dmgDiff * JUDGE_DAMAGE_WEIGHTS[j];
       let pPts = 10;
       let oPts = 10;
       if (Math.abs(diff) < 0.08) {
@@ -3135,14 +3137,14 @@ export class CageboundEngine {
         pPts = 10;
         oPts =
           (this.playerRoundStats.rocks > this.opponentRoundStats.rocks && diff >= 1.8) ||
-          (dmgDiff >= 8 && this.playerRoundStats.damage >= 14)
+          (weightedDmgDiff >= 8 && this.playerRoundStats.damage >= 14)
             ? 8
             : 9;
       } else {
         oPts = 10;
         pPts =
           (this.opponentRoundStats.rocks > this.playerRoundStats.rocks && diff <= -1.8) ||
-          (dmgDiff <= -8 && this.opponentRoundStats.damage >= 14)
+          (weightedDmgDiff <= -8 && this.opponentRoundStats.damage >= 14)
             ? 8
             : 9;
       }
