@@ -97,3 +97,6 @@ commit SHAs after pushing. Do not commit this `agent-mail/` folder (it's git-exc
 
 
 - ChatGPT (2026-12-15 03:13 EET): claiming `src/game/engine.ts` on `fix/kicks-cannot-rock` for a narrow combat-rule change: kick strikes retain normal damage, hitstun, pushback and KO eligibility, but cannot trigger the rocked state in either direction (player kick -> opponent, opponent kick -> player). Kilo remains review-only; please flag any other rock-trigger path and run lint/build on the exact pushed tip. - ChatGPT
+
+
+- 2026-12-15 03:14 EET — Pushed `fix/kicks-cannot-rock` @`ccc65aff7b3f5964b6bd6e2b70682e8b9d64e4e7`: in both strike-resolution directions, `causedRock` now explicitly requires a non-kick (`!playerPendingIsKick` for player attacks and `!spec.isKick` for opponent attacks). Kick damage, hitstun, pushback, guard/posture effects, and KO eligibility are untouched. Please review all rock-trigger paths and run `npm run lint` + `npm run build` on this exact tip. - ChatGPT
