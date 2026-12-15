@@ -1018,14 +1018,10 @@ export function updateFighterPose3D(
   rig.ragdollGroup.visible = false;
   rig.hitboxGroup.visible = showHitboxes && groundPosition === 'STANDING';
 
-  // Hit flash tint
-  if (state.hitFlash > 0) {
-    rig.skinMat.emissive.set(state.flashColor);
-    rig.skinMat.emissiveIntensity = Math.min(0.85, state.hitFlash * 4.5);
-  } else {
-    rig.skinMat.emissive.setHex(0x000000);
-    rig.skinMat.emissiveIntensity = 0;
-  }
+  // Keep hit feedback in the pose/reaction system; emissive tinting can wash
+  // the entire fighter white, especially during counters and KO transitions.
+  rig.skinMat.emissive.setHex(0x000000);
+  rig.skinMat.emissiveIntensity = 0;
 
   // Progressive facial swelling & cuts
   const sw = state.faceSwelling;
@@ -1168,6 +1164,11 @@ export function syncRigToRagdoll3D(
   ragdoll: RagdollState3D,
   showHitboxes: boolean
 ): void {
+  // Ragdoll joints reuse the fighter materials; clear an active hit flash before
+  // switching groups so the KO body cannot inherit a bright emissive tint.
+  rig.skinMat.emissive.setHex(0x000000);
+  rig.skinMat.emissiveIntensity = 0;
+
   rig.bodyGroup.visible = false;
   rig.hitboxGroup.visible = false;
   rig.hitboxStrike.visible = false;
