@@ -149,7 +149,7 @@ export const FightHud: React.FC<FightHudProps> = ({
           <div className="flex items-baseline justify-between gap-3">
             <div className="flex items-baseline gap-2 min-w-0">
               <span className="font-display text-xl font-bold tracking-wide text-[#f5f4f5] truncate">
-                {hud.playerName}
+                BLUE CORNER
               </span>
               <span className="text-xs text-[#9e9ba3] truncate">
                 {hud.playerSubtitle}
@@ -219,22 +219,10 @@ export const FightHud: React.FC<FightHudProps> = ({
 
         {/* Center Pause, Range & FPS */}
         <div className="pointer-events-auto flex min-w-[132px] flex-col items-center gap-1 pt-0.5">
-          <div className="flex flex-col items-center gap-0.5 border border-white/15 bg-[#10141b]/95 px-4 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.28)]">
-            <span className="font-mono text-[9px] font-bold tracking-[0.2em] text-[#a6aab3]">
-              {hud.heavyBagMode ? 'TRAINING' : 'ROUND ' + hud.round + ' / ' + hud.totalRounds}
-            </span>
-            <span className="font-mono text-[25px] leading-none font-bold tracking-wider tabular-nums text-white">
-              {hud.heavyBagMode
-                ? Math.floor(hud.boutTime).toString().padStart(2, '0') + 's'
-                : hud.roundBreakTimer > 0
-                  ? 'BREAK ' + Math.ceil(hud.roundBreakTimer) + 's'
-                  : Math.floor(Math.ceil(hud.boutTime) / 60).toString().padStart(2, '0') + ':' + (Math.ceil(hud.boutTime) % 60).toString().padStart(2, '0')}
-            </span>
-          </div>
           <button
             type="button"
             onClick={onPause}
-            className="px-3 py-0.5 text-[10px] font-semibold tracking-widest text-[#d4d2d8] bg-[#121318]/92 border border-white/15 hover:border-white/35 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+            className="px-3 py-1 text-[10px] font-semibold tracking-widest text-[#d4d2d8] bg-[#121318]/92 border border-white/15 hover:border-white/35 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
           >
             PAUSE · ESC
           </button>
@@ -331,7 +319,7 @@ export const FightHud: React.FC<FightHudProps> = ({
                   {hud.opponentStyle}
                 </span>
                 <span className="font-display text-xl font-bold tracking-wide text-[#f42e3e] truncate">
-                  {hud.opponentName}
+                  RED CORNER
                 </span>
               </div>
             </div>
@@ -369,6 +357,38 @@ export const FightHud: React.FC<FightHudProps> = ({
           </div>
         )}
       </div>
+
+      {/* UFC-style broadcast scorebug: compact floating fight clock and corner names. */}
+      {hud.heavyBagMode ? (
+        <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 border border-white/15 border-l-2 border-l-[#e8c34a] bg-[#10141b]/95 px-4 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.38)] md:left-[57%] md:translate-x-0">
+          <span className="font-mono text-[9px] font-bold tracking-[0.18em] text-[#e8c34a]">TRAINING</span>
+          <span className="font-mono text-xl font-bold tabular-nums text-white">
+            {Math.floor(hud.boutTime).toString().padStart(2, '0')}s
+          </span>
+          <span className="font-display text-sm font-bold tracking-wide text-[#d4d7de]">HEAVY BAG</span>
+        </div>
+      ) : (
+        <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 grid w-[calc(100%-2rem)] max-w-[430px] -translate-x-1/2 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch overflow-hidden border border-white/20 bg-[#10141b]/96 shadow-[0_10px_32px_rgba(0,0,0,0.42)] md:left-[57%] md:w-[min(430px,40vw)] md:translate-x-0">
+          <div className="flex min-w-0 flex-col justify-center border-l-[3px] border-l-[#3b82f6] bg-[#172338] px-3 py-2">
+            <span className="font-mono text-[8px] font-bold tracking-[0.18em] text-[#8fbaff]">BLUE CORNER</span>
+            <span className="truncate font-display text-sm font-bold tracking-wide text-white">{hud.playerName}</span>
+          </div>
+          <div className="flex min-w-[94px] flex-col items-center justify-center border-x border-white/15 bg-[#090d14] px-3 py-1.5">
+            <span className="whitespace-nowrap font-mono text-[8px] font-bold tracking-[0.16em] text-[#aeb4bf]">
+              ROUND {hud.round} / {hud.totalRounds}
+            </span>
+            <span className="whitespace-nowrap font-mono text-[21px] font-extrabold leading-tight tracking-wider tabular-nums text-white">
+              {hud.roundBreakTimer > 0
+                ? 'BREAK ' + Math.ceil(hud.roundBreakTimer)
+                : Math.floor(Math.ceil(hud.boutTime) / 60).toString().padStart(2, '0') + ':' + (Math.ceil(hud.boutTime) % 60).toString().padStart(2, '0')}
+            </span>
+          </div>
+          <div className="flex min-w-0 flex-col justify-center border-r-[3px] border-r-[#e52d3a] bg-[#321a20] px-3 py-2 text-right">
+            <span className="font-mono text-[8px] font-bold tracking-[0.18em] text-[#ff9aa3]">RED CORNER</span>
+            <span className="truncate font-display text-sm font-bold tracking-wide text-white">{hud.opponentName}</span>
+          </div>
+        </div>
+      )}
 
       {/* Detailed Live Performance Telemetry Overlay (Top-Left below Fighter Card) */}
       {settings.showPerformanceMetrics && perfStats && (
@@ -563,7 +583,7 @@ export const FightHud: React.FC<FightHudProps> = ({
       )}
 
       {/* Lower-Center Live Play Callout */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-1.5 px-4">
+      <div className="pointer-events-none absolute bottom-4 left-5 flex max-w-[48%] flex-col items-start gap-1.5 px-1">
         {hud.fightMessage && (
           <div className="border border-white/15 bg-[#10141b]/90 px-4 py-1 text-[10px] font-semibold tracking-[0.18em] text-[#d4d7de]">
             {hud.fightMessage}
@@ -576,7 +596,7 @@ export const FightHud: React.FC<FightHudProps> = ({
           </div>
         ) : (
           !hud.aiVsAiMode && (
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#b4b1ba] bg-[#08090c]/80 px-3 py-0.5">
+            <div className="flex flex-wrap items-center justify-start gap-x-3 gap-y-1 text-[10px] text-[#b4b1ba] bg-[#08090c]/80 px-3 py-0.5">
               <span>W / A / S / D Circle</span>
               <span aria-hidden="true">·</span>
               <span>Hold Shift Block</span>
