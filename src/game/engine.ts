@@ -1,4 +1,10 @@
 import { audioEngine } from './audio';
+import { calculateStrikeDamage } from './engine/combat';
+import { chooseTacticalStrike, getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
+import { emptyStats } from './engine/stats';
+import { effectiveRoundScore } from './engine/scoring';
+import type { BoutStartOptions, SimulationRenderState3D } from './engine/renderTypes';
+export type { BoutStartOptions, FighterRenderState3D, SimulationRenderState3D } from './engine/renderTypes';
 import {
   EXHIBITION_OPPONENTS,
   FIGHTER_START_OFFSET,
@@ -6,11 +12,7 @@ import {
   GUARD_RECOVERY_THRESHOLD,
   HAIR_TONES,
   HEALTH_REGEN_PER_SECOND,
-  JUDGE_COUNTER_WEIGHTS,
-  JUDGE_DAMAGE_WEIGHTS,
-  JUDGE_IMPACT_WEIGHTS,
   JUDGE_NAMES,
-  JUDGE_VOLUME_WEIGHTS,
   KO_FALL_DURATION,
   KO_IMPACT_DURATION,
   KO_SETTLE_DURATION,
@@ -53,7 +55,8 @@ import {
   stepHeavyBagPhysics,
 } from './bagPhysics3d';
 import { initializeKoRagdoll3D, updateKoRagdoll3D } from './ragdoll';
-import { PoseEvalInput, TakedownAnimRole } from './kinematics3d';
+import { PoseEvalInput } from './kinematics3d';
+import type { TakedownAnimRole } from './kinematics3d';
 import { getHighestUnlockedPromotion, saveCareer } from './storage';
 import {
   AIState,
@@ -78,175 +81,7 @@ import {
   Vec3,
 } from './types';
 
-function emptyStats(): BoutStats {
-  return {
-    sigLanded: 0,
-    sigAttempted: 0,
-    blocks: 0,
-    guardBreaks: 0,
-    takedownsLanded: 0,
-    takedownsAttempted: 0,
-    submissions: 0,
-    damage: 0,
-    powerHits: 0,
-    counterHits: 0,
-    rocks: 0,
-    jabLanded: 0,
-  };
-}
 
-interface StyleWeights {
-  idealRange: number;
-  kickBias: number;
-  jabBias: number;
-  grappleBias: number;
-  aggression: number;
-  guardChance: number;
-  comboChance: number;
-}
-
-function getStyleWeights(mode: BotStyleMode): StyleWeights {
-  switch (mode) {
-    case 'PRESSURE_BOXER':
-      return {
-        idealRange: 1.13,
-        kickBias: 0.15,
-        jabBias: 0.34,
-        grappleBias: 0.14,
-        aggression: 0.69,
-        guardChance: 0.49,
-        comboChance: 0.6,
-      };
-    case 'COUNTER_STRIKER':
-      return {
-        idealRange: 1.3,
-        kickBias: 0.27,
-        jabBias: 0.28,
-        grappleBias: 0.16,
-        aggression: 0.6,
-        guardChance: 0.52,
-        comboChance: 0.44,
-      };
-    case 'KICK_SPECIALIST':
-      return {
-        idealRange: 1.4,
-        kickBias: 0.5,
-        jabBias: 0.22,
-        grappleBias: 0.12,
-        aggression: 0.61,
-        guardChance: 0.42,
-        comboChance: 0.38,
-      };
-    case 'GRAPPLER':
-      return {
-        idealRange: 1.24,
-        kickBias: 0.16,
-        jabBias: 0.28,
-        grappleBias: 0.48,
-        aggression: 0.62,
-        guardChance: 0.48,
-        comboChance: 0.4,
-      };
-    case 'JAB_HEAVY':
-      return {
-        idealRange: 1.12,
-        kickBias: 0.1,
-        jabBias: 0.54,
-        grappleBias: 0.12,
-        aggression: 0.72,
-        guardChance: 0.5,
-        comboChance: 0.68,
-      };
-    case 'TURTLE_CHEESE':
-      return {
-        idealRange: 1.35,
-        kickBias: 0,
-        jabBias: 0,
-        grappleBias: 0,
-        aggression: 0,
-        guardChance: 1.0,
-        comboChance: 0,
-      };
-    default:
-      return {
-        idealRange: 1.26,
-        kickBias: 0.24,
-        jabBias: 0.3,
-        grappleBias: 0.16,
-        aggression: 0.62,
-        guardChance: 0.47,
-        comboChance: 0.46,
-      };
-  }
-}
-
-function mapStyleNameToMode(styleName: string): BotStyleMode {
-  const s = styleName.toLowerCase();
-  if (s.includes('pressure') || s.includes('brawler')) return 'PRESSURE_BOXER';
-  if (s.includes('counter')) return 'COUNTER_STRIKER';
-  if (s.includes('kick')) return 'KICK_SPECIALIST';
-  if (s.includes('grappler') || s.includes('submission')) return 'GRAPPLER';
-  return 'BALANCED';
-}
-
-export interface FighterRenderState3D {
-  position: Vec3;
-  velocity: Vec3;
-  yaw: number;
-  appearance: FighterAppearance;
-  isGuarding: boolean;
-  guardBroken: boolean;
-  windupProgress: number;
-  attackExtension: number;
-  isKicking: boolean;
-  kickExtension: number;
-  attackName: AttackName;
-  hitFlash: number;
-  flashColor: string;
-  motionPhase: number;
-  faceSwelling: number;
-  cutCount: number;
-  rockedTimer: number;
-  leanPitch: number;
-  leanRoll: number;
-  takedownLunge: number;
-  takedownRole: TakedownAnimRole;
-  takedownProgress: number;
-}
-
-export interface SimulationRenderState3D {
-  screen: ScreenState;
-  koPhase: KOPresentationPhase;
-  koVictimIsPlayer: boolean;
-  ragdoll: RagdollState3D | null;
-  groundPosition: GroundPosition;
-  groundTopIsPlayer: boolean;
-  groundTransitionFrom: GroundPosition;
-  groundTransitionTo: GroundPosition;
-  groundTransitionProgress: number;
-  groundTransitionName: GroundTransitionName;
-  submissionAttackerIsPlayer: boolean;
-  submissionProgress: number;
-  heavyBagMode: boolean;
-  bagState: HeavyBagState;
-  player: FighterRenderState3D;
-  opponent: FighterRenderState3D;
-  bloodStains: BloodStain3D[];
-  particles: HitParticle3D[];
-  strikeTrails: StrikeTrail3D[];
-  shakeStrength: number;
-  shakeTimer: number;
-  crowdEnergy: number;
-  showHitboxes: boolean;
-  impactFlashAlpha: number;
-  cameraAzimuth: number;
-}
-
-export interface BoutStartOptions {
-  mode: 'CAREER' | 'EXHIBITION' | 'AI_VS_AI' | 'HEAVY_BAG';
-  exhibitionIndex?: number;
-  redBotMode?: BotStyleMode;
-}
 
 export class CageboundEngine {
   public screen: ScreenState = 'MAIN_MENU';
@@ -2285,7 +2120,7 @@ export class CageboundEngine {
         }
 
         if (Math.random() < atkChance) {
-          chosen = this.chooseTacticalStrike(
+          chosen = chooseTacticalStrike(
             dist,
             this.oppBlitzTimer > 0,
             weights,
@@ -2466,7 +2301,7 @@ export class CageboundEngine {
         }
 
         if (Math.random() < atkChance) {
-          const atk = this.chooseTacticalStrike(
+          const atk = chooseTacticalStrike(
             dist,
             this.playerAiBlitzTimer > 0,
             weights,
@@ -2539,47 +2374,6 @@ export class CageboundEngine {
     }
 
     return normalizeXZ(vx, vz);
-  }
-
-  private chooseTacticalStrike(
-    distance: number,
-    blitzing: boolean,
-    weights: StyleWeights,
-    targetGuarding: boolean
-  ): AttackName {
-    const roll = Math.random();
-
-    if (targetGuarding && distance <= 1.66) {
-      if (distance > 1.35) return roll < 0.5 ? 'FRONT KICK' : 'REAR KICK';
-      if (roll < 0.36) return 'LEFT HOOK';
-      if (roll < 0.72) return 'RIGHT HOOK';
-      return 'REAR KICK';
-    }
-
-    if (blitzing) {
-      if (distance > 1.35) return 'CROSS';
-      if (roll < 0.28) return 'JAB';
-      if (roll < 0.58) return 'CROSS';
-      if (roll < 0.8) return 'LEFT HOOK';
-      return 'RIGHT HOOK';
-    }
-
-    // Outer kicking range (1.42m - 1.68m)
-    if (distance > 1.42) {
-      return roll < 0.45 + weights.kickBias * 0.25 ? 'REAR KICK' : 'FRONT KICK';
-    }
-
-    // Mid range (1.24m - 1.42m): jabs, crosses, front/rear kicks
-    if (distance > 1.24) {
-      if (roll < weights.kickBias * 0.55) return Math.random() < 0.5 ? 'FRONT KICK' : 'REAR KICK';
-      return roll < weights.kickBias * 0.55 + weights.jabBias ? 'JAB' : 'CROSS';
-    }
-
-    // Pocket (< 1.24m): hooks, crosses, jabs
-    if (roll < weights.jabBias) return 'JAB';
-    if (roll < weights.jabBias + 0.28) return 'CROSS';
-    if (roll < weights.jabBias + 0.58) return 'LEFT HOOK';
-    return 'RIGHT HOOK';
   }
 
   private updateOpponentGuard(dt: number): void {
@@ -2811,7 +2605,7 @@ export class CageboundEngine {
     const spec = PLAYER_ATTACKS[this.playerPendingAttack];
     const alreadyCut = this.opponentCutCount > 0;
 
-    let damage =
+    const baseDamage =
       this.playerPendingDamage +
       (this.aiVsAiMode ? 0 : this.career.stats.technique * 0.16 + this.career.stats.power * 0.14);
 
@@ -2826,13 +2620,16 @@ export class CageboundEngine {
       (this.opponentWindup > 0 ||
         (this.opponentStrikeTimer > 0 && !this.opponentAttackHitChecked));
 
+    const chipRatio =
+      this.playerPendingIsKick || this.playerPendingAttack.includes('HOOK') ? 0.32 : 0.22;
+    const damage = calculateStrikeDamage(baseDamage, wasCounter, wasBlocked, chipRatio);
+
     const causedRock =
       !wasBlocked &&
       this.playerPendingCanRock &&
       (wasCounter || (this.playerPendingHeavy && this.opponentHp < 58 && Math.random() < 0.34));
 
     if (wasCounter) {
-      damage *= 1.24;
       this.opponentWindup = 0;
       this.opponentStrikeTimer = 0;
       this.opponentAttackHitChecked = true;
@@ -2840,9 +2637,6 @@ export class CageboundEngine {
     }
 
     if (wasBlocked) {
-      const chipRatio =
-        this.playerPendingIsKick || this.playerPendingAttack.includes('HOOK') ? 0.32 : 0.22;
-      damage *= chipRatio;
       this.opponentStamina = Math.max(0, this.opponentStamina - 5);
       this.opponentStaminaDelay = 0.65;
       this.opponentGuardPosture = Math.max(
@@ -2953,7 +2747,7 @@ export class CageboundEngine {
     const spec = OPPONENT_ATTACKS[this.opponentAttackName];
     const alreadyCut = this.playerCutCount > 0;
 
-    let damage = spec.baseDamage + this.opponentDamageBonus;
+    const baseDamage = spec.baseDamage + this.opponentDamageBonus;
 
     const wasBlocked =
       this.playerGuarding &&
@@ -2965,13 +2759,15 @@ export class CageboundEngine {
       !wasBlocked &&
       (this.playerWindup > 0 || (this.playerStrikeTimer > 0 && !this.playerAttackHitChecked));
 
+    const chipRatio = spec.isKick || spec.name.includes('HOOK') ? 0.32 : 0.22;
+    const damage = calculateStrikeDamage(baseDamage, wasCounter, wasBlocked, chipRatio);
+
     const causedRock =
       !wasBlocked &&
       spec.canRock &&
       (wasCounter || (spec.isHeavy && this.playerHp < 58 && Math.random() < 0.34));
 
     if (wasCounter) {
-      damage *= 1.24;
       this.playerWindup = 0;
       this.playerStrikeTimer = 0;
       this.playerAttackHitChecked = true;
@@ -2979,8 +2775,6 @@ export class CageboundEngine {
     }
 
     if (wasBlocked) {
-      const chipRatio = spec.isKick || spec.name.includes('HOOK') ? 0.32 : 0.22;
-      damage *= chipRatio;
       this.playerStamina = Math.max(0, this.playerStamina - 5.5);
       this.playerStaminaDelay = 0.65;
       this.playerGuardPosture = Math.max(0, this.playerGuardPosture - spec.postureDamage);
@@ -3326,22 +3120,10 @@ export class CageboundEngine {
     }
   }
 
-  private effectiveRoundScore(roundStats: BoutStats, judgeIndex: number): number {
-    return (
-      roundStats.damage * JUDGE_DAMAGE_WEIGHTS[judgeIndex] +
-      roundStats.sigLanded * JUDGE_VOLUME_WEIGHTS[judgeIndex] +
-      roundStats.powerHits * JUDGE_IMPACT_WEIGHTS[judgeIndex] +
-      roundStats.counterHits * JUDGE_COUNTER_WEIGHTS[judgeIndex] +
-      roundStats.rocks * 2.5 +
-      roundStats.guardBreaks * 1.1 +
-      roundStats.takedownsLanded * 1.4
-    );
-  }
-
   private scoreCurrentRound(): void {
     for (let j = 0; j < this.judgeScorecards.length; j++) {
-      const pScore = this.effectiveRoundScore(this.playerRoundStats, j);
-      const oScore = this.effectiveRoundScore(this.opponentRoundStats, j);
+      const pScore = effectiveRoundScore(this.playerRoundStats, j);
+      const oScore = effectiveRoundScore(this.opponentRoundStats, j);
       const diff = pScore - oScore;
       const dmgDiff = this.playerRoundStats.damage - this.opponentRoundStats.damage;
       let pPts = 10;
