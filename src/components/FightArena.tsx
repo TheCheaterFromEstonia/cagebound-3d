@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CageboundEngine } from '../game/engine';
 import { CageboundScene3D } from '../game/scene3d';
+import { interpolateRenderState3D } from '../game/engine/interpolation';
 import { FightHud } from './FightHud';
 import { GameSettings, HudSnapshot, RenderPerformanceStats } from '../game/types';
 
@@ -133,6 +134,8 @@ export const FightArena: React.FC<FightArenaProps> = ({
     let lastTime = performance.now();
     let accumulator = 0;
     const fixedDt = 1 / 60;
+    let previousRenderState = engine.getRenderState3D();
+    let currentRenderState = previousRenderState;
     let fpsFrames = 0;
     let fpsTimer = 0;
     let hudSyncTimer = 0;
@@ -155,14 +158,25 @@ export const FightArena: React.FC<FightArenaProps> = ({
         const simStart = performance.now();
         accumulator += rawDt;
         while (accumulator >= fixedDt) {
+          previousRenderState = currentRenderState;
           engine.step(fixedDt);
+          currentRenderState = engine.getRenderState3D();
           accumulator -= fixedDt;
         }
         lastSimMs = performance.now() - simStart;
+      } else if (engine.screen !== 'FIGHT') {
+        // Keep menu/transition state current when the fixed fight simulation is idle.
+        previousRenderState = engine.getRenderState3D();
+        currentRenderState = previousRenderState;
       }
 
       if (!isPausedRef.current) {
-        scene3d.render(engine.getRenderState3D(), now / 1000, rawDt);
+        const renderState = interpolateRenderState3D(
+          previousRenderState,
+          currentRenderState,
+          accumulator / fixedDt
+        );
+        scene3d.render(renderState, now / 1000, rawDt);
       }
 
       hudSyncTimer += rawDt;
