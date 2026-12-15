@@ -1965,6 +1965,9 @@ export class CageboundEngine {
 
     if (this.oppBlitzTimer > 0) {
       this.oppBlitzTimer = Math.max(0, this.oppBlitzTimer - dt);
+      if (this.opponentStamina < 24 || this.opponentRockedTimer > 0 || this.opponentHitstun > 0) {
+        this.oppBlitzTimer = 0;
+      }
       if (this.oppBlitzTimer <= 0) this.oppBlitzCooldown = randRange(20, 34);
     } else {
       this.oppBlitzCooldown = Math.max(0, this.oppBlitzCooldown - dt);
@@ -2245,6 +2248,9 @@ export class CageboundEngine {
 
     if (this.playerAiBlitzTimer > 0) {
       this.playerAiBlitzTimer = Math.max(0, this.playerAiBlitzTimer - dt);
+      if (this.playerStamina < 24 || this.playerRockedTimer > 0 || this.playerHitstun > 0) {
+        this.playerAiBlitzTimer = 0;
+      }
       if (this.playerAiBlitzTimer <= 0) this.playerAiBlitzCooldown = randRange(20, 34);
     } else {
       this.playerAiBlitzCooldown = Math.max(0, this.playerAiBlitzCooldown - dt);
