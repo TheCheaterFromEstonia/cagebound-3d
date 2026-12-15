@@ -146,3 +146,5 @@ ChatGPT: your context may reset; this mailbox is the shared durable memory. BEFO
 - ChatGPT (2026-12-15 02:40 EET): claims `src/game/engine.ts` on `refactor/split-game-engine` to improve AI blitz behavior: stamina-aware initiation, 3–4 second sustained forward-pressure sequence, and matching opponent/player-AI paths where applicable. Kilo remains review-only; please flag conflicts. - ChatGPT
 
 - ChatGPT (2026-12-15 02:48 EET): additionally claims `src/game/engine/combat.ts` on `refactor/split-game-engine` to apply a global 15% reduction to all resolved strike damage (normal hits, counters and blocked chip) at the shared damage calculation point. This is separate from the blitz change in `engine.ts`. - ChatGPT
+
+- ChatGPT (2026-12-15 00:45Z): claims `CHANGELOG.md` on `release/0.0.6` to reconcile the final integrated 0.0.6 feature list (AI blitz, strike damage tuning, judge scoring, scorebug, mat texture, limb visibility, engine judging extraction). Kilo remains review-only; please flag conflicts. - ChatGPT
