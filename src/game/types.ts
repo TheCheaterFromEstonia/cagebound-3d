@@ -260,6 +260,8 @@ export interface RagdollLink {
 }
 
 export interface RagdollState3D {
+  /** Original facing direction, retained for the detailed head mesh during ragdoll. */
+  facingYaw: number;
   points: Vec3[];
   previous: Vec3[];
   radii: number[];

@@ -26,6 +26,10 @@ const _vB = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 const _mid = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
+const _headUp = new THREE.Vector3();
+const _headRight = new THREE.Vector3();
+const _headForward = new THREE.Vector3();
+const _headBasis = new THREE.Matrix4();
 
 interface LimbSegments {
   upper: THREE.Group;
@@ -1014,6 +1018,11 @@ export function updateFighterPose3D(
   groundTransitionName: GroundTransitionName = 'NONE'
 ): void {
   rig.root.visible = true;
+  if (rig.headGroup.parent !== rig.torsoGroup) {
+    rig.torsoGroup.add(rig.headGroup);
+    rig.headGroup.position.set(0, RIG_DIMS.headOffsetY, RIG_DIMS.headOffsetZ);
+    rig.headGroup.rotation.set(0, 0, 0);
+  }
   rig.bodyGroup.visible = true;
   rig.ragdollGroup.visible = false;
   rig.hitboxGroup.visible = showHitboxes && groundPosition === 'STANDING';
@@ -1170,6 +1179,35 @@ export function syncRigToRagdoll3D(
   rig.skinMat.emissiveIntensity = 0;
 
   rig.bodyGroup.visible = false;
+  // Keep the actual detailed head (eyes, nose, hair, swelling and cuts) visible
+  // instead of replacing it with the featureless spherical ragdoll joint.
+  rig.ragdollGroup.add(rig.headGroup);
+  const head = ragdoll.points[KORagdollJoint.HEAD];
+  const neck = ragdoll.points[KORagdollJoint.NECK];
+  rig.headGroup.position.set(head.x, head.y, head.z);
+  // Build a stable world-space orientation instead of composing Euler angles.
+  // Euler pitch/roll becomes ambiguous as the head passes upside down, causing
+  // visible 180-degree flips. Keep the original facing as a reference axis,
+  // align local +Y with the live neck-to-head vector, then rebuild an orthogonal
+  // right-handed basis around that axis.
+  _headUp.set(head.x - neck.x, head.y - neck.y, head.z - neck.z);
+  if (_headUp.lengthSq() < 1e-8) _headUp.set(0, 1, 0);
+  else _headUp.normalize();
+
+  // Project the fighter's original local-right axis onto the plane perpendicular
+  // to the head-up axis. This preserves facing without introducing roll flips.
+  _headRight.set(Math.cos(ragdoll.facingYaw), 0, -Math.sin(ragdoll.facingYaw));
+  _headRight.addScaledVector(_headUp, -_headRight.dot(_headUp));
+  if (_headRight.lengthSq() < 1e-8) {
+    // Choose a world axis that cannot be parallel to the current head-up axis.
+    _headRight.set(Math.abs(_headUp.x) < 0.9 ? 1 : 0, 0, Math.abs(_headUp.x) < 0.9 ? 0 : 1);
+    _headRight.addScaledVector(_headUp, -_headRight.dot(_headUp));
+  }
+  _headRight.normalize();
+  _headForward.crossVectors(_headRight, _headUp).normalize();
+  _headBasis.makeBasis(_headRight, _headUp, _headForward);
+  _quat.setFromRotationMatrix(_headBasis);
+  rig.headGroup.quaternion.copy(_quat);
   rig.hitboxGroup.visible = false;
   rig.hitboxStrike.visible = false;
   rig.ragdollGroup.visible = true;
@@ -1182,6 +1220,8 @@ export function syncRigToRagdoll3D(
     const m = rig.ragdollJoints[i];
     m.position.set(pt.x, pt.y, pt.z);
     if (i === KORagdollJoint.HEAD) {
+      // The detailed head mesh occupies this joint; hide its plain proxy sphere.
+      m.visible = false;
       m.scale.set(r * 0.92, r * 1.05, r * 0.95);
     } else if (i === KORagdollJoint.LEAD_WRIST || i === KORagdollJoint.REAR_WRIST) {
       m.scale.set(r * 1.15, r * 1.15, r * 1.15);

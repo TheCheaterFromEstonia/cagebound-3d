@@ -62,6 +62,21 @@ export function initializeKoRagdoll3D(
     { x: 0.18, y: 0.04, z: -0.09 }, // REAR_TOE
   ];
 
+  // A fencing response is common after a head-impact KO, but not universal.
+  // Vary the arm posture rather than forcing every knockout into the same pose.
+  const fencingResponse = faceHit && Math.random() < 0.66;
+  if (fencingResponse) {
+    const leadFences = Math.random() < 0.5;
+    const extendedElbow = leadFences ? KORagdollJoint.LEAD_ELBOW : KORagdollJoint.REAR_ELBOW;
+    const extendedWrist = leadFences ? KORagdollJoint.LEAD_WRIST : KORagdollJoint.REAR_WRIST;
+    const flexedElbow = leadFences ? KORagdollJoint.REAR_ELBOW : KORagdollJoint.LEAD_ELBOW;
+    const flexedWrist = leadFences ? KORagdollJoint.REAR_WRIST : KORagdollJoint.LEAD_WRIST;
+    localJoints[extendedElbow] = { x: leadFences ? -0.28 : 0.28, y: 1.53, z: 0.08 };
+    localJoints[extendedWrist] = { x: leadFences ? -0.34 : 0.34, y: 1.72, z: 0.18 };
+    localJoints[flexedElbow] = { x: leadFences ? 0.30 : -0.30, y: 1.18, z: 0.12 };
+    localJoints[flexedWrist] = { x: leadFences ? 0.26 : -0.26, y: 1.03, z: 0.30 };
+  }
+
   const radii = [
     0.16, 0.08, 0.09, 0.06, 0.07, 0.09, 0.06, 0.07, 0.14, 0.08, 0.06, 0.05,
     0.08, 0.06, 0.05,
@@ -72,25 +87,32 @@ export function initializeKoRagdoll3D(
     previous: [],
     radii,
     links: [],
+    facingYaw: victimYaw,
   };
 
   const stepDt = Math.max(dt, 1 / 60);
-  const impulseMag = faceHit ? 3.4 : 2.6;
+  const impulseMag = faceHit ? 3.0 : 2.4;
 
   for (let i = 0; i < localJoints.length; i++) {
     const pt = localToWorld3D(victimPos, victimYaw, localJoints[i]);
     ragdoll.points.push(pt);
 
-    const vx = impactDir.x * impulseMag + randRange(-0.22, 0.22);
-    let vy = 0.45 + randRange(-0.1, 0.15);
-    const vz = impactDir.z * impulseMag + randRange(-0.22, 0.22);
+    // Shared translation is deliberately modest; joint-specific velocities create
+    // angular collapse instead of making the whole fighter fall as one rigid bundle.
+    const jointScale = i === KORagdollJoint.HEAD ? 1.25
+      : i === KORagdollJoint.NECK || i === KORagdollJoint.PELVIS ? 0.72
+      : i === KORagdollJoint.LEAD_WRIST || i === KORagdollJoint.REAR_WRIST ? 0.45
+      : 0.6;
+    const vx = impactDir.x * impulseMag * jointScale + randRange(-0.42, 0.42);
+    let vy = -0.18 + randRange(-0.42, 0.22);
+    const vz = impactDir.z * impulseMag * jointScale + randRange(-0.42, 0.42);
 
     if (i === KORagdollJoint.HEAD) {
-      vy += 0.35;
+      vy -= faceHit ? 0.38 : 0.12;
       ragdoll.previous.push({
-        x: pt.x - (vx + impactDir.x * (faceHit ? 0.95 : 0.45)) * stepDt,
+        x: pt.x - (vx + impactDir.x * (faceHit ? 0.72 : 0.38)) * stepDt,
         y: pt.y - vy * stepDt,
-        z: pt.z - (vz + impactDir.z * (faceHit ? 0.95 : 0.45)) * stepDt,
+        z: pt.z - (vz + impactDir.z * (faceHit ? 0.72 : 0.38)) * stepDt,
       });
     } else if (i === KORagdollJoint.LEAD_ANKLE || i === KORagdollJoint.REAR_ANKLE) {
       ragdoll.previous.push({
