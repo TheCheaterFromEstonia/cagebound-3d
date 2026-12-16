@@ -452,7 +452,12 @@ function createSculptedLimbGeometry(
 
       const zOffset =
         (sinT > 0 ? frontBulge * sinT : backBulge * Math.abs(sinT)) * curve;
-      const r = baseR + zOffset;
+      const frontFace = Math.max(0, sinT);
+      const sideMuscle = Math.exp(-Math.pow((Math.abs(cosT) - 0.52) / 0.2, 2));
+      const muscleCenter = length > 0.35 ? 0.36 : 0.38;
+      const muscleSpan = Math.exp(-Math.pow((v - muscleCenter) / 0.22, 2));
+      const muscleRidge = (length > 0.35 ? 0.007 : 0.005) * muscleSpan * (0.35 + 0.65 * sideMuscle) * frontFace;
+      const r = baseR + zOffset + muscleRidge;
 
       const idx = iy * (radialSegs + 1) + ix;
       positions[idx * 3] = cosT * r;
