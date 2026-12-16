@@ -36,6 +36,7 @@ export interface PoseEvalInput {
   rockedTimer: number;
   windupProgress: number;
   attackExtension: number;
+  groundStrikeProgress?: number;
   isKicking: boolean;
   kickExtension: number;
   attackName: AttackName;
@@ -617,7 +618,8 @@ function evaluateGroundStancePose(
 ): FighterPose3D {
   const pose = createStandingBaseline(0);
   const breathe = Math.sin(input.timeSec * 3.4) * 0.028;
-  const gnp = smootherStep(clamp(input.attackExtension, 0, 1));
+  const groundProgress = clamp(input.groundStrikeProgress ?? 0, 0, 1);
+  const gnp = Math.sin(groundProgress * Math.PI);
   const subPull =
     Math.sin(input.timeSec * 12) * 0.045 * clamp(input.submissionProgress / 100, 0, 1);
 
@@ -770,41 +772,62 @@ function evaluateGroundStancePose(
     pose.rearLowerArm = { x: lerp(-1.3, -0.08, gnp), y: 0, z: 0 };
   }
 
-  // Ground strikes are deliberately compact: the non-striking hand posts on
-  // the mat/opponent while the striking shoulder and trunk supply the motion.
-  // GROUND_LIGHT = short hammerfist; GROUND_HEAVY = tight rear-hand hook.
-  if (input.isGroundTop && gnp > 0.005) {
+  // Ground-and-pound uses a monotonic 0..1 strike clock rather than the
+  // standing-strike extension envelope. This gives us distinct load, impact,
+  // and recovery phases instead of a single arm twitch at peak extension.
+  if (input.isGroundTop && groundProgress > 0 && groundProgress < 1) {
+    const prepEnd = 0.28;
+    const impactEnd = 0.58;
+    const blend = (from: EulerPose, to: EulerPose, t: number) =>
+      lerpEuler(from, to, smootherStep(clamp(t, 0, 1)));
+    const sampleArm = (base: EulerPose, loaded: EulerPose, impact: EulerPose): EulerPose => {
+      if (groundProgress < prepEnd) return blend(base, loaded, groundProgress / prepEnd);
+      if (groundProgress < impactEnd)
+        return blend(loaded, impact, (groundProgress - prepEnd) / (impactEnd - prepEnd));
+      return blend(impact, base, (groundProgress - impactEnd) / (1 - impactEnd));
+    };
+
+    const drive = Math.sin(groundProgress * Math.PI);
     if (input.attackName === 'GROUND_LIGHT') {
-      // Lead hammerfist: elbow stays bent, fist travels on a short downward arc.
-      // Keep the rear hand posted so the attacker does not lift their base.
-      pose.torsoRot.x -= 0.12 * gnp;
-      pose.torsoRot.y += 0.045 * gnp;
-      pose.torsoRot.z += 0.035 * gnp;
-      pose.bodyPos.y += 0.025 * gnp;
-      pose.leadUpperArm = {
-        x: lerp(-0.82, -1.72, gnp),
-        y: lerp(0.42, 0.18, gnp),
-        z: lerp(0.72, 0.36, gnp),
-      };
-      pose.leadLowerArm = { x: lerp(-1.18, -0.72, gnp), y: 0, z: 0 };
+      // Lead hammerfist: short shoulder load, elbow remains flexed, then a
+      // downward arc. Rear palm stays posted to preserve the mount/ride base.
+      const baseLead = { x: -1.1 - gnp * 0.48, y: 0, z: 0.16 };
+      pose.leadUpperArm = sampleArm(
+        baseLead,
+        { x: -0.78, y: 0.38, z: 0.72 },
+        { x: -1.58, y: 0.08, z: 0.34 }
+      );
+      pose.leadLowerArm = sampleArm(
+        { x: -1.25, y: 0, z: 0 },
+        { x: -1.05, y: 0, z: 0 },
+        { x: -0.72, y: 0, z: 0 }
+      );
       pose.rearUpperArm = { x: -1.38, y: -0.22, z: -0.22 };
       pose.rearLowerArm = { x: -1.68, y: 0, z: 0 };
+      pose.torsoRot.x -= 0.09 * drive;
+      pose.torsoRot.y += 0.06 * drive;
+      pose.bodyPos.y += 0.012 * drive;
     } else if (input.attackName === 'GROUND_HEAVY') {
-      // Rear short hook: shoulder rotates across the target; elbow remains
-      // flexed instead of extending like a straight punch or dropping an elbow.
-      pose.pelvisRot.y -= 0.10 * gnp;
-      pose.torsoRot.x -= 0.07 * gnp;
-      pose.torsoRot.y -= 0.24 * gnp;
-      pose.torsoRot.z -= 0.045 * gnp;
-      pose.bodyPos.z += 0.045 * gnp;
-      pose.rearUpperArm = {
-        x: lerp(-0.92, -1.28, gnp),
-        y: lerp(-0.62, -0.18, gnp),
-        z: lerp(-0.78, -1.12, gnp),
-      };
-      pose.rearLowerArm = { x: lerp(-1.48, -1.08, gnp), y: 0, z: 0 };
+      // Rear short hook: elbow stays bent; shoulder and trunk rotate across
+      // the target. Lead hand remains posted as a frame, not a second punch.
+      const baseRear = { x: -1.15 - gnp * 0.8, y: 0, z: -0.16 };
+      pose.rearUpperArm = sampleArm(
+        baseRear,
+        { x: -0.88, y: -0.62, z: -0.82 },
+        { x: -1.24, y: -0.16, z: -1.08 }
+      );
+      pose.rearLowerArm = sampleArm(
+        { x: -1.3, y: 0, z: 0 },
+        { x: -1.12, y: 0, z: 0 },
+        { x: -1.04, y: 0, z: 0 }
+      );
       pose.leadUpperArm = { x: -1.36, y: 0.2, z: 0.18 };
       pose.leadLowerArm = { x: -1.68, y: 0, z: 0 };
+      pose.pelvisRot.y -= 0.09 * drive;
+      pose.torsoRot.x -= 0.055 * drive;
+      pose.torsoRot.y -= 0.22 * drive;
+      pose.torsoRot.z -= 0.035 * drive;
+      pose.bodyPos.z += 0.035 * drive;
     }
   }
 
