@@ -1072,6 +1072,7 @@ export function updateFighterPose3D(
     rockedTimer: state.rockedTimer,
     windupProgress: state.windupProgress,
     attackExtension: state.attackExtension,
+    groundStrikeProgress: state.groundStrikeProgress,
     isKicking: state.isKicking,
     kickExtension: state.kickExtension,
     attackName: state.attackName,
