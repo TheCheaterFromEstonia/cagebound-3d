@@ -535,10 +535,15 @@ export function buildFighterRig3D(
     roughness: 0.78,
     metalness: 0.04,
   });
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#e8e4dc'),
+    roughness: 0.34,
+    metalness: 0,
+  });
   const eyeMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#131418'),
-    roughness: 0.28,
-    metalness: 0.12,
+    roughness: 0.24,
+    metalness: 0.02,
   });
   const swellMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#9e404e'),
@@ -559,6 +564,7 @@ export function buildFighterRig3D(
     gloveMat,
     tapeMat,
     hairMat,
+    eyeWhiteMat,
     eyeMat,
     swellMat,
     cutMat
@@ -640,15 +646,16 @@ export function buildFighterRig3D(
   headGroup.position.set(0, RIG_DIMS.headOffsetY, RIG_DIMS.headOffsetZ);
   torsoGroup.add(headGroup);
 
-  const headGeo = new THREE.SphereGeometry(0.132, 24, 18);
-  const jawGeo = new THREE.CylinderGeometry(0.088, 0.068, 0.115, 16, 2);
-  const noseGeo = new THREE.CapsuleGeometry(0.014, 0.03, 4, 8);
-  const browGeo = new THREE.CapsuleGeometry(0.015, 0.105, 4, 8);
-  const earGeo = new THREE.SphereGeometry(0.024, 10, 8);
-  const eyeGeo = new THREE.SphereGeometry(0.015, 10, 10);
-  const swellGeo = new THREE.SphereGeometry(0.038, 12, 10);
+  const headGeo = new THREE.SphereGeometry(0.132, 40, 28);
+  const jawGeo = new THREE.CylinderGeometry(0.088, 0.068, 0.115, 28, 4);
+  const noseGeo = new THREE.CapsuleGeometry(0.014, 0.03, 8, 16);
+  const browGeo = new THREE.CapsuleGeometry(0.015, 0.105, 8, 16);
+  const earGeo = new THREE.SphereGeometry(0.024, 18, 14);
+  const eyeGeo = new THREE.SphereGeometry(0.015, 18, 16);
+  const pupilGeo = new THREE.SphereGeometry(0.0065, 14, 12);
+  const swellGeo = new THREE.SphereGeometry(0.038, 20, 16);
   const cutGeo = new THREE.BoxGeometry(0.048, 0.009, 0.022);
-  disposables.push(headGeo, jawGeo, noseGeo, browGeo, earGeo, eyeGeo, swellGeo, cutGeo);
+  disposables.push(headGeo, jawGeo, noseGeo, browGeo, earGeo, eyeGeo, pupilGeo, swellGeo, cutGeo);
 
   const headMesh = new THREE.Mesh(headGeo, skinMat);
   headMesh.scale.set(0.92, 1.07, 0.96);
@@ -680,11 +687,15 @@ export function buildFighterRig3D(
   earR.scale.set(0.45, 1.15, 0.72);
   headGroup.add(earL, earR);
 
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+  const eyeL = new THREE.Mesh(eyeGeo, eyeWhiteMat);
   eyeL.position.set(-0.042, 0.012, 0.116);
-  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+  const eyeR = new THREE.Mesh(eyeGeo, eyeWhiteMat);
   eyeR.position.set(0.042, 0.012, 0.116);
-  headGroup.add(eyeL, eyeR);
+  const pupilL = new THREE.Mesh(pupilGeo, eyeMat);
+  pupilL.position.set(-0.042, 0.012, 0.129);
+  const pupilR = new THREE.Mesh(pupilGeo, eyeMat);
+  pupilR.position.set(0.042, 0.012, 0.129);
+  headGroup.add(eyeL, eyeR, pupilL, pupilR);
 
   // Hair styles (0: buzz, 1: textured crop, 2: mohawk ridge, 3: swept flow, 4: shaved + beard)
   if (appearance.hairStyle === 0) {
