@@ -3312,6 +3312,30 @@ export class CageboundEngine {
   }
 
   public getRenderState3D(): SimulationRenderState3D {
+    const pGroundStrikeProgress =
+      this.groundPosition !== 'STANDING' &&
+      (this.playerPendingAttack === 'GROUND_LIGHT' || this.playerPendingAttack === 'GROUND_HEAVY') &&
+      this.playerStrikeTimer > 0
+        ? clamp(
+            1 -
+              this.playerStrikeTimer /
+                PLAYER_ATTACKS[this.playerPendingAttack].strikeDuration,
+            0,
+            1
+          )
+        : 0;
+    const oGroundStrikeProgress =
+      this.groundPosition !== 'STANDING' &&
+      (this.opponentAttackName === 'GROUND_LIGHT' || this.opponentAttackName === 'GROUND_HEAVY') &&
+      this.opponentStrikeTimer > 0
+        ? clamp(
+            1 -
+              this.opponentStrikeTimer /
+                OPPONENT_ATTACKS[this.opponentAttackName].strikeDuration,
+            0,
+            1
+          )
+        : 0;
     const pWindup = windupEase(this.playerWindup, this.playerPendingStartup);
     const pAttackExt =
       this.playerPendingAttack === 'CROSS' && !this.playerPendingIsKick
@@ -3419,6 +3443,7 @@ export class CageboundEngine {
         guardBroken: this.playerGuardBroken,
         windupProgress: pWindup,
         attackExtension: pAttackExt,
+        groundStrikeProgress: pGroundStrikeProgress,
         isKicking: pIsKicking,
         kickExtension: pKickExt,
         attackName: this.playerPendingAttack,
@@ -3443,6 +3468,7 @@ export class CageboundEngine {
         guardBroken: this.opponentGuardBroken,
         windupProgress: oWindup,
         attackExtension: oAttackExt,
+        groundStrikeProgress: oGroundStrikeProgress,
         isKicking: oIsKicking,
         kickExtension: oKickExt,
         attackName: this.opponentAttackName,
