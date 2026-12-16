@@ -24,6 +24,7 @@ export interface FighterRenderState3D {
   guardBroken: boolean;
   windupProgress: number;
   attackExtension: number;
+  groundStrikeProgress: number;
   isKicking: boolean;
   kickExtension: number;
   attackName: AttackName;
