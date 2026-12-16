@@ -617,7 +617,7 @@ function evaluateGroundStancePose(
 ): FighterPose3D {
   const pose = createStandingBaseline(0);
   const breathe = Math.sin(input.timeSec * 3.4) * 0.028;
-  const gnp = input.attackExtension;
+  const gnp = smootherStep(clamp(input.attackExtension, 0, 1));
   const subPull =
     Math.sin(input.timeSec * 12) * 0.045 * clamp(input.submissionProgress / 100, 0, 1);
 
@@ -768,6 +768,27 @@ function evaluateGroundStancePose(
     pose.leadLowerArm = { x: lerp(-1.25, -0.22, gnp * 0.75), y: 0, z: 0 };
     pose.rearUpperArm = { x: -1.15 - gnp * 0.8, y: 0, z: -0.16 };
     pose.rearLowerArm = { x: lerp(-1.3, -0.08, gnp), y: 0, z: 0 };
+  }
+
+  // Distinct ground-and-pound actions: compact hammerfists for light strikes
+  // and a committed downward elbow for heavy strikes, with the free hand posting.
+  if (input.isGroundTop && gnp > 0.005) {
+    if (input.attackName === 'GROUND_HEAVY') {
+      pose.torsoRot.x += 0.12 * gnp;
+      pose.torsoRot.y -= 0.1 * gnp;
+      pose.bodyPos.z += 0.055 * gnp;
+      pose.rearUpperArm = { x: lerp(-1.45, -0.16, gnp), y: -0.22, z: -0.3 };
+      pose.rearLowerArm = { x: lerp(-1.42, -0.12, gnp), y: 0, z: 0 };
+      pose.leadUpperArm = { x: -1.42, y: 0.28, z: 0.18 };
+      pose.leadLowerArm = { x: -1.72, y: 0, z: 0 };
+    } else if (input.attackName === 'GROUND_LIGHT') {
+      pose.torsoRot.x -= 0.055 * gnp;
+      pose.torsoRot.y += 0.07 * gnp;
+      pose.leadUpperArm = { x: lerp(-1.5, -0.28, gnp), y: 0.18, z: 0.24 };
+      pose.leadLowerArm = { x: lerp(-1.62, -0.2, gnp), y: 0, z: 0 };
+      pose.rearUpperArm = { x: -1.52, y: -0.24, z: -0.18 };
+      pose.rearLowerArm = { x: -1.82, y: 0, z: 0 };
+    }
   }
 
   return pose;
