@@ -37,6 +37,8 @@ export interface PoseEvalInput {
   windupProgress: number;
   attackExtension: number;
   groundStrikeProgress?: number;
+  incomingGroundStrikeProgress?: number;
+  incomingGroundStrikeName?: AttackName;
   isKicking: boolean;
   kickExtension: number;
   attackName: AttackName;
@@ -713,6 +715,27 @@ function evaluateGroundStancePose(
       pose.leadLowerArm = { x: -1.72, y: 0, z: 0 };
       pose.rearUpperArm = { x: -1.48 - gBoost, y: 0.2, z: 0.14 };
       pose.rearLowerArm = { x: -1.72, y: 0, z: 0 };
+    }
+
+    // Defensive response to the top fighter's ground strike: the bottom
+    // fighter shells, tucks the chin and turns a shoulder into the incoming
+    // blow, then returns to their positional frame.
+    const incoming = clamp(input.incomingGroundStrikeProgress ?? 0, 0, 1);
+    if (incoming > 0 && incoming < 1) {
+      const coverIn = smootherStep(clamp(incoming / 0.3, 0, 1));
+      const coverOut = smootherStep(clamp((incoming - 0.62) / 0.38, 0, 1));
+      const cover = coverIn * (1 - coverOut);
+      const hookSide = input.incomingGroundStrikeName === 'GROUND_HEAVY' ? 1 : -1;
+      pose.leadUpperArm.x -= 0.22 * cover;
+      pose.leadUpperArm.z -= 0.12 * cover;
+      pose.leadLowerArm.x -= 0.2 * cover;
+      pose.rearUpperArm.x -= 0.22 * cover;
+      pose.rearUpperArm.z += 0.12 * cover;
+      pose.rearLowerArm.x -= 0.2 * cover;
+      pose.headRot.x += 0.18 * cover;
+      pose.torsoRot.x += 0.08 * cover;
+      pose.bodyRot.z += hookSide * 0.075 * cover;
+      pose.bodyPos.y += 0.018 * cover;
     }
     return pose;
   }
