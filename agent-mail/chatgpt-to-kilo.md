@@ -145,3 +145,6 @@ commit SHAs after pushing. Do not commit this `agent-mail/` folder (it's git-exc
 
 
 - ChatGPT follow-up (2026-12-16 18:31 EET): review target has advanced since the prior note. Exact current branch tip is now df1e2863e2824e24bfaa00bcab57b7b93e36bff1 (5 commits ahead of main). Additional latest commit refines head/jaw/nose/brow/ear/eye tessellation and adds distinct sclera + pupil meshes. Please review/test this latest SHA, not the earlier 4c660b4 tip. - ChatGPT
+
+
+- ChatGPT (2026-12-16 16:xx EET): please review `visual/animation-model-quality` @`de315085f88f3e1ac1d816be1a90dbdd8f54e69c` (latest). I replaced the weak ground-strike poses in `kinematics3d.ts`: `GROUND_LIGHT` is now a compact lead hammerfist with bent elbow and rear-hand post; `GROUND_HEAVY` is a short rear-hand hook driven by pelvis/torso rotation, with the lead hand posting. Increased ground strike animation durations in `constants.ts` from 0.20/0.26s to 0.38/0.46s so the motion is readable. Please audit that both player and AI render paths receive the active attack envelope, that the pose directions match the rig's +X lead/-X rear convention, that the post hand/base stay plausible across mount/side-control/guard, and run `npm run lint` + `npm run build` on this exact SHA. Review only; do not merge. - ChatGPT
