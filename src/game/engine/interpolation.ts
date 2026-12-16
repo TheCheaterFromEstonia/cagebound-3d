@@ -30,6 +30,7 @@ const interpolateFighter = (
   yaw: lerpAngle(previous.yaw, current.yaw, alpha),
   windupProgress: lerp(previous.windupProgress, current.windupProgress, alpha),
   attackExtension: lerp(previous.attackExtension, current.attackExtension, alpha),
+  groundStrikeProgress: lerp(previous.groundStrikeProgress, current.groundStrikeProgress, alpha),
   kickExtension: lerp(previous.kickExtension, current.kickExtension, alpha),
   motionPhase: lerpAngle(previous.motionPhase, current.motionPhase, alpha),
   faceSwelling: lerp(previous.faceSwelling, current.faceSwelling, alpha),
