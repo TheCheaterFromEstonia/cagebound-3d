@@ -770,24 +770,41 @@ function evaluateGroundStancePose(
     pose.rearLowerArm = { x: lerp(-1.3, -0.08, gnp), y: 0, z: 0 };
   }
 
-  // Distinct ground-and-pound actions: compact hammerfists for light strikes
-  // and a committed downward elbow for heavy strikes, with the free hand posting.
+  // Ground strikes are deliberately compact: the non-striking hand posts on
+  // the mat/opponent while the striking shoulder and trunk supply the motion.
+  // GROUND_LIGHT = short hammerfist; GROUND_HEAVY = tight rear-hand hook.
   if (input.isGroundTop && gnp > 0.005) {
-    if (input.attackName === 'GROUND_HEAVY') {
-      pose.torsoRot.x += 0.12 * gnp;
-      pose.torsoRot.y -= 0.1 * gnp;
-      pose.bodyPos.z += 0.055 * gnp;
-      pose.rearUpperArm = { x: lerp(-1.45, -0.16, gnp), y: -0.22, z: -0.3 };
-      pose.rearLowerArm = { x: lerp(-1.42, -0.12, gnp), y: 0, z: 0 };
-      pose.leadUpperArm = { x: -1.42, y: 0.28, z: 0.18 };
-      pose.leadLowerArm = { x: -1.72, y: 0, z: 0 };
-    } else if (input.attackName === 'GROUND_LIGHT') {
-      pose.torsoRot.x -= 0.055 * gnp;
-      pose.torsoRot.y += 0.07 * gnp;
-      pose.leadUpperArm = { x: lerp(-1.5, -0.28, gnp), y: 0.18, z: 0.24 };
-      pose.leadLowerArm = { x: lerp(-1.62, -0.2, gnp), y: 0, z: 0 };
-      pose.rearUpperArm = { x: -1.52, y: -0.24, z: -0.18 };
-      pose.rearLowerArm = { x: -1.82, y: 0, z: 0 };
+    if (input.attackName === 'GROUND_LIGHT') {
+      // Lead hammerfist: elbow stays bent, fist travels on a short downward arc.
+      // Keep the rear hand posted so the attacker does not lift their base.
+      pose.torsoRot.x -= 0.12 * gnp;
+      pose.torsoRot.y += 0.045 * gnp;
+      pose.torsoRot.z += 0.035 * gnp;
+      pose.bodyPos.y += 0.025 * gnp;
+      pose.leadUpperArm = {
+        x: lerp(-0.82, -1.72, gnp),
+        y: lerp(0.42, 0.18, gnp),
+        z: lerp(0.72, 0.36, gnp),
+      };
+      pose.leadLowerArm = { x: lerp(-1.18, -0.72, gnp), y: 0, z: 0 };
+      pose.rearUpperArm = { x: -1.38, y: -0.22, z: -0.22 };
+      pose.rearLowerArm = { x: -1.68, y: 0, z: 0 };
+    } else if (input.attackName === 'GROUND_HEAVY') {
+      // Rear short hook: shoulder rotates across the target; elbow remains
+      // flexed instead of extending like a straight punch or dropping an elbow.
+      pose.pelvisRot.y -= 0.10 * gnp;
+      pose.torsoRot.x -= 0.07 * gnp;
+      pose.torsoRot.y -= 0.24 * gnp;
+      pose.torsoRot.z -= 0.045 * gnp;
+      pose.bodyPos.z += 0.045 * gnp;
+      pose.rearUpperArm = {
+        x: lerp(-0.92, -1.28, gnp),
+        y: lerp(-0.62, -0.18, gnp),
+        z: lerp(-0.78, -1.12, gnp),
+      };
+      pose.rearLowerArm = { x: lerp(-1.48, -1.08, gnp), y: 0, z: 0 };
+      pose.leadUpperArm = { x: -1.36, y: 0.2, z: 0.18 };
+      pose.leadLowerArm = { x: -1.68, y: 0, z: 0 };
     }
   }
 
