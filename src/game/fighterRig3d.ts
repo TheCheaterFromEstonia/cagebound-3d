@@ -106,8 +106,8 @@ function createRipstopFabricTexture(): THREE.CanvasTexture | null {
  * pectorals, latissimus V-taper, and trapezius collar (y = 0.50).
  */
 function createSculptedTorsoGeometry(): THREE.BufferGeometry {
-  const radialSegs = 36;
-  const heightSegs = 22;
+  const radialSegs = 52;
+  const heightSegs = 32;
   const yMin = -0.105;
   const yMax = 0.505;
 
@@ -226,8 +226,8 @@ function createSculptedTorsoGeometry(): THREE.BufferGeometry {
  * iliac lower torso at the waistband (zero step/gap) and drapes naturally over glutes & hips.
  */
 function createContouredShortsTrunkGeometry(): THREE.BufferGeometry {
-  const radialSegs = 36;
-  const heightSegs = 12;
+  const radialSegs = 48;
+  const heightSegs = 18;
   const yMin = -0.105;
   const yMax = 0.114;
 
@@ -305,8 +305,8 @@ function createContouredShortsTrunkGeometry(): THREE.BufferGeometry {
  * Builds high-poly contoured waistband belt (tapered flush onto the lower torso).
  */
 function createContouredWaistbandGeometry(): THREE.BufferGeometry {
-  const radialSegs = 36;
-  const heightSegs = 5;
+  const radialSegs = 48;
+  const heightSegs = 8;
   const yMin = 0.062;
   const yMax = 0.118;
 
@@ -358,8 +358,8 @@ function createContouredWaistbandGeometry(): THREE.BufferGeometry {
  * kick-slits on the outside thigh, eliminating stiff "dangling cylinder" edges.
  */
 function createContouredShortSleeveGeometry(outerSideSign: number): THREE.BufferGeometry {
-  const radialSegs = 28;
-  const heightSegs = 10;
+  const radialSegs = 40;
+  const heightSegs = 16;
   const yTop = 0.045; // Extends inside pelvis drape so hip rotation never shows gap
   const yBottom = -0.245;
 
@@ -745,13 +745,13 @@ export function buildFighterRig3D(
   }
 
   // Arms Builder (High-poly deltoids, sculpted biceps/forearms, layered 4oz MMA gloves)
-  const deltoidGeo = new THREE.SphereGeometry(0.072, 16, 12);
-  const upperArmGeo = createSculptedLimbGeometry(0.28, 0.064, 0.061, 0.048, 20, 10, 0.008, 0.006);
-  const elbowCapGeo = new THREE.SphereGeometry(0.05, 12, 10);
-  const forearmGeo = createSculptedLimbGeometry(0.255, 0.054, 0.052, 0.038, 18, 10, 0.006, 0.003);
-  const tapeGeo = new THREE.CylinderGeometry(0.045, 0.042, 0.068, 16);
-  const glovePadGeo = new THREE.SphereGeometry(0.062, 16, 12);
-  const gloveCuffGeo = new THREE.CylinderGeometry(0.05, 0.047, 0.05, 16);
+  const deltoidGeo = new THREE.SphereGeometry(0.072, 24, 18);
+  const upperArmGeo = createSculptedLimbGeometry(0.28, 0.064, 0.061, 0.048, 32, 18, 0.008, 0.006);
+  const elbowCapGeo = new THREE.SphereGeometry(0.05, 20, 16);
+  const forearmGeo = createSculptedLimbGeometry(0.255, 0.054, 0.052, 0.038, 28, 16, 0.006, 0.003);
+  const tapeGeo = new THREE.CylinderGeometry(0.045, 0.042, 0.068, 24);
+  const glovePadGeo = new THREE.SphereGeometry(0.062, 24, 18);
+  const gloveCuffGeo = new THREE.CylinderGeometry(0.05, 0.047, 0.05, 24);
   const gloveThumbGeo = new THREE.CapsuleGeometry(0.022, 0.035, 6, 8);
   disposables.push(
     deltoidGeo,
@@ -825,11 +825,11 @@ export function buildFighterRig3D(
   const rearArm = buildArm(-1);
 
   // Legs Builder (Contoured V-slit MMA shorts sleeves + quad/calf muscle sculpt + feet)
-  const thighGeo = createSculptedLimbGeometry(0.43, 0.094, 0.086, 0.064, 24, 12, 0.012, 0.006);
-  const kneeCapGeo = new THREE.SphereGeometry(0.064, 14, 10);
-  const calfGeo = createSculptedLimbGeometry(0.43, 0.063, 0.066, 0.038, 22, 12, 0.004, 0.014);
-  const ankleGeo = new THREE.SphereGeometry(0.042, 12, 10);
-  const footBridgeGeo = new THREE.CapsuleGeometry(0.038, 0.115, 6, 12);
+  const thighGeo = createSculptedLimbGeometry(0.43, 0.094, 0.086, 0.064, 36, 20, 0.012, 0.006);
+  const kneeCapGeo = new THREE.SphereGeometry(0.064, 22, 16);
+  const calfGeo = createSculptedLimbGeometry(0.43, 0.063, 0.066, 0.038, 34, 20, 0.004, 0.014);
+  const ankleGeo = new THREE.SphereGeometry(0.042, 20, 16);
+  const footBridgeGeo = new THREE.CapsuleGeometry(0.038, 0.115, 8, 20);
   const stripeSleeveGeo = new THREE.BoxGeometry(0.014, 0.21, 0.032);
   const hemPipeGeo = new THREE.TorusGeometry(0.098, 0.007, 8, 24);
   disposables.push(
