@@ -425,13 +425,17 @@ export function evaluateFighterPose3D(input: PoseEvalInput): FighterPose3D {
   pose.bodyPos.z = input.takedownLunge * 0.34;
   pose.bodyRot.x = input.takedownLunge * 0.52;
 
-  if (speed > 0.15) {
-    const stride = stepCycle * Math.min(0.24, speed * 0.085);
-    pose.leadUpperLeg.x += stride;
-    pose.rearUpperLeg.x -= stride;
-    pose.leadLowerLeg.x = clamp(0.56 - stride * 0.5, 0.2, 0.95);
-    pose.rearLowerLeg.x = clamp(0.34 + stride * 0.5, 0.15, 0.85);
-  }
+  // Fade locomotion in continuously instead of snapping into a full stride at
+  // a fixed speed threshold. This keeps slow pivots and stance adjustments alive.
+  const locomotionBlend = smootherStep(clamp((speed - 0.035) / 0.42, 0, 1));
+  const stride = stepCycle * Math.min(0.24, speed * 0.085) * locomotionBlend;
+  pose.leadUpperLeg.x += stride;
+  pose.rearUpperLeg.x -= stride;
+  pose.leadLowerLeg.x = lerp(pose.leadLowerLeg.x, clamp(0.56 - stride * 0.5, 0.2, 0.95), locomotionBlend);
+  pose.rearLowerLeg.x = lerp(pose.rearLowerLeg.x, clamp(0.34 + stride * 0.5, 0.15, 0.85), locomotionBlend);
+  // Subtle shoulder counter-swing gives footwork a connected full-body rhythm.
+  pose.leadUpperArm.y += Math.sin(input.motionPhase + Math.PI) * 0.035 * locomotionBlend;
+  pose.rearUpperArm.y += Math.sin(input.motionPhase) * 0.035 * locomotionBlend;
 
   if (input.rockedTimer > 0) {
     const wobble = Math.sin(input.timeSec * 9.5);
@@ -462,9 +466,11 @@ export function evaluateFighterPose3D(input: PoseEvalInput): FighterPose3D {
     pose.rearLowerArm = { x: -1.92, y: 0, z: 0 };
   }
 
-  const wind = input.windupProgress;
-  const ext = input.attackExtension;
-  const kickExt = input.kickExtension;
+  // Smooth attack envelopes at both ends. The same pose evaluator drives
+  // rendered limbs and strike-contact FK, so this eases visuals without desyncing hits.
+  const wind = smootherStep(clamp(input.windupProgress, 0, 1));
+  const ext = smootherStep(clamp(input.attackExtension, 0, 1));
+  const kickExt = smootherStep(clamp(input.kickExtension, 0, 1));
 
   if (input.isKicking && kickExt > 0.005) {
     if (input.attackName === 'FRONT KICK') {
