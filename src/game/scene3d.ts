@@ -1285,8 +1285,9 @@ export class CageboundScene3D {
       const lowerLen = RIG_DIMS.shinLen;
       reach = clamp(reach, Math.abs(upperLen - lowerLen) + 1e-4, upperLen + lowerLen - 1e-4);
       upperDirection.normalize();
-      const poleDirection = kneeInPelvis.sub(hipAnchor)
-        .addScaledVector(upperDirection, -kneeInPelvis.clone().sub(hipAnchor).dot(upperDirection));
+      ankleInPelvis.copy(hipAnchor).addScaledVector(upperDirection, reach);
+      poleDirection.subVectors(kneeInPelvis, hipAnchor);
+      poleDirection.addScaledVector(upperDirection, -poleDirection.dot(upperDirection));
       if (poleDirection.lengthSq() < 1e-5) poleDirection.set(side, 0, 0);
       poleDirection.normalize();
       const along = (upperLen * upperLen - lowerLen * lowerLen + reach * reach) / (2 * reach);
@@ -1379,6 +1380,7 @@ export class CageboundScene3D {
       const lowerLen = 0.255;
       reach = clamp(reach, Math.abs(upperLen - lowerLen) + 1e-4, upperLen + lowerLen - 1e-4);
       upperDirection.normalize();
+      wristTarget.copy(shoulderAnchor).addScaledVector(upperDirection, reach);
 
       // Solve the elbow from the shoulder-to-wrist distance and an outward
       // pole vector; both arm segments now terminate at the actual post target.
