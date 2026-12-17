@@ -754,15 +754,15 @@ function evaluateGroundStancePose(
   if (position === 'CLOSED_GUARD') {
     // Closed guard: kneeling between the bottom fighter's thighs, hips low,
     // chest inclined forward rather than sitting back outside their guard.
-    pose.bodyPos = { x: 0, y: 0.08, z: 0.48 };
+    pose.bodyPos = { x: 0, y: 0.02, z: 0.18 };
     pose.bodyRot = { x: 0, y: 0, z: 0 };
-    pose.pelvisY = 0.32;
-    pose.torsoRot = { x: 0.22 + breathe - gnp * 0.12, y: gnp * 0.18, z: 0 };
-    pose.headRot = { x: -0.12, y: 0, z: 0 };
-    pose.leadUpperLeg = { x: -1.08, y: -0.2, z: 0.42 };
-    pose.leadLowerLeg = { x: 1.62, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -1.08, y: 0.2, z: -0.42 };
-    pose.rearLowerLeg = { x: 1.62, y: 0, z: 0 };
+    pose.pelvisY = 0.12;
+    pose.torsoRot = { x: 0.52 + breathe - gnp * 0.12, y: gnp * 0.18, z: 0 };
+    pose.headRot = { x: -0.18, y: 0, z: 0 };
+    pose.leadUpperLeg = { x: -0.96, y: -0.2, z: 0.52 };
+    pose.leadLowerLeg = { x: 1.68, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: -0.96, y: 0.2, z: -0.52 };
+    pose.rearLowerLeg = { x: 1.68, y: 0, z: 0 };
   } else if (position === 'HALF_GUARD') {
     // Half guard: chest stays over the opponent while one knee remains
     // threaded between their legs; the free leg widens the base.
