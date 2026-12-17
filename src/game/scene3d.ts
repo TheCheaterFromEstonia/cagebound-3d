@@ -1228,11 +1228,6 @@ export class CageboundScene3D {
     const ankleInPelvis = new THREE.Vector3();
     const upperDirection = new THREE.Vector3();
     const lowerDirection = new THREE.Vector3();
-    const desired = {
-      lead: { knee: new THREE.Vector3(), ankle: new THREE.Vector3() },
-      rear: { knee: new THREE.Vector3(), ankle: new THREE.Vector3() },
-    };
-
     let leadKnee = [0.37, 0.055, -0.02];
     let leadAnkle = [0.43, 0.045, -0.28];
     let rearKnee = [-0.37, 0.055, -0.02];
@@ -1307,14 +1302,10 @@ export class CageboundScene3D {
       const oldLower = leg.lower.quaternion.clone();
       const oldEnd = leg.end.position.clone();
       solveLeg(leg, side, knee, ankle);
-      const solvedPosition = leg.upper.position.clone();
-      const solvedUpper = leg.upper.quaternion.clone();
-      const solvedLower = leg.lower.quaternion.clone();
-      const solvedEnd = leg.end.position.clone();
-      leg.upper.position.copy(oldPosition).lerp(solvedPosition, blend);
-      leg.upper.quaternion.copy(oldUpper).slerp(solvedUpper, blend);
-      leg.lower.quaternion.copy(oldLower).slerp(solvedLower, blend);
-      leg.end.position.copy(oldEnd).lerp(solvedEnd, blend);
+      leg.upper.position.lerp(oldPosition, 1 - blend);
+      leg.upper.quaternion.slerp(oldUpper, 1 - blend);
+      leg.lower.quaternion.slerp(oldLower, 1 - blend);
+      leg.end.position.lerp(oldEnd, 1 - blend);
     };
 
     apply(rig.leadLeg, 1, leadKnee, leadAnkle);
