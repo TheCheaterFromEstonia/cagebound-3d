@@ -1289,7 +1289,11 @@ export class CageboundScene3D {
       ankleInPelvis.copy(hipAnchor).addScaledVector(upperDirection, reach);
       poleDirection.subVectors(kneeInPelvis, hipAnchor);
       poleDirection.addScaledVector(upperDirection, -poleDirection.dot(upperDirection));
-      if (poleDirection.lengthSq() < 1e-5) poleDirection.set(side, 0, 0);
+      if (poleDirection.lengthSq() < 1e-5) {
+        poleDirection.set(0, 0, 1);
+        poleDirection.addScaledVector(upperDirection, -poleDirection.dot(upperDirection));
+      }
+      if (poleDirection.lengthSq() < 1e-5) poleDirection.set(1, 0, 0);
       poleDirection.normalize();
       const along = (upperLen * upperLen - lowerLen * lowerLen + reach * reach) / (2 * reach);
       const height = Math.sqrt(Math.max(0, upperLen * upperLen - along * along));
@@ -1387,7 +1391,11 @@ export class CageboundScene3D {
       // pole vector; both arm segments now terminate at the actual post target.
       pole.set(side, 0, 0);
       pole.addScaledVector(upperDirection, -pole.dot(upperDirection));
-      if (pole.lengthSq() < 1e-4) pole.set(0, 0, 1);
+      if (pole.lengthSq() < 1e-4) {
+        pole.set(0, 0, 1);
+        pole.addScaledVector(upperDirection, -pole.dot(upperDirection));
+      }
+      if (pole.lengthSq() < 1e-4) pole.set(1, 0, 0);
       pole.normalize();
       const along = (upperLen * upperLen - lowerLen * lowerLen + reach * reach) / (2 * reach);
       const height = Math.sqrt(Math.max(0, upperLen * upperLen - along * along));
