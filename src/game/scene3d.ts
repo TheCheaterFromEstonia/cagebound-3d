@@ -19,6 +19,58 @@ const MAX_TRAILS = 48;
 const CROWD_COUNT = 220;
 const FRAME_HISTORY_MAX = 64;
 
+// Shared render-thread scratch for ground IK; these solvers run every frame.
+const _groundDown = new THREE.Vector3(0, -1, 0);
+const _groundWorldTarget = new THREE.Vector3();
+const _groundKnee = new THREE.Vector3();
+const _groundAnkle = new THREE.Vector3();
+const _groundHip = new THREE.Vector3();
+const _groundSolvedJoint = new THREE.Vector3();
+const _groundUpperDirection = new THREE.Vector3();
+const _groundLowerDirection = new THREE.Vector3();
+const _groundPole = new THREE.Vector3();
+const _groundInverse = new THREE.Quaternion();
+const _groundOldPosition = new THREE.Vector3();
+const _groundOldEnd = new THREE.Vector3();
+const _groundOldUpper = new THREE.Quaternion();
+const _groundOldLower = new THREE.Quaternion();
+const _groundWrist = new THREE.Vector3();
+const _groundShoulder = new THREE.Vector3();
+const _groundArmPole = new THREE.Vector3();
+const _groundElbow = new THREE.Vector3();
+const _groundArmUpperDirection = new THREE.Vector3();
+const _groundArmLowerDirection = new THREE.Vector3();
+const _groundArmInverse = new THREE.Quaternion();
+const _groundLegTargets = {
+  CLOSED_GUARD: {
+    leadKnee: [0.37, 0.055, -0.31], leadAnkle: [0.43, 0.045, -0.55],
+    rearKnee: [-0.37, 0.055, -0.31], rearAnkle: [-0.43, 0.045, -0.55],
+  },
+  HALF_GUARD: {
+    leadKnee: [0.22, 0.07, 0.34], leadAnkle: [0.28, 0.045, 0.08],
+    rearKnee: [-0.49, 0.055, -0.18], rearAnkle: [-0.56, 0.045, -0.43],
+  },
+  SIDE_CONTROL: {
+    leadKnee: [0.36, 0.055, 0.23], leadAnkle: [0.42, 0.045, -0.04],
+    rearKnee: [-0.36, 0.055, 0.23], rearAnkle: [-0.42, 0.045, -0.04],
+  },
+  MOUNT: {
+    leadKnee: [0.31, 0.055, -0.2], leadAnkle: [0.4, 0.045, -0.48],
+    rearKnee: [-0.31, 0.055, -0.2], rearAnkle: [-0.4, 0.045, -0.48],
+  },
+  SUBMISSION: {
+    leadKnee: [0.34, 0.055, -0.08], leadAnkle: [0.42, 0.045, -0.34],
+    rearKnee: [-0.34, 0.055, -0.08], rearAnkle: [-0.42, 0.045, -0.34],
+  },
+};
+const _groundArmTargets = {
+  CLOSED_GUARD: { lead: [0.27, 0.48, 0.16], rear: [-0.27, 0.48, 0.16] },
+  HALF_GUARD: { lead: [0.42, 0.5, 0.18], rear: [-0.24, 0.5, 0.2] },
+  SIDE_CONTROL: { lead: [0.18, 0.54, 0.28], rear: [-0.28, 0.56, -0.04] },
+  MOUNT: { lead: [0.34, 0.62, 0.14], rear: [-0.34, 0.62, 0.14] },
+  SUBMISSION: { lead: [0.3, 0.42, 0.12], rear: [-0.3, 0.42, 0.12] },
+};
+
 interface CrowdData {
   baseX: number;
   baseY: number;
@@ -1223,41 +1275,7 @@ export class CageboundScene3D {
     const pelvis = rig.pelvis;
     root.updateWorldMatrix(true, false);
     pelvis.updateWorldMatrix(true, false);
-
-    const down = new THREE.Vector3(0, -1, 0);
-    const inverseHip = new THREE.Quaternion();
-    const worldTarget = new THREE.Vector3();
-    const kneeInPelvis = new THREE.Vector3();
-    const ankleInPelvis = new THREE.Vector3();
-    const upperDirection = new THREE.Vector3();
-    const lowerDirection = new THREE.Vector3();
-    const poleDirection = new THREE.Vector3();
-    let leadKnee = [0.37, 0.055, -0.31];
-    let leadAnkle = [0.43, 0.045, -0.55];
-    let rearKnee = [-0.37, 0.055, -0.31];
-    let rearAnkle = [-0.43, 0.045, -0.55];
-
-    if (position === 'HALF_GUARD') {
-      leadKnee = [0.22, 0.07, 0.34];
-      leadAnkle = [0.28, 0.045, 0.08];
-      rearKnee = [-0.49, 0.055, -0.18];
-      rearAnkle = [-0.56, 0.045, -0.43];
-    } else if (position === 'SIDE_CONTROL') {
-      leadKnee = [0.36, 0.055, 0.23];
-      leadAnkle = [0.42, 0.045, -0.04];
-      rearKnee = [-0.36, 0.055, 0.23];
-      rearAnkle = [-0.42, 0.045, -0.04];
-    } else if (position === 'MOUNT') {
-      leadKnee = [0.31, 0.055, -0.2];
-      leadAnkle = [0.4, 0.045, -0.48];
-      rearKnee = [-0.31, 0.055, -0.2];
-      rearAnkle = [-0.4, 0.045, -0.48];
-    } else if (position === 'SUBMISSION') {
-      leadKnee = [0.34, 0.055, -0.08];
-      leadAnkle = [0.42, 0.045, -0.34];
-      rearKnee = [-0.34, 0.055, -0.08];
-      rearAnkle = [-0.42, 0.045, -0.34];
-    }
+    const targets = _groundLegTargets[position];
 
     const solveLeg = (
       leg: FighterRig3D['leadLeg'],
@@ -1265,68 +1283,70 @@ export class CageboundScene3D {
       kneeTarget: number[],
       ankleTarget: number[]
     ): void => {
-      const hipX = side * RIG_DIMS.hipX;
-      const hipY = RIG_DIMS.hipY;
-      const hipAnchor = new THREE.Vector3(hipX, hipY, 0);
+      _groundHip.set(side * RIG_DIMS.hipX, RIG_DIMS.hipY, 0);
+      _groundWorldTarget.set(kneeTarget[0], kneeTarget[1], kneeTarget[2]);
+      root.localToWorld(_groundWorldTarget);
+      pelvis.worldToLocal(_groundKnee.copy(_groundWorldTarget));
 
-      worldTarget.set(kneeTarget[0], kneeTarget[1], kneeTarget[2]);
-      root.localToWorld(worldTarget);
-      pelvis.worldToLocal(kneeInPelvis.copy(worldTarget));
+      _groundWorldTarget.set(ankleTarget[0], ankleTarget[1], ankleTarget[2]);
+      root.localToWorld(_groundWorldTarget);
+      pelvis.worldToLocal(_groundAnkle.copy(_groundWorldTarget));
 
-      worldTarget.set(ankleTarget[0], ankleTarget[1], ankleTarget[2]);
-      root.localToWorld(worldTarget);
-      pelvis.worldToLocal(ankleInPelvis.copy(worldTarget));
-
-      // True two-bone IK: ankle is the endpoint and the authored knee
-      // target is the pole vector selecting which side the joint bends.
-      upperDirection.subVectors(ankleInPelvis, hipAnchor);
-      let reach = upperDirection.length();
+      // Law-of-cosines two-bone IK: ankle is the endpoint and the knee
+      // target is the pole selecting the bend plane.
+      _groundUpperDirection.subVectors(_groundAnkle, _groundHip);
+      let reach = _groundUpperDirection.length();
       if (reach < 1e-4) return;
       const upperLen = RIG_DIMS.thighLen;
       const lowerLen = RIG_DIMS.shinLen;
       reach = clamp(reach, Math.abs(upperLen - lowerLen) + 1e-4, upperLen + lowerLen - 1e-4);
-      upperDirection.normalize();
-      ankleInPelvis.copy(hipAnchor).addScaledVector(upperDirection, reach);
-      poleDirection.subVectors(kneeInPelvis, hipAnchor);
-      poleDirection.addScaledVector(upperDirection, -poleDirection.dot(upperDirection));
-      if (poleDirection.lengthSq() < 1e-5) {
-        poleDirection.set(0, 0, 1);
-        poleDirection.addScaledVector(upperDirection, -poleDirection.dot(upperDirection));
+      _groundUpperDirection.normalize();
+      _groundAnkle.copy(_groundHip).addScaledVector(_groundUpperDirection, reach);
+      _groundPole.subVectors(_groundKnee, _groundHip);
+      _groundPole.addScaledVector(_groundUpperDirection, -_groundPole.dot(_groundUpperDirection));
+      if (_groundPole.lengthSq() < 1e-5) {
+        _groundPole.set(0, 0, 1);
+        _groundPole.addScaledVector(_groundUpperDirection, -_groundPole.dot(_groundUpperDirection));
       }
-      if (poleDirection.lengthSq() < 1e-5) poleDirection.set(1, 0, 0);
-      poleDirection.normalize();
+      if (_groundPole.lengthSq() < 1e-5) _groundPole.set(1, 0, 0);
+      _groundPole.normalize();
+
       const along = (upperLen * upperLen - lowerLen * lowerLen + reach * reach) / (2 * reach);
       const height = Math.sqrt(Math.max(0, upperLen * upperLen - along * along));
-      const solvedKnee = hipAnchor.clone()
-        .addScaledVector(upperDirection, along)
-        .addScaledVector(poleDirection, height);
-      upperDirection.subVectors(solvedKnee, hipAnchor).normalize();
-      lowerDirection.subVectors(ankleInPelvis, solvedKnee).normalize();
-      leg.upper.position.copy(hipAnchor);
-      leg.upper.quaternion.setFromUnitVectors(down, upperDirection);
-      inverseHip.copy(leg.upper.quaternion).invert();
-      lowerDirection.applyQuaternion(inverseHip);
+      _groundSolvedJoint.copy(_groundHip)
+        .addScaledVector(_groundUpperDirection, along)
+        .addScaledVector(_groundPole, height);
+      _groundUpperDirection.subVectors(_groundSolvedJoint, _groundHip).normalize();
+      _groundLowerDirection.subVectors(_groundAnkle, _groundSolvedJoint).normalize();
+
+      leg.upper.position.copy(_groundHip);
+      leg.upper.quaternion.setFromUnitVectors(_groundDown, _groundUpperDirection);
+      _groundInverse.copy(leg.upper.quaternion).invert();
+      _groundLowerDirection.applyQuaternion(_groundInverse);
       leg.lower.position.set(0, -RIG_DIMS.thighLen, 0);
-      leg.lower.quaternion.setFromUnitVectors(down, lowerDirection);
+      leg.lower.quaternion.setFromUnitVectors(_groundDown, _groundLowerDirection);
       leg.end.position.set(0, -RIG_DIMS.shinLen, 0);
     };
 
-    // Smoothly fade the IK in near the end of a takedown, but retain the
-    // authored pose during the initial fall so the slam animation can play.
-    const apply = (leg: FighterRig3D['leadLeg'], side: 1 | -1, knee: number[], ankle: number[]) => {
-      const oldPosition = leg.upper.position.clone();
-      const oldUpper = leg.upper.quaternion.clone();
-      const oldLower = leg.lower.quaternion.clone();
-      const oldEnd = leg.end.position.clone();
+    const apply = (
+      leg: FighterRig3D['leadLeg'],
+      side: 1 | -1,
+      knee: number[],
+      ankle: number[]
+    ): void => {
+      _groundOldPosition.copy(leg.upper.position);
+      _groundOldUpper.copy(leg.upper.quaternion);
+      _groundOldLower.copy(leg.lower.quaternion);
+      _groundOldEnd.copy(leg.end.position);
       solveLeg(leg, side, knee, ankle);
-      leg.upper.position.lerp(oldPosition, 1 - blend);
-      leg.upper.quaternion.slerp(oldUpper, 1 - blend);
-      leg.lower.quaternion.slerp(oldLower, 1 - blend);
-      leg.end.position.lerp(oldEnd, 1 - blend);
+      leg.upper.position.lerp(_groundOldPosition, 1 - blend);
+      leg.upper.quaternion.slerp(_groundOldUpper, 1 - blend);
+      leg.lower.quaternion.slerp(_groundOldLower, 1 - blend);
+      leg.end.position.lerp(_groundOldEnd, 1 - blend);
     };
 
-    apply(rig.leadLeg, 1, leadKnee, leadAnkle);
-    apply(rig.rearLeg, -1, rearKnee, rearAnkle);
+    apply(rig.leadLeg, 1, targets.leadKnee, targets.leadAnkle);
+    apply(rig.rearLeg, -1, targets.rearKnee, targets.rearAnkle);
   }
 
   /**
@@ -1343,74 +1363,56 @@ export class CageboundScene3D {
 
     rig.root.updateWorldMatrix(true, false);
     rig.torsoGroup.updateWorldMatrix(true, false);
-    const down = new THREE.Vector3(0, -1, 0);
-    const worldTarget = new THREE.Vector3();
-    const wristTarget = new THREE.Vector3();
-    const shoulderAnchor = new THREE.Vector3();
-    const upperDirection = new THREE.Vector3();
-    const lowerDirection = new THREE.Vector3();
-    const pole = new THREE.Vector3();
-    const inverseUpper = new THREE.Quaternion();
-
-    let leadTarget = [0.27, 0.48, 0.16];
-    let rearTarget = [-0.27, 0.48, 0.16];
-    if (position === 'MOUNT') {
-      leadTarget = [0.34, 0.62, 0.14];
-      rearTarget = [-0.34, 0.62, 0.14];
-    } else if (position === 'SIDE_CONTROL') {
-      leadTarget = [0.18, 0.54, 0.28];
-      rearTarget = [-0.28, 0.56, -0.04];
-    } else if (position === 'HALF_GUARD') {
-      leadTarget = [0.42, 0.5, 0.18];
-      rearTarget = [-0.24, 0.5, 0.2];
-    } else if (position === 'SUBMISSION') {
-      leadTarget = [0.3, 0.42, 0.12];
-      rearTarget = [-0.3, 0.42, 0.12];
-    }
+    const targets = _groundArmTargets[position];
 
     const solveArm = (
       arm: FighterRig3D['leadArm'],
       side: 1 | -1,
       target: number[]
     ): void => {
-      shoulderAnchor.set(side * RIG_DIMS.shoulderX, RIG_DIMS.shoulderY, 0);
-      worldTarget.set(target[0], target[1], target[2]);
-      rig.root.localToWorld(worldTarget);
-      rig.torsoGroup.worldToLocal(wristTarget.copy(worldTarget));
+      _groundShoulder.set(side * RIG_DIMS.shoulderX, RIG_DIMS.shoulderY, 0);
+      _groundWorldTarget.set(target[0], target[1], target[2]);
+      rig.root.localToWorld(_groundWorldTarget);
+      rig.torsoGroup.worldToLocal(_groundWrist.copy(_groundWorldTarget));
 
-      upperDirection.subVectors(wristTarget, shoulderAnchor);
-      let reach = upperDirection.length();
+      _groundArmUpperDirection.subVectors(_groundWrist, _groundShoulder);
+      let reach = _groundArmUpperDirection.length();
       if (reach < 1e-4) return;
       const upperLen = RIG_DIMS.upperArmLen;
       const lowerLen = 0.255;
       reach = clamp(reach, Math.abs(upperLen - lowerLen) + 1e-4, upperLen + lowerLen - 1e-4);
-      upperDirection.normalize();
-      wristTarget.copy(shoulderAnchor).addScaledVector(upperDirection, reach);
+      _groundArmUpperDirection.normalize();
+      _groundWrist.copy(_groundShoulder).addScaledVector(_groundArmUpperDirection, reach);
 
-      // Solve the elbow from the shoulder-to-wrist distance and an outward
-      // pole vector; both arm segments now terminate at the actual post target.
-      pole.set(side, 0, 0);
-      pole.addScaledVector(upperDirection, -pole.dot(upperDirection));
-      if (pole.lengthSq() < 1e-4) {
-        pole.set(0, 0, 1);
-        pole.addScaledVector(upperDirection, -pole.dot(upperDirection));
+      _groundArmPole.set(side, 0, 0);
+      _groundArmPole.addScaledVector(
+        _groundArmUpperDirection,
+        -_groundArmPole.dot(_groundArmUpperDirection)
+      );
+      if (_groundArmPole.lengthSq() < 1e-4) {
+        _groundArmPole.set(0, 0, 1);
+        _groundArmPole.addScaledVector(
+          _groundArmUpperDirection,
+          -_groundArmPole.dot(_groundArmUpperDirection)
+        );
       }
-      if (pole.lengthSq() < 1e-4) pole.set(1, 0, 0);
-      pole.normalize();
+      if (_groundArmPole.lengthSq() < 1e-4) _groundArmPole.set(1, 0, 0);
+      _groundArmPole.normalize();
+
       const along = (upperLen * upperLen - lowerLen * lowerLen + reach * reach) / (2 * reach);
       const height = Math.sqrt(Math.max(0, upperLen * upperLen - along * along));
-      const solvedElbow = shoulderAnchor.clone()
-        .addScaledVector(upperDirection, along)
-        .addScaledVector(pole, height);
-      const elbowDirection = solvedElbow.clone().sub(shoulderAnchor).normalize();
+      _groundElbow.copy(_groundShoulder)
+        .addScaledVector(_groundArmUpperDirection, along)
+        .addScaledVector(_groundArmPole, height);
+      _groundArmUpperDirection.subVectors(_groundElbow, _groundShoulder).normalize();
+      _groundArmLowerDirection.subVectors(_groundWrist, _groundElbow).normalize();
 
-      arm.upper.position.copy(shoulderAnchor);
-      arm.upper.quaternion.setFromUnitVectors(down, elbowDirection);
-      lowerDirection.subVectors(wristTarget, solvedElbow).normalize();
-      inverseUpper.copy(arm.upper.quaternion).invert();
-      lowerDirection.applyQuaternion(inverseUpper);
+      arm.upper.position.copy(_groundShoulder);
+      arm.upper.quaternion.setFromUnitVectors(_groundDown, _groundArmUpperDirection);
+      _groundArmInverse.copy(arm.upper.quaternion).invert();
+      _groundArmLowerDirection.applyQuaternion(_groundArmInverse);
       arm.lower.position.set(0, -RIG_DIMS.upperArmLen, 0);
-      arm.lower.quaternion.setFromUnitVectors(down, lowerDirection);
+      arm.lower.quaternion.setFromUnitVectors(_groundDown, _groundArmLowerDirection);
       arm.end.position.set(0, -0.25, 0);
     };
 
@@ -1419,19 +1421,19 @@ export class CageboundScene3D {
       side: 1 | -1,
       target: number[]
     ): void => {
-      const oldPosition = arm.upper.position.clone();
-      const oldUpper = arm.upper.quaternion.clone();
-      const oldLower = arm.lower.quaternion.clone();
-      const oldEnd = arm.end.position.clone();
+      _groundOldPosition.copy(arm.upper.position);
+      _groundOldUpper.copy(arm.upper.quaternion);
+      _groundOldLower.copy(arm.lower.quaternion);
+      _groundOldEnd.copy(arm.end.position);
       solveArm(arm, side, target);
-      arm.upper.position.lerp(oldPosition, 1 - blend);
-      arm.upper.quaternion.slerp(oldUpper, 1 - blend);
-      arm.lower.quaternion.slerp(oldLower, 1 - blend);
-      arm.end.position.lerp(oldEnd, 1 - blend);
+      arm.upper.position.lerp(_groundOldPosition, 1 - blend);
+      arm.upper.quaternion.slerp(_groundOldUpper, 1 - blend);
+      arm.lower.quaternion.slerp(_groundOldLower, 1 - blend);
+      arm.end.position.lerp(_groundOldEnd, 1 - blend);
     };
 
-    apply(rig.leadArm, 1, leadTarget);
-    apply(rig.rearArm, -1, rearTarget);
+    apply(rig.leadArm, 1, targets.lead);
+    apply(rig.rearArm, -1, targets.rear);
   }
 
   private updateBroadcastCamera(
