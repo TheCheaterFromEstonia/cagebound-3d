@@ -1042,6 +1042,7 @@ export class CageboundScene3D {
         state.groundTransitionProgress,
         state.groundTransitionName
       );
+      this.alignGroundPair(state);
     }
 
     // Update FX Pools (Blood stains, Particles, Strike trails)
@@ -1127,6 +1128,72 @@ export class CageboundScene3D {
         }
       }
     }
+  }
+
+  /**
+   * Ground combat is a paired interaction, not two independent root poses.
+   * Rebuild both roots from one shared anchor after their local articulation
+   * has been evaluated. Each position gets its own footprint so side control
+   * can be offset across the defender's torso while mount stays centered.
+   */
+  private alignGroundPair(state: SimulationRenderState3D): void {
+    if (
+      state.groundPosition === 'STANDING' ||
+      !this.playerRig ||
+      !this.opponentRig
+    ) {
+      return;
+    }
+
+    const topIsPlayer =
+      state.groundPosition === 'SUBMISSION'
+        ? state.submissionAttackerIsPlayer
+        : state.groundTopIsPlayer;
+    const topState = topIsPlayer ? state.player : state.opponent;
+    const bottomState = topIsPlayer ? state.opponent : state.player;
+    const topRig = topIsPlayer ? this.playerRig : this.opponentRig;
+    const bottomRig = topIsPlayer ? this.opponentRig : this.playerRig;
+
+    const centerX = (state.player.position.x + state.opponent.position.x) * 0.5;
+    const centerZ = (state.player.position.z + state.opponent.position.z) * 0.5;
+    const lateralX = Math.cos(topState.yaw);
+    const lateralZ = -Math.sin(topState.yaw);
+
+    let topOffset = 0.26;
+    let bottomOffset = -0.26;
+    if (state.groundPosition === 'MOUNT') {
+      topOffset = 0.16;
+      bottomOffset = -0.16;
+    } else if (state.groundPosition === 'SIDE_CONTROL') {
+      topOffset = 0.34;
+      bottomOffset = -0.12;
+    } else if (state.groundPosition === 'HALF_GUARD') {
+      topOffset = 0.29;
+      bottomOffset = -0.23;
+    } else if (state.groundPosition === 'SUBMISSION') {
+      topOffset = 0.3;
+      bottomOffset = -0.2;
+    }
+
+    let transition = 1;
+    if (state.groundTransitionFrom === 'STANDING') {
+      const t = clamp(state.groundTransitionProgress, 0, 1);
+      transition = t * t * (3 - 2 * t);
+    } else if (state.groundTransitionTo === 'STANDING') {
+      const t = clamp(state.groundTransitionProgress, 0, 1);
+      transition = 1 - t * t * (3 - 2 * t);
+    }
+
+    topRig.root.position.set(
+      centerX + lateralX * topOffset * transition,
+      OCTAGON_FLOOR_Y,
+      centerZ + lateralZ * topOffset * transition
+    );
+    bottomRig.root.position.set(
+      centerX + lateralX * bottomOffset * transition,
+      OCTAGON_FLOOR_Y,
+      centerZ + lateralZ * bottomOffset * transition
+    );
   }
 
   private updateBroadcastCamera(
