@@ -1276,20 +1276,28 @@ export class CageboundScene3D {
       root.localToWorld(worldTarget);
       pelvis.worldToLocal(ankleInPelvis.copy(worldTarget));
 
-      upperDirection.subVectors(kneeInPelvis, hipAnchor);
-      if (upperDirection.lengthSq() < 1e-5) return;
+      // True two-bone IK: ankle is the endpoint and the authored knee
+      // target is the pole vector selecting which side the joint bends.
+      upperDirection.subVectors(ankleInPelvis, hipAnchor);
+      let reach = upperDirection.length();
+      if (reach < 1e-4) return;
+      const upperLen = RIG_DIMS.thighLen;
+      const lowerLen = RIG_DIMS.shinLen;
+      reach = clamp(reach, Math.abs(upperLen - lowerLen) + 1e-4, upperLen + lowerLen - 1e-4);
       upperDirection.normalize();
-      // Keep the thigh at its authored length and let the calf absorb the
-      // remaining target error, avoiding stretched geometry.
+      const poleDirection = kneeInPelvis.sub(hipAnchor)
+        .addScaledVector(upperDirection, -kneeInPelvis.clone().sub(hipAnchor).dot(upperDirection));
+      if (poleDirection.lengthSq() < 1e-5) poleDirection.set(side, 0, 0);
+      poleDirection.normalize();
+      const along = (upperLen * upperLen - lowerLen * lowerLen + reach * reach) / (2 * reach);
+      const height = Math.sqrt(Math.max(0, upperLen * upperLen - along * along));
+      const solvedKnee = hipAnchor.clone()
+        .addScaledVector(upperDirection, along)
+        .addScaledVector(poleDirection, height);
+      upperDirection.subVectors(solvedKnee, hipAnchor).normalize();
+      lowerDirection.subVectors(ankleInPelvis, solvedKnee).normalize();
       leg.upper.position.copy(hipAnchor);
       leg.upper.quaternion.setFromUnitVectors(down, upperDirection);
-
-      const solvedKnee = hipAnchor
-        .clone()
-        .addScaledVector(upperDirection, RIG_DIMS.thighLen);
-      lowerDirection.subVectors(ankleInPelvis, solvedKnee);
-      if (lowerDirection.lengthSq() < 1e-5) return;
-      lowerDirection.normalize();
       inverseHip.copy(leg.upper.quaternion).invert();
       lowerDirection.applyQuaternion(inverseHip);
       leg.lower.position.set(0, -RIG_DIMS.thighLen, 0);
@@ -1365,31 +1373,29 @@ export class CageboundScene3D {
       rig.torsoGroup.worldToLocal(wristTarget.copy(worldTarget));
 
       upperDirection.subVectors(wristTarget, shoulderAnchor);
-      const distance = upperDirection.length();
-      if (distance < 0.04) return;
+      let reach = upperDirection.length();
+      if (reach < 1e-4) return;
+      const upperLen = RIG_DIMS.upperArmLen;
+      const lowerLen = 0.255;
+      reach = clamp(reach, Math.abs(upperLen - lowerLen) + 1e-4, upperLen + lowerLen - 1e-4);
       upperDirection.normalize();
 
-      // A small outward elbow pole creates a natural bend instead of a
-      // locked straight arm. Both segments retain their authored lengths.
+      // Solve the elbow from the shoulder-to-wrist distance and an outward
+      // pole vector; both arm segments now terminate at the actual post target.
       pole.set(side, 0, 0);
       pole.addScaledVector(upperDirection, -pole.dot(upperDirection));
       if (pole.lengthSq() < 1e-4) pole.set(0, 0, 1);
       pole.normalize();
-      const elbowDirection = upperDirection
-        .clone()
-        .multiplyScalar(0.82)
-        .addScaledVector(pole, 0.572)
-        .normalize();
+      const along = (upperLen * upperLen - lowerLen * lowerLen + reach * reach) / (2 * reach);
+      const height = Math.sqrt(Math.max(0, upperLen * upperLen - along * along));
+      const solvedElbow = shoulderAnchor.clone()
+        .addScaledVector(upperDirection, along)
+        .addScaledVector(pole, height);
+      const elbowDirection = solvedElbow.clone().sub(shoulderAnchor).normalize();
 
       arm.upper.position.copy(shoulderAnchor);
       arm.upper.quaternion.setFromUnitVectors(down, elbowDirection);
-      const solvedElbow = shoulderAnchor
-        .clone()
-        .addScaledVector(elbowDirection, RIG_DIMS.upperArmLen);
-
-      lowerDirection.subVectors(wristTarget, solvedElbow);
-      if (lowerDirection.lengthSq() < 1e-5) return;
-      lowerDirection.normalize();
+      lowerDirection.subVectors(wristTarget, solvedElbow).normalize();
       inverseUpper.copy(arm.upper.quaternion).invert();
       lowerDirection.applyQuaternion(inverseUpper);
       arm.lower.position.set(0, -RIG_DIMS.upperArmLen, 0);
