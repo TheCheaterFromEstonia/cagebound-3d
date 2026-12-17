@@ -1200,6 +1200,9 @@ export class CageboundScene3D {
 
     if (transition > 0.82) {
       this.solveGroundTopLegContacts(topRig, state.groundPosition, transition);
+      if ((topState.groundStrikeProgress ?? 0) < 0.04) {
+        this.solveGroundTopArmContacts(topRig, state.groundPosition, transition);
+      }
     }
   }
 
@@ -1310,6 +1313,108 @@ export class CageboundScene3D {
 
     apply(rig.leadLeg, 1, leadKnee, leadAnkle);
     apply(rig.rearLeg, -1, rearKnee, rearAnkle);
+  }
+
+  /**
+   * Post the top fighter's gloves against the opponent/mat with a deterministic
+   * two-segment arm solve. Ground-and-pound owns the arms during its strike
+   * phase, so contact posing never suppresses a live hammerfist or hook.
+   */
+  private solveGroundTopArmContacts(
+    rig: FighterRig3D,
+    position: SimulationRenderState3D['groundPosition'],
+    blend: number
+  ): void {
+    if (position === 'STANDING') return;
+
+    rig.root.updateWorldMatrix(true, false);
+    rig.torsoGroup.updateWorldMatrix(true, false);
+    const down = new THREE.Vector3(0, -1, 0);
+    const worldTarget = new THREE.Vector3();
+    const wristTarget = new THREE.Vector3();
+    const shoulderAnchor = new THREE.Vector3();
+    const upperDirection = new THREE.Vector3();
+    const lowerDirection = new THREE.Vector3();
+    const pole = new THREE.Vector3();
+    const inverseUpper = new THREE.Quaternion();
+
+    let leadTarget = [0.27, 0.48, 0.16];
+    let rearTarget = [-0.27, 0.48, 0.16];
+    if (position === 'MOUNT') {
+      leadTarget = [0.34, 0.62, 0.14];
+      rearTarget = [-0.34, 0.62, 0.14];
+    } else if (position === 'SIDE_CONTROL') {
+      leadTarget = [0.18, 0.54, 0.28];
+      rearTarget = [-0.28, 0.56, -0.04];
+    } else if (position === 'HALF_GUARD') {
+      leadTarget = [0.42, 0.5, 0.18];
+      rearTarget = [-0.24, 0.5, 0.2];
+    } else if (position === 'SUBMISSION') {
+      leadTarget = [0.3, 0.42, 0.12];
+      rearTarget = [-0.3, 0.42, 0.12];
+    }
+
+    const solveArm = (
+      arm: FighterRig3D['leadArm'],
+      side: 1 | -1,
+      target: number[]
+    ): void => {
+      shoulderAnchor.set(side * RIG_DIMS.shoulderX, RIG_DIMS.shoulderY, 0);
+      worldTarget.set(target[0], target[1], target[2]);
+      rig.root.localToWorld(worldTarget);
+      rig.torsoGroup.worldToLocal(wristTarget.copy(worldTarget));
+
+      upperDirection.subVectors(wristTarget, shoulderAnchor);
+      const distance = upperDirection.length();
+      if (distance < 0.04) return;
+      upperDirection.normalize();
+
+      // A small outward elbow pole creates a natural bend instead of a
+      // locked straight arm. Both segments retain their authored lengths.
+      pole.set(side, 0, 0);
+      pole.addScaledVector(upperDirection, -pole.dot(upperDirection));
+      if (pole.lengthSq() < 1e-4) pole.set(0, 0, 1);
+      pole.normalize();
+      const elbowDirection = upperDirection
+        .clone()
+        .multiplyScalar(0.82)
+        .addScaledVector(pole, 0.572)
+        .normalize();
+
+      arm.upper.position.copy(shoulderAnchor);
+      arm.upper.quaternion.setFromUnitVectors(down, elbowDirection);
+      const solvedElbow = shoulderAnchor
+        .clone()
+        .addScaledVector(elbowDirection, RIG_DIMS.upperArmLen);
+
+      lowerDirection.subVectors(wristTarget, solvedElbow);
+      if (lowerDirection.lengthSq() < 1e-5) return;
+      lowerDirection.normalize();
+      inverseUpper.copy(arm.upper.quaternion).invert();
+      lowerDirection.applyQuaternion(inverseUpper);
+      arm.lower.position.set(0, -RIG_DIMS.upperArmLen, 0);
+      arm.lower.quaternion.setFromUnitVectors(down, lowerDirection);
+      arm.end.position.set(0, -0.25, 0);
+    };
+
+    const apply = (
+      arm: FighterRig3D['leadArm'],
+      side: 1 | -1,
+      target: number[]
+    ): void => {
+      const oldPosition = arm.upper.position.clone();
+      const oldUpper = arm.upper.quaternion.clone();
+      const oldLower = arm.lower.quaternion.clone();
+      const oldEnd = arm.end.position.clone();
+      solveArm(arm, side, target);
+      arm.upper.position.lerp(oldPosition, 1 - blend);
+      arm.upper.quaternion.slerp(oldUpper, 1 - blend);
+      arm.lower.quaternion.slerp(oldLower, 1 - blend);
+      arm.end.position.lerp(oldEnd, 1 - blend);
+    };
+
+    apply(rig.leadArm, 1, leadTarget);
+    apply(rig.rearArm, -1, rearTarget);
   }
 
   private updateBroadcastCamera(
