@@ -1228,26 +1228,26 @@ export class CageboundScene3D {
     const ankleInPelvis = new THREE.Vector3();
     const upperDirection = new THREE.Vector3();
     const lowerDirection = new THREE.Vector3();
-    let leadKnee = [0.37, 0.055, -0.02];
-    let leadAnkle = [0.43, 0.045, -0.28];
-    let rearKnee = [-0.37, 0.055, -0.02];
-    let rearAnkle = [-0.43, 0.045, -0.28];
+    let leadKnee = [0.37, 0.055, -0.31];
+    let leadAnkle = [0.43, 0.045, -0.55];
+    let rearKnee = [-0.37, 0.055, -0.31];
+    let rearAnkle = [-0.43, 0.045, -0.55];
 
     if (position === 'HALF_GUARD') {
-      leadKnee = [0.22, 0.07, 0.08];
-      leadAnkle = [0.28, 0.045, -0.22];
+      leadKnee = [0.22, 0.07, 0.34];
+      leadAnkle = [0.28, 0.045, 0.08];
       rearKnee = [-0.49, 0.055, -0.18];
       rearAnkle = [-0.56, 0.045, -0.43];
     } else if (position === 'SIDE_CONTROL') {
-      leadKnee = [0.36, 0.055, 0.2];
+      leadKnee = [0.36, 0.055, 0.23];
       leadAnkle = [0.42, 0.045, -0.04];
-      rearKnee = [-0.36, 0.055, 0.2];
+      rearKnee = [-0.36, 0.055, 0.23];
       rearAnkle = [-0.42, 0.045, -0.04];
     } else if (position === 'MOUNT') {
-      leadKnee = [0.31, 0.055, -0.04];
-      leadAnkle = [0.4, 0.045, -0.3];
-      rearKnee = [-0.31, 0.055, -0.04];
-      rearAnkle = [-0.4, 0.045, -0.3];
+      leadKnee = [0.31, 0.055, -0.2];
+      leadAnkle = [0.4, 0.045, -0.48];
+      rearKnee = [-0.31, 0.055, -0.2];
+      rearAnkle = [-0.4, 0.045, -0.48];
     } else if (position === 'SUBMISSION') {
       leadKnee = [0.34, 0.055, -0.08];
       leadAnkle = [0.42, 0.045, -0.34];
