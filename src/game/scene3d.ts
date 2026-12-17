@@ -1231,6 +1231,7 @@ export class CageboundScene3D {
     const ankleInPelvis = new THREE.Vector3();
     const upperDirection = new THREE.Vector3();
     const lowerDirection = new THREE.Vector3();
+    const poleDirection = new THREE.Vector3();
     let leadKnee = [0.37, 0.055, -0.31];
     let leadAnkle = [0.43, 0.045, -0.55];
     let rearKnee = [-0.37, 0.055, -0.31];
