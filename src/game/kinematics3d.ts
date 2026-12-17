@@ -576,33 +576,40 @@ export function evaluateFighterPose3D(input: PoseEvalInput): FighterPose3D {
       }
       case 'LEFT HOOK': {
         const swing = Math.sin(ext * Math.PI * 0.72);
-        pose.bodyPos.z += 0.26 * ext;
-        pose.pelvisRot.y = lerp(-0.34, -0.48, swing) + 0.22 * wind;
-        pose.torsoRot.y = lerp(0.16, -0.38, swing) + 0.32 * wind;
-        pose.torsoRot.x = 0.06;
+        // Compact lead hook: rotate from the floor through the hips and trunk,
+        // keep the elbow bent near 90 degrees, and avoid a wide looping arm.
+        pose.bodyPos.z += 0.12 * ext;
+        pose.pelvisRot.y = lerp(-0.34, -0.56, swing) + 0.12 * wind;
+        pose.torsoRot.y = lerp(0.16, -0.42, swing) + 0.2 * wind;
+        pose.torsoRot.x = 0.06 + 0.035 * swing;
+        pose.bodyRot.z = -0.035 * swing;
         pose.leadUpperArm = {
-          x: -0.22,
-          y: lerp(0.36 * wind, -0.78, swing),
-          z: lerp(0.95, 1.68, clamp(wind + ext * 1.5, 0, 1)),
+          x: -0.3,
+          y: lerp(0.22 * wind, -0.52, swing),
+          z: lerp(0.78, 1.28, clamp(wind + ext * 1.5, 0, 1)),
         };
-        pose.leadLowerArm = { x: -1.55, y: 0, z: 0 };
-        pose.rearUpperArm = { x: -1.58, y: 0.28, z: 0.18 };
+        pose.leadLowerArm = { x: -1.48, y: 0, z: 0 };
+        // Rear glove stays glued to the jaw as the lead shoulder rolls.
+        pose.rearUpperArm = { x: -1.58, y: 0.24, z: 0.14 };
         pose.rearLowerArm = { x: -2.02, y: 0, z: 0 };
         break;
       }
       case 'RIGHT HOOK': {
         const swing = Math.sin(ext * Math.PI * 0.72);
-        pose.bodyPos.z += 0.28 * ext;
-        pose.pelvisRot.y = lerp(-0.34, 0.38, swing) - 0.24 * wind;
-        pose.torsoRot.y = lerp(0.16, 0.45, swing) - 0.34 * wind;
-        pose.torsoRot.x = 0.06;
+        // Rear hook mirrors the lead mechanics: rear-foot/hip turn first,
+        // compact shoulder arc, bent elbow and the lead hand protecting the jaw.
+        pose.bodyPos.z += 0.14 * ext;
+        pose.pelvisRot.y = lerp(-0.34, 0.52, swing) - 0.14 * wind;
+        pose.torsoRot.y = lerp(0.16, 0.48, swing) - 0.22 * wind;
+        pose.torsoRot.x = 0.06 + 0.035 * swing;
+        pose.bodyRot.z = 0.035 * swing;
         pose.rearUpperArm = {
-          x: -0.22,
-          y: lerp(-0.36 * wind, 0.86, swing),
-          z: lerp(-0.95, -1.68, clamp(wind + ext * 1.5, 0, 1)),
+          x: -0.3,
+          y: lerp(-0.22 * wind, 0.56, swing),
+          z: lerp(-0.78, -1.28, clamp(wind + ext * 1.5, 0, 1)),
         };
-        pose.rearLowerArm = { x: -1.55, y: 0, z: 0 };
-        pose.leadUpperArm = { x: -1.58, y: -0.28, z: -0.18 };
+        pose.rearLowerArm = { x: -1.48, y: 0, z: 0 };
+        pose.leadUpperArm = { x: -1.58, y: -0.24, z: -0.14 };
         pose.leadLowerArm = { x: -2.02, y: 0, z: 0 };
         break;
       }
