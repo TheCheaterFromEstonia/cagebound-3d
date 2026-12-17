@@ -1158,20 +1158,23 @@ export class CageboundScene3D {
     const lateralX = Math.cos(topState.yaw);
     const lateralZ = -Math.sin(topState.yaw);
 
-    let topOffset = 0.26;
-    let bottomOffset = -0.26;
+    // Keep the hips over one another in closed guard and mount. Side
+    // control needs a wider top-fighter footprint because the torso is
+    // rotated perpendicular; half guard keeps only a modest lateral bias.
+    let topOffset = 0.08;
+    let bottomOffset = -0.08;
     if (state.groundPosition === 'MOUNT') {
-      topOffset = 0.16;
-      bottomOffset = -0.16;
+      topOffset = 0.025;
+      bottomOffset = -0.025;
     } else if (state.groundPosition === 'SIDE_CONTROL') {
-      topOffset = 0.34;
-      bottomOffset = -0.12;
+      topOffset = 0.24;
+      bottomOffset = -0.035;
     } else if (state.groundPosition === 'HALF_GUARD') {
-      topOffset = 0.29;
-      bottomOffset = -0.23;
+      topOffset = 0.14;
+      bottomOffset = -0.07;
     } else if (state.groundPosition === 'SUBMISSION') {
-      topOffset = 0.3;
-      bottomOffset = -0.2;
+      topOffset = 0.14;
+      bottomOffset = -0.06;
     }
 
     let transition = 1;
