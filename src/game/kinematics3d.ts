@@ -752,42 +752,52 @@ function evaluateGroundStancePose(
   pose.pelvisRot = { x: 0, y: 0, z: 0 };
 
   if (position === 'CLOSED_GUARD') {
-    pose.bodyPos = { x: 0, y: 0.16, z: 0.52 };
+    // Closed guard: kneeling between the bottom fighter's thighs, hips low,
+    // chest inclined forward rather than sitting back outside their guard.
+    pose.bodyPos = { x: 0, y: 0.08, z: 0.48 };
     pose.bodyRot = { x: 0, y: 0, z: 0 };
-    pose.torsoRot = { x: 0.65 + breathe - gnp * 0.22, y: gnp * 0.28, z: 0 };
-    pose.headRot = { x: -0.28, y: 0, z: 0 };
-    pose.leadUpperLeg = { x: -1.18, y: -0.16, z: 0.32 };
-    pose.leadLowerLeg = { x: 1.88, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -1.18, y: 0.16, z: -0.32 };
-    pose.rearLowerLeg = { x: 1.88, y: 0, z: 0 };
-  } else if (position === 'HALF_GUARD') {
-    pose.bodyPos = { x: 0.28, y: 0.17, z: 0.24 };
-    pose.bodyRot = { x: 0.14, y: -0.48, z: -0.18 };
-    pose.torsoRot = { x: 0.85 + breathe - gnp * 0.2, y: 0.22 + gnp * 0.25, z: 0 };
-    pose.headRot = { x: -0.32, y: 0, z: 0 };
-    pose.leadUpperLeg = { x: -0.98, y: -0.1, z: 0.34 };
-    pose.leadLowerLeg = { x: 1.72, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -0.52, y: 0.25, z: -0.38 };
-    pose.rearLowerLeg = { x: 1.24, y: 0, z: 0 };
-  } else if (position === 'SIDE_CONTROL') {
-    pose.bodyPos = { x: 0.42, y: 0.18, z: -0.02 };
-    pose.bodyRot = { x: 0.3, y: -1.48, z: -0.12 };
-    pose.pelvisY = 0.28;
-    pose.torsoRot = { x: 0.7 + breathe - gnp * 0.22, y: gnp * 0.32, z: 0 };
-    pose.headRot = { x: -0.36, y: 0.2, z: 0 };
-    pose.leadUpperLeg = { x: -1.04, y: -0.22, z: 0.3 };
-    pose.leadLowerLeg = { x: 1.72, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -0.32, y: 0.18, z: -0.34 };
-    pose.rearLowerLeg = { x: 0.72, y: 0, z: 0 };
-  } else {
-    pose.bodyPos = { x: 0, y: 0.26, z: 0.04 };
-    pose.bodyRot = { x: 0, y: 0, z: 0 };
-    pose.torsoRot = { x: 0.28 + breathe + gnp * 0.24, y: gnp * 0.35, z: 0 };
+    pose.pelvisY = 0.32;
+    pose.torsoRot = { x: 0.22 + breathe - gnp * 0.12, y: gnp * 0.18, z: 0 };
     pose.headRot = { x: -0.12, y: 0, z: 0 };
-    pose.leadUpperLeg = { x: -1.26, y: -0.22, z: 0.42 };
-    pose.leadLowerLeg = { x: 1.92, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -1.26, y: 0.22, z: -0.42 };
-    pose.rearLowerLeg = { x: 1.92, y: 0, z: 0 };
+    pose.leadUpperLeg = { x: -1.08, y: -0.2, z: 0.42 };
+    pose.leadLowerLeg = { x: 1.62, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: -1.08, y: 0.2, z: -0.42 };
+    pose.rearLowerLeg = { x: 1.62, y: 0, z: 0 };
+  } else if (position === 'HALF_GUARD') {
+    // Half guard: chest stays over the opponent while one knee remains
+    // threaded between their legs; the free leg widens the base.
+    pose.bodyPos = { x: 0.2, y: 0.08, z: 0.22 };
+    pose.bodyRot = { x: 0.08, y: -0.28, z: -0.08 };
+    pose.torsoRot = { x: 0.3 + breathe - gnp * 0.12, y: 0.12 + gnp * 0.18, z: 0 };
+    pose.headRot = { x: -0.16, y: 0, z: 0 };
+    pose.leadUpperLeg = { x: -0.82, y: -0.12, z: 0.28 };
+    pose.leadLowerLeg = { x: 1.5, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: -0.28, y: 0.42, z: -0.5 };
+    pose.rearLowerLeg = { x: 0.92, y: 0, z: 0 };
+  } else if (position === 'SIDE_CONTROL') {
+    // Side control: rotate the torso perpendicular across the chest and
+    // keep the hips low with knees spread for a stable, pressure-based base.
+    pose.bodyPos = { x: 0.34, y: 0.1, z: -0.02 };
+    pose.bodyRot = { x: 0.06, y: -1.48, z: -0.04 };
+    pose.pelvisY = 0.22;
+    pose.torsoRot = { x: 0.24 + breathe - gnp * 0.12, y: gnp * 0.18, z: 0 };
+    pose.headRot = { x: -0.18, y: 0.12, z: 0 };
+    pose.leadUpperLeg = { x: -0.72, y: -0.32, z: 0.38 };
+    pose.leadLowerLeg = { x: 1.28, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: -0.26, y: 0.3, z: -0.42 };
+    pose.rearLowerLeg = { x: 0.78, y: 0, z: 0 };
+  } else {
+    // Full mount: pelvis centered above the opponent's abdomen, chest
+    // inclined forward, knees flared and shins folded beside the ribs.
+    pose.bodyPos = { x: 0, y: 0.1, z: 0.02 };
+    pose.bodyRot = { x: 0, y: 0, z: 0 };
+    pose.pelvisY = 0.3;
+    pose.torsoRot = { x: 0.16 + breathe + gnp * 0.16, y: gnp * 0.22, z: 0 };
+    pose.headRot = { x: -0.08, y: 0, z: 0 };
+    pose.leadUpperLeg = { x: -1.18, y: -0.28, z: 0.48 };
+    pose.leadLowerLeg = { x: 1.72, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: -1.18, y: 0.28, z: -0.48 };
+    pose.rearLowerLeg = { x: 1.72, y: 0, z: 0 };
   }
 
   if (position === 'SIDE_CONTROL' && gnp < 0.05) {
