@@ -10,6 +10,7 @@ import {
   updateFighterPose3D,
 } from './fighterRig3d';
 import { clamp, lerp } from './math';
+import { RIG_DIMS } from './kinematics3d';
 import { GameSettings, RenderPerformanceStats } from './types';
 
 const MAX_BLOOD_POOL = 36;
@@ -1196,6 +1197,128 @@ export class CageboundScene3D {
       OCTAGON_FLOOR_Y,
       centerZ + lateralZ * bottomOffset * transition
     );
+
+    if (transition > 0.82) {
+      this.solveGroundTopLegContacts(topRig, state.groundPosition, transition);
+    }
+  }
+
+  /**
+   * Place the top fighter's knees and feet in a stable grappling base.
+   * The existing animation still supplies torso/arm motion; these two-bone
+   * solutions keep the lower body planted instead of letting Euler rotations
+   * swing a knee through the bottom fighter's head or chest.
+   */
+  private solveGroundTopLegContacts(
+    rig: FighterRig3D,
+    position: SimulationRenderState3D['groundPosition'],
+    blend: number
+  ): void {
+    if (position === 'STANDING') return;
+
+    const root = rig.root;
+    const pelvis = rig.pelvis;
+    root.updateWorldMatrix(true, false);
+    pelvis.updateWorldMatrix(true, false);
+
+    const down = new THREE.Vector3(0, -1, 0);
+    const inverseHip = new THREE.Quaternion();
+    const worldTarget = new THREE.Vector3();
+    const kneeInPelvis = new THREE.Vector3();
+    const ankleInPelvis = new THREE.Vector3();
+    const upperDirection = new THREE.Vector3();
+    const lowerDirection = new THREE.Vector3();
+    const desired = {
+      lead: { knee: new THREE.Vector3(), ankle: new THREE.Vector3() },
+      rear: { knee: new THREE.Vector3(), ankle: new THREE.Vector3() },
+    };
+
+    let leadKnee = [0.37, 0.055, -0.02];
+    let leadAnkle = [0.43, 0.045, -0.28];
+    let rearKnee = [-0.37, 0.055, -0.02];
+    let rearAnkle = [-0.43, 0.045, -0.28];
+
+    if (position === 'HALF_GUARD') {
+      leadKnee = [0.22, 0.07, 0.08];
+      leadAnkle = [0.28, 0.045, -0.22];
+      rearKnee = [-0.49, 0.055, -0.18];
+      rearAnkle = [-0.56, 0.045, -0.43];
+    } else if (position === 'SIDE_CONTROL') {
+      leadKnee = [0.36, 0.055, 0.2];
+      leadAnkle = [0.42, 0.045, -0.04];
+      rearKnee = [-0.36, 0.055, 0.2];
+      rearAnkle = [-0.42, 0.045, -0.04];
+    } else if (position === 'MOUNT') {
+      leadKnee = [0.31, 0.055, -0.04];
+      leadAnkle = [0.4, 0.045, -0.3];
+      rearKnee = [-0.31, 0.055, -0.04];
+      rearAnkle = [-0.4, 0.045, -0.3];
+    } else if (position === 'SUBMISSION') {
+      leadKnee = [0.34, 0.055, -0.08];
+      leadAnkle = [0.42, 0.045, -0.34];
+      rearKnee = [-0.34, 0.055, -0.08];
+      rearAnkle = [-0.42, 0.045, -0.34];
+    }
+
+    const solveLeg = (
+      leg: FighterRig3D['leadLeg'],
+      side: 1 | -1,
+      kneeTarget: number[],
+      ankleTarget: number[]
+    ): void => {
+      const hipX = side * RIG_DIMS.hipX;
+      const hipY = RIG_DIMS.hipY;
+      const hipAnchor = new THREE.Vector3(hipX, hipY, 0);
+
+      worldTarget.set(kneeTarget[0], kneeTarget[1], kneeTarget[2]);
+      root.localToWorld(worldTarget);
+      pelvis.worldToLocal(kneeInPelvis.copy(worldTarget));
+
+      worldTarget.set(ankleTarget[0], ankleTarget[1], ankleTarget[2]);
+      root.localToWorld(worldTarget);
+      pelvis.worldToLocal(ankleInPelvis.copy(worldTarget));
+
+      upperDirection.subVectors(kneeInPelvis, hipAnchor);
+      if (upperDirection.lengthSq() < 1e-5) return;
+      upperDirection.normalize();
+      // Keep the thigh at its authored length and let the calf absorb the
+      // remaining target error, avoiding stretched geometry.
+      leg.upper.position.copy(hipAnchor);
+      leg.upper.quaternion.setFromUnitVectors(down, upperDirection);
+
+      const solvedKnee = hipAnchor
+        .clone()
+        .addScaledVector(upperDirection, RIG_DIMS.thighLen);
+      lowerDirection.subVectors(ankleInPelvis, solvedKnee);
+      if (lowerDirection.lengthSq() < 1e-5) return;
+      lowerDirection.normalize();
+      inverseHip.copy(leg.upper.quaternion).invert();
+      lowerDirection.applyQuaternion(inverseHip);
+      leg.lower.position.set(0, -RIG_DIMS.thighLen, 0);
+      leg.lower.quaternion.setFromUnitVectors(down, lowerDirection);
+      leg.end.position.set(0, -RIG_DIMS.shinLen, 0);
+    };
+
+    // Smoothly fade the IK in near the end of a takedown, but retain the
+    // authored pose during the initial fall so the slam animation can play.
+    const apply = (leg: FighterRig3D['leadLeg'], side: 1 | -1, knee: number[], ankle: number[]) => {
+      const oldPosition = leg.upper.position.clone();
+      const oldUpper = leg.upper.quaternion.clone();
+      const oldLower = leg.lower.quaternion.clone();
+      const oldEnd = leg.end.position.clone();
+      solveLeg(leg, side, knee, ankle);
+      const solvedPosition = leg.upper.position.clone();
+      const solvedUpper = leg.upper.quaternion.clone();
+      const solvedLower = leg.lower.quaternion.clone();
+      const solvedEnd = leg.end.position.clone();
+      leg.upper.position.copy(oldPosition).lerp(solvedPosition, blend);
+      leg.upper.quaternion.copy(oldUpper).slerp(solvedUpper, blend);
+      leg.lower.quaternion.copy(oldLower).slerp(solvedLower, blend);
+      leg.end.position.copy(oldEnd).lerp(solvedEnd, blend);
+    };
+
+    apply(rig.leadLeg, 1, leadKnee, leadAnkle);
+    apply(rig.rearLeg, -1, rearKnee, rearAnkle);
   }
 
   private updateBroadcastCamera(
