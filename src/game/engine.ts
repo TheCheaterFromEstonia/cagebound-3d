@@ -874,10 +874,19 @@ export class CageboundEngine {
 
       const midX = clamp((this.playerPos.x + this.opponentPos.x) * 0.5, -3.1, 3.1);
       const midZ = clamp((this.playerPos.z + this.opponentPos.z) * 0.5, -3.1, 3.1);
-      this.playerPos.x = midX;
-      this.playerPos.z = midZ;
-      this.opponentPos.x = midX;
-      this.opponentPos.z = midZ;
+
+      // Ground exchanges need two distinct body roots. Sharing one exact X/Z
+      // point makes both articulated rigs occupy the same volume; offset the
+      // top and bottom slightly across the top fighter's lateral axis instead.
+      const topYaw = attackerIsPlayer ? this.playerYaw : this.opponentYaw;
+      const lateralX = Math.cos(topYaw);
+      const lateralZ = -Math.sin(topYaw);
+      const groundRootSeparation = 0.2;
+      const topSide = attackerIsPlayer ? 1 : -1;
+      this.playerPos.x = midX + lateralX * groundRootSeparation * topSide;
+      this.playerPos.z = midZ + lateralZ * groundRootSeparation * topSide;
+      this.opponentPos.x = midX - lateralX * groundRootSeparation * topSide;
+      this.opponentPos.z = midZ - lateralZ * groundRootSeparation * topSide;
       this.playerVel = { x: 0, y: 0, z: 0 };
       this.opponentVel = { x: 0, y: 0, z: 0 };
 
