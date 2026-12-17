@@ -500,6 +500,9 @@ export function buildFighterRig3D(
     color: new THREE.Color(appearance.skinColor),
     roughness: 0.49,
     metalness: 0.04,
+    // Ground poses rotate the torso onto its side/back. Render both sides so
+    // inverted camera angles never expose a hollow-looking torso.
+    side: THREE.DoubleSide,
   });
   const shortsMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(appearance.shortsColor),
