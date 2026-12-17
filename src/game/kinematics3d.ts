@@ -764,8 +764,9 @@ function evaluateGroundStancePose(
     pose.rearUpperLeg = { x: -0.96, y: 0.2, z: -0.52 };
     pose.rearLowerLeg = { x: 1.68, y: 0, z: 0 };
   } else if (position === 'HALF_GUARD') {
-    // Half guard: chest stays over the opponent while one knee remains
-    // threaded between their legs; the free leg widens the base.
+    // Half guard: lower the hips into the trapped-leg position. The previous
+    // standing-height pelvis made the top fighter hover above the defender.
+    pose.pelvisY = 0.22;
     pose.bodyPos = { x: 0.2, y: 0.08, z: 0.22 };
     pose.bodyRot = { x: 0.08, y: -0.28, z: -0.08 };
     pose.torsoRot = { x: 0.3 + breathe - gnp * 0.12, y: 0.12 + gnp * 0.18, z: 0 };
