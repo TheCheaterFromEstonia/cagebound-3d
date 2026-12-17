@@ -1150,7 +1150,6 @@ export class CageboundScene3D {
         ? state.submissionAttackerIsPlayer
         : state.groundTopIsPlayer;
     const topState = topIsPlayer ? state.player : state.opponent;
-    const bottomState = topIsPlayer ? state.opponent : state.player;
     const topRig = topIsPlayer ? this.playerRig : this.opponentRig;
     const bottomRig = topIsPlayer ? this.opponentRig : this.playerRig;
 
