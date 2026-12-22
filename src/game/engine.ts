@@ -725,7 +725,7 @@ export class CageboundEngine {
       return false;
     }
 
-    const shootDur = this.headless ? 0.12 : this.aiVsAiMode ? 0.54 : 0.72;
+    const shootDur = this.aiVsAiMode ? 0.54 : 0.72;
     this.playerStamina -= 24;
     this.playerStaminaDelay = 0.7;
     this.playerTakedownDuration = shootDur;
@@ -744,8 +744,8 @@ export class CageboundEngine {
   }
 
   private tryExecuteOpponentTakedown(): void {
-    const humanDefending = !this.headless && !this.aiVsAiMode;
-    const shootDur = this.headless ? 0.12 : humanDefending ? 1.08 : 0.54;
+    const humanDefending = !this.aiVsAiMode;
+    const shootDur = humanDefending ? 1.08 : 0.54;
     this.opponentStamina -= 24;
     this.opponentStaminaDelay = 0.7;
     this.opponentTakedownDuration = shootDur;
@@ -890,7 +890,7 @@ export class CageboundEngine {
         : 'TAKEN DOWN!  /  TIME T IN GREEN ZONE TO ESCAPE!';
       this.showCallout('TAKEDOWN!', PALETTE.gold);
     } else {
-      const sprawlDur = this.headless ? 0.1 : 0.34;
+      const sprawlDur = 0.34;
       if (attackerIsPlayer) {
         this.opponentSprawlTimer = sprawlDur;
         this.playerTakedownTimer = 0;
@@ -983,9 +983,9 @@ export class CageboundEngine {
     this.groundTransitionTo = toPos;
     this.groundTransitionName = name;
     this.groundTransitionDuration = duration;
-    this.groundTransitionTimer = this.headless ? 0.05 : duration;
+    this.groundTransitionTimer = duration;
     this.groundPosition = toPos;
-    this.groundActionCooldown = Math.max(this.groundActionCooldown, this.headless ? 0.45 : duration + 0.06);
+    this.groundActionCooldown = Math.max(this.groundActionCooldown, duration + 0.06);
   }
 
   private initiateSubmission(attackerIsPlayer: boolean): void {
