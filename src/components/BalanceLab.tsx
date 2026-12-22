@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { runBalanceSimulation } from '../game/balance';
+import React, { useEffect, useRef, useState } from 'react';
 import { BALANCE_PRESETS } from '../game/constants';
 import { BalanceSimReport } from '../game/types';
 
@@ -11,20 +10,32 @@ export const BalanceLab: React.FC<BalanceLabProps> = ({ onBack }) => {
   const [reports, setReports] = useState<Record<string, BalanceSimReport>>({});
   const [boutCount, setBoutCount] = useState(40);
 
-  const runPreset = (presetId: string) => {
-    const preset = BALANCE_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    const report = runBalanceSimulation(preset, boutCount);
-    setReports((prev) => ({ ...prev, [preset.id]: report }));
+  const [running, setRunning] = useState(false);
+  const workerRef = useRef<Worker | null>(null);
+  useEffect(() => () => workerRef.current?.terminate(), []);
+
+  const runInWorker = (presets: typeof BALANCE_PRESETS) => {
+    workerRef.current?.terminate();
+    const worker = new Worker(new URL('../game/balance.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    workerRef.current = worker;
+    setRunning(true);
+    worker.onmessage = (e: MessageEvent<BalanceSimReport | null>) => {
+      const report = e.data;
+      if (report) setReports((prev) => ({ ...prev, [report.presetId]: report }));
+      else {
+        setRunning(false);
+        worker.terminate();
+      }
+    };
+    worker.onerror = () => setRunning(false);
+    worker.postMessage({ presets, boutCount });
   };
 
-  const runAllPresets = () => {
-    const next: Record<string, BalanceSimReport> = {};
-    for (const preset of BALANCE_PRESETS) {
-      next[preset.id] = runBalanceSimulation(preset, boutCount);
-    }
-    setReports(next);
-  };
+  const runPreset = (presetId: string) =>
+    runInWorker(BALANCE_PRESETS.filter((p) => p.id === presetId));
+  const runAllPresets = () => runInWorker(BALANCE_PRESETS);
 
   const matchupPresets = BALANCE_PRESETS.filter((p) => p.category === 'MATCHUP');
   const auditPresets = BALANCE_PRESETS.filter((p) => p.category === 'AUDIT');
@@ -49,10 +60,11 @@ export const BalanceLab: React.FC<BalanceLabProps> = ({ onBack }) => {
           </div>
           <button
             type="button"
+            disabled={running}
             onClick={() => runPreset(preset.id)}
             className="px-4 py-2 text-xs font-semibold bg-[#f5f4f5] hover:bg-white text-[#08090c] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Simulate {boutCount} Bouts
+            {running ? 'Simulating…' : `Simulate ${boutCount} Bouts`}
           </button>
         </div>
 
@@ -113,7 +125,7 @@ export const BalanceLab: React.FC<BalanceLabProps> = ({ onBack }) => {
           </div>
         ) : (
           <div className="mt-4 pt-3 border-t border-white/10 text-xs text-[#7c7982]">
-            Click "Simulate {boutCount} Bouts" to run this benchmark.
+            Click "{running ? 'Simulating…' : `Simulate ${boutCount} Bouts`}" to run this benchmark.
           </div>
         )}
       </section>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { MAX_STAT_LEVEL, PROMOTIONS, TRAINING_COST } from '../game/constants';
 import { getHighestUnlockedPromotion } from '../game/storage';
+import { CareerStatsPanel } from './CareerStatsPanel';
 import { CareerProfile, CareerStats } from '../game/types';
 
 interface CareerDeskProps {
@@ -258,6 +259,7 @@ export const CareerDesk: React.FC<CareerDeskProps> = ({
             </div>
           </section>
         </div>
+        <CareerStatsPanel career={career} />
       </div>
     </div>
   );

@@ -91,6 +91,19 @@ export interface CareerProfile {
   stats: CareerStats;
   selectedPromotion: number;
   careerNews: string;
+  streak: number;
+  fans: number;
+  promoWins: number[];
+  titles: number[];
+  history: FightRecord[];
+}
+
+export interface FightRecord {
+  opponent: string;
+  outcome: 'W' | 'L' | 'D';
+  method: string;
+  promotionId: number;
+  earned: number;
 }
 
 export interface GameSettings {

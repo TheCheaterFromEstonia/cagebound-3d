@@ -28,6 +28,17 @@ export function loadCareer(): CareerProfile {
         conditioning: clampStat(parsed.stats?.conditioning, DEFAULT_CAREER.stats.conditioning),
       },
       selectedPromotion: Math.min(rawSelected, highestUnlocked),
+      streak: Math.max(0, Number(parsed.streak) || 0),
+      fans: Math.max(0, Number(parsed.fans) || 0),
+      promoWins: PROMOTIONS.map((_, i) => Math.max(0, Number(parsed.promoWins?.[i]) || 0)),
+      titles: Array.isArray(parsed.titles)
+        ? parsed.titles.filter((t) => Number.isInteger(t) && t >= 0 && t < PROMOTIONS.length)
+        : [],
+      history: Array.isArray(parsed.history)
+        ? parsed.history
+            .filter((h) => h && typeof h.opponent === 'string' && typeof h.method === 'string')
+            .slice(0, 20)
+        : [],
       careerNews:
         typeof parsed.careerNews === 'string' && parsed.careerNews.trim().length > 0
           ? parsed.careerNews

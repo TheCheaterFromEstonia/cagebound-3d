@@ -99,9 +99,10 @@ export function chooseTacticalStrike(
   distance: number,
   blitzing: boolean,
   weights: StyleWeights,
-  targetGuarding: boolean
+  targetGuarding: boolean,
+  rng: () => number = Math.random
 ): import('../types').AttackName {
-  const roll = Math.random();
+  const roll = rng();
 
   // Blitz selection takes priority over the usual guard-punish logic.
   // Otherwise a guarding target at pocket range forces hooks every time,
@@ -128,7 +129,7 @@ export function chooseTacticalStrike(
 
   // Mid range (1.24m - 1.42m): jabs, crosses, front/rear kicks
   if (distance > 1.24) {
-    if (roll < weights.kickBias * 0.55) return Math.random() < 0.5 ? 'FRONT KICK' : 'REAR KICK';
+    if (roll < weights.kickBias * 0.55) return rng() < 0.5 ? 'FRONT KICK' : 'REAR KICK';
     return roll < weights.kickBias * 0.55 + weights.jabBias ? 'JAB' : 'CROSS';
   }
 
