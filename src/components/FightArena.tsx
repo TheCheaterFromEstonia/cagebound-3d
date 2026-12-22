@@ -29,6 +29,9 @@ export const FightArena: React.FC<FightArenaProps> = ({
   const hudUpdateRef = useRef<(snapshot: HudSnapshot) => void>(() => undefined);
   const perfUpdateRef = useRef<(stats: RenderPerformanceStats) => void>(() => undefined);
 
+  // Set when the canvas needs one frame even though the fight is paused
+  const needsRedrawRef = useRef(true);
+
   const [contextLost, setContextLost] = useState(false);
 
   // Sync keyboard inputs (W/A/S/D XZ movement, Shift Block, T Takedown, X Reset Bag, Strikes)
@@ -109,6 +112,7 @@ export const FightArena: React.FC<FightArenaProps> = ({
   // Apply live graphics updates (resolutionScale, shadowsEnabled, crowdDetail) without tearing down WebGL context
   useEffect(() => {
     sceneRef.current?.applyGraphicsSettings(settings);
+    needsRedrawRef.current = true;
   }, [settings]);
 
   // Mount Three.js 3D WebGL2 Renderer + Fixed 60Hz Simulation Loop (rebuilds only when MSAA toggles)
@@ -124,9 +128,11 @@ export const FightArena: React.FC<FightArenaProps> = ({
     );
     scene3d.applyGraphicsSettings(settingsRef.current);
     sceneRef.current = scene3d;
+    needsRedrawRef.current = true;
 
     const resizeObserver = new ResizeObserver(() => {
       scene3d.resize();
+      needsRedrawRef.current = true;
     });
     resizeObserver.observe(container);
 
@@ -170,7 +176,8 @@ export const FightArena: React.FC<FightArenaProps> = ({
         currentRenderState = previousRenderState;
       }
 
-      if (!isPausedRef.current) {
+      if (!isPausedRef.current || needsRedrawRef.current) {
+        needsRedrawRef.current = false;
         const renderState = interpolateRenderState3D(
           previousRenderState,
           currentRenderState,
@@ -218,11 +225,10 @@ export const FightArena: React.FC<FightArenaProps> = ({
 
   return (
     <div
-      onMouseDown={handleMouseDown}
       onContextMenu={(e) => e.preventDefault()}
       className="relative h-full w-full bg-[#08090c] select-none overflow-hidden cursor-crosshair"
     >
-      <div ref={mountRef} className="h-full w-full" />
+      <div ref={mountRef} onMouseDown={handleMouseDown} className="h-full w-full" />
       <FightHud
         engine={engine}
         settings={settings}
