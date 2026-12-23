@@ -1,10 +1,12 @@
 import { DEFAULT_CAREER, DEFAULT_SETTINGS } from './constants';
 import { CageboundEngine } from './engine';
+import { createRng } from './engine/random';
 import { BalanceSimPreset, BalanceSimReport, BoutResultData } from './types';
 
 export function runBalanceSimulation(
   preset: BalanceSimPreset,
-  boutCount = 40
+  boutCount = 40,
+  seed = 1
 ): BalanceSimReport {
   const t0 = performance.now();
   const simCareer = { ...DEFAULT_CAREER, stats: { ...DEFAULT_CAREER.stats } };
@@ -25,6 +27,8 @@ export function runBalanceSimulation(
 
   for (let b = 0; b < boutCount; b++) {
     const engine = new CageboundEngine(simCareer, simSettings, true);
+    // Same seed, same fights: compare balance changes on equal terms
+    engine.rng = createRng(seed * 100003 + b);
     let result: BoutResultData | null = null;
     engine.onResultReady = (r) => {
       result = r;

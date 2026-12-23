@@ -5,12 +5,14 @@ interface PauseModalProps {
   onResume: () => void;
   onOpenSettings: () => void;
   onQuitToMenu: () => void;
+  isCareerBout?: boolean;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
   onResume,
   onOpenSettings,
   onQuitToMenu,
+  isCareerBout,
 }) => {
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/75 backdrop-blur-sm px-4">
@@ -42,7 +44,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             onClick={onQuitToMenu}
             className="w-full py-2.5 text-sm font-medium bg-[#101116] hover:bg-[#1a1b22] border border-white/10 text-[#aaa7ac] hover:text-white transition-colors cursor-pointer"
           >
-            End Bout to Menu
+            {isCareerBout ? 'Forfeit Bout (counts as a loss)' : 'End Bout to Menu'}
           </button>
         </div>
       </div>

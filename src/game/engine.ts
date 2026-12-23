@@ -1,4 +1,7 @@
 import { audioEngine } from './audio';
+import { applyCareerExtras } from './career';
+import type { Rng } from './engine/random';
+import { updateOpponentGuard, updateSymmetricalWhiteAi, updateTacticalOpponentAi } from './engine/ai';
 import { calculateStrikeDamage } from './engine/combat';
 import { chooseTacticalStrike, getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
 import { emptyStats } from './engine/stats';
@@ -45,8 +48,6 @@ import {
   kickMotion,
   moveToward,
   normalizeXZ,
-  randInt,
-  randRange,
   windupEase,
 } from './math';
 import {
@@ -100,10 +101,10 @@ export class CageboundEngine {
   public blueBotMode: BotStyleMode = 'BALANCED';
   public currentOpponentName = 'Rico Santos';
   public currentOpponentStyle = 'Pressure boxer';
-  private opponentDamageBonus = 0;
-  private opponentKickChance = 0.24;
-  private opponentAttackChance = 0.62;
-  private opponentGrappleChance = 0.16;
+  public opponentDamageBonus = 0;
+  public opponentKickChance = 0.24;
+  public opponentAttackChance = 0.62;
+  public opponentGrappleChance = 0.16;
 
   // Player (White Corner) 3D State
   public playerPos: Vec3 = { x: -FIGHTER_START_OFFSET, y: OCTAGON_FLOOR_Y, z: 0 };
@@ -184,11 +185,11 @@ export class CageboundEngine {
   public opponentTakedownDuration = 0.5;
   public opponentTakedownCooldown = 0;
   public opponentSprawlTimer = 0;
-  private takedownResolvePending = false;
-  private takedownAttackerIsPlayer = true;
-  private takedownDefenseSkillActive = false;
-  private takedownDefenseAttempted = false;
-  private takedownDefenseMissed = false;
+  public takedownResolvePending = false;
+  public takedownAttackerIsPlayer = true;
+  public takedownDefenseSkillActive = false;
+  public takedownDefenseAttempted = false;
+  public takedownDefenseMissed = false;
   public opponentAppearance: FighterAppearance = {
     shortsColor: '#23406b',
     skinColor: '#be8066',
@@ -210,31 +211,31 @@ export class CageboundEngine {
   public groundTransitionTimer = 0;
   public groundTransitionDuration = 0.78;
   public groundSkillCursor = 50;
-  private groundSkillDir = 1;
+  public groundSkillDir = 1;
   public groundSkillZoneStart = 38;
   public groundSkillZoneWidth = 26;
   public submissionProgress = 0;
   public submissionAttackerIsPlayer = true;
 
   // Symmetrical AI State Machines
-  private oppAiState: AIState = 'FOOTSIES';
-  private oppAiTimer = 0;
-  private oppCircleDir = 1;
-  private oppQueuedCombo: AttackName | null = null;
-  private oppBlitzTimer = 0;
-  private oppBlitzCooldown = 26;
+  public oppAiState: AIState = 'FOOTSIES';
+  public oppAiTimer = 0;
+  public oppCircleDir = 1;
+  public oppQueuedCombo: AttackName | null = null;
+  public oppBlitzTimer = 0;
+  public oppBlitzCooldown = 26;
 
-  private playerAiState: AIState = 'FOOTSIES';
-  private playerAiTimer = 0;
-  private playerAiCircleDir = -1;
-  private playerAiQueuedCombo: AttackName | null = null;
-  private playerAiGuardTimer = 0;
-  private playerAiGuardReactionTimer = 0;
-  private playerAiGuardTracking = false;
-  private playerAiGuardAttempted = false;
-  private playerAiGuardCooldown = 0;
-  private playerAiBlitzTimer = 0;
-  private playerAiBlitzCooldown = 26;
+  public playerAiState: AIState = 'FOOTSIES';
+  public playerAiTimer = 0;
+  public playerAiCircleDir = -1;
+  public playerAiQueuedCombo: AttackName | null = null;
+  public playerAiGuardTimer = 0;
+  public playerAiGuardReactionTimer = 0;
+  public playerAiGuardTracking = false;
+  public playerAiGuardAttempted = false;
+  public playerAiGuardCooldown = 0;
+  public playerAiBlitzTimer = 0;
+  public playerAiBlitzCooldown = 26;
 
   // Camera & Bout Clocks
   public cameraAzimuth = 0;
@@ -244,30 +245,30 @@ export class CageboundEngine {
   public boutElapsedTotal = 0;
   public fightMessage = '3 ROUNDS  /  CLEAN WORK';
   public koPhase: KOPresentationPhase = 'NONE';
-  private koPhaseTimer = 0;
-  private koVictimIsPlayer = false;
-  private koImpactDir: Vec3 = { x: 1, y: 0, z: 0 };
-  private koFaceHit = false;
-  private koByJab = false;
-  private ragdoll: RagdollState3D | null = null;
+  public koPhaseTimer = 0;
+  public koVictimIsPlayer = false;
+  public koImpactDir: Vec3 = { x: 1, y: 0, z: 0 };
+  public koFaceHit = false;
+  public koByJab = false;
+  public ragdoll: RagdollState3D | null = null;
 
   // FX & Callouts
-  private hitstopTimer = 0;
-  private shakeTimer = 0;
-  private shakeStrength = 0;
-  private impactFlashAlpha = 0;
-  private crowdEnergy = 0.16;
-  private calloutTimer = 0;
-  private calloutText = '';
-  private calloutColor = '#ffffff';
+  public hitstopTimer = 0;
+  public shakeTimer = 0;
+  public shakeStrength = 0;
+  public impactFlashAlpha = 0;
+  public crowdEnergy = 0.16;
+  public calloutTimer = 0;
+  public calloutText = '';
+  public calloutColor = '#ffffff';
   public particles: HitParticle3D[] = [];
   public bloodStains: BloodStain3D[] = [];
   public strikeTrails: StrikeTrail3D[] = [];
 
   // Input & 120ms Buffer
   public keysDown = new Set<string>();
-  private bufferedAction: { type: 'STRIKE'; attack: AttackName } | { type: 'TAKEDOWN' } | null = null;
-  private bufferedTimer = 0;
+  public bufferedAction: { type: 'STRIKE'; attack: AttackName } | { type: 'TAKEDOWN' } | null = null;
+  public bufferedTimer = 0;
 
   // Judging & Stats
   public playerFightStats: BoutStats = emptyStats();
@@ -280,6 +281,16 @@ export class CageboundEngine {
   public onResultReady: ((result: BoutResultData) => void) | null = null;
   public onCareerUpdate: ((career: CareerProfile) => void) | null = null;
   public fps = 60;
+
+  public rng: Rng = Math.random;
+
+  public randRange(min: number, max: number): number {
+    return min + this.rng() * (max - min);
+  }
+
+  public randInt(min: number, maxInclusive: number): number {
+    return Math.floor(min + this.rng() * (maxInclusive - min + 1));
+  }
 
   constructor(career: CareerProfile, settings: GameSettings, headless = false) {
     this.career = career;
@@ -296,22 +307,22 @@ export class CageboundEngine {
     this.career = career;
   }
 
-  private playSfx(type: Parameters<typeof audioEngine.playSfx>[0], pitch = 1): void {
+  public playSfx(type: Parameters<typeof audioEngine.playSfx>[0], pitch = 1): void {
     if (this.headless) return;
     audioEngine.playSfx(type, pitch);
   }
 
-  private playCrowd(intensity: number): void {
+  public playCrowd(intensity: number): void {
     if (this.headless) return;
     audioEngine.playCrowdCheer(intensity);
   }
 
-  private getPlayerMaxStamina(): number {
+  public getPlayerMaxStamina(): number {
     if (this.aiVsAiMode) return OPPONENT_MAX_STAMINA;
     return 100 + (this.career.stats.conditioning - 2) * 8;
   }
 
-  private getPlayerStaminaRegen(): number {
+  public getPlayerStaminaRegen(): number {
     if (this.aiVsAiMode) return 12.5;
     return 14.0 + (this.career.stats.conditioning - 2) * 1.1;
   }
@@ -350,7 +361,7 @@ export class CageboundEngine {
       this.opponentGrappleChance = promo.grappleChance;
       this.blueBotMode = mapStyleNameToMode(promo.opponentStyle);
     } else {
-      const idx = opts.exhibitionIndex ?? randInt(0, EXHIBITION_OPPONENTS.length - 1);
+      const idx = opts.exhibitionIndex ?? this.randInt(0, EXHIBITION_OPPONENTS.length - 1);
       const opp = EXHIBITION_OPPONENTS[idx] ?? EXHIBITION_OPPONENTS[0];
       this.currentOpponentName = opp.name;
       this.currentOpponentStyle = opp.style;
@@ -370,16 +381,16 @@ export class CageboundEngine {
     this.playerStamina = this.getPlayerMaxStamina();
     this.opponentStamina = OPPONENT_MAX_STAMINA;
 
-    const pShortsIdx = randInt(0, SHORTS_PALETTE.length - 1);
-    let oShortsIdx = randInt(0, SHORTS_PALETTE.length - 2);
+    const pShortsIdx = this.randInt(0, SHORTS_PALETTE.length - 1);
+    let oShortsIdx = this.randInt(0, SHORTS_PALETTE.length - 2);
     if (oShortsIdx >= pShortsIdx) oShortsIdx++;
-    const pSkinIdx = randInt(0, SKIN_TONES.length - 1);
-    let oSkinIdx = randInt(0, SKIN_TONES.length - 2);
+    const pSkinIdx = this.randInt(0, SKIN_TONES.length - 1);
+    let oSkinIdx = this.randInt(0, SKIN_TONES.length - 2);
     if (oSkinIdx >= pSkinIdx) oSkinIdx++;
-    const pHairIdx = randInt(0, HAIR_TONES.length - 1);
-    const oHairIdx = randInt(0, HAIR_TONES.length - 1);
-    const pHairStyle = randInt(0, 4);
-    let oHairStyle = randInt(0, 3);
+    const pHairIdx = this.randInt(0, HAIR_TONES.length - 1);
+    const oHairIdx = this.randInt(0, HAIR_TONES.length - 1);
+    const pHairStyle = this.randInt(0, 4);
+    let oHairStyle = this.randInt(0, 3);
     if (oHairStyle >= pHairStyle) oHairStyle++;
 
     this.playerAppearance = {
@@ -430,7 +441,7 @@ export class CageboundEngine {
     this.playSfx('bell', 1.0);
   }
 
-  private resetRoundState(): void {
+  public resetRoundState(): void {
     this.playerPos = {
       x: this.heavyBagMode ? -1.18 : -FIGHTER_START_OFFSET,
       y: OCTAGON_FLOOR_Y,
@@ -510,10 +521,10 @@ export class CageboundEngine {
 
     this.oppAiState = 'FOOTSIES';
     this.oppAiTimer = 0.45;
-    this.oppCircleDir = Math.random() < 0.5 ? 1 : -1;
+    this.oppCircleDir = this.rng() < 0.5 ? 1 : -1;
     this.oppQueuedCombo = null;
     this.oppBlitzTimer = 0;
-    this.oppBlitzCooldown = randRange(18, 34);
+    this.oppBlitzCooldown = this.randRange(18, 34);
 
     this.playerAiState = 'FOOTSIES';
     this.playerAiTimer = 0.45;
@@ -525,7 +536,7 @@ export class CageboundEngine {
     this.playerAiGuardAttempted = false;
     this.playerAiGuardCooldown = 0;
     this.playerAiBlitzTimer = 0;
-    this.playerAiBlitzCooldown = randRange(18, 34);
+    this.playerAiBlitzCooldown = this.randRange(18, 34);
 
     this.hitstopTimer = 0;
     this.shakeTimer = 0;
@@ -536,21 +547,21 @@ export class CageboundEngine {
     this.bufferedTimer = 0;
   }
 
-  private randomizeSkillZone(forPlayer: boolean): void {
+  public randomizeSkillZone(forPlayer: boolean): void {
     const stam = forPlayer ? this.playerStamina : this.opponentStamina;
     const width = clamp(16 + (stam / 100) * 18, 16, 34);
     this.groundSkillZoneWidth = width;
-    this.groundSkillZoneStart = randRange(12, 88 - width);
+    this.groundSkillZoneStart = this.randRange(12, 88 - width);
   }
 
-  private isCursorInSweetSpot(): boolean {
+  public isCursorInSweetSpot(): boolean {
     return (
       this.groundSkillCursor >= this.groundSkillZoneStart &&
       this.groundSkillCursor <= this.groundSkillZoneStart + this.groundSkillZoneWidth
     );
   }
 
-  private beginNextRound(): void {
+  public beginNextRound(): void {
     this.koPhase = 'NONE';
     this.koPhaseTimer = 0;
     this.boutRound += 1;
@@ -641,6 +652,16 @@ export class CageboundEngine {
     this.initiateSubmission(true);
   }
 
+  /** Quit from the pause menu. Returns true if a result screen was produced. */
+  public forfeitBout(): boolean {
+    if (!this.isCareerBout || this.screen !== 'PAUSED') return false;
+    this.screen = 'FIGHT';
+    // A knockout already in progress keeps its real outcome
+    if (this.koPhase !== 'NONE') this.finishBout('KO / TKO', false);
+    else this.finishBout('FORFEIT', false, false);
+    return true;
+  }
+
   public skipKoPresentation(): boolean {
     if (this.screen === 'FIGHT' && (this.koPhase === 'FALL' || this.koPhase === 'SETTLE')) {
       this.finishBout('KO / TKO', false);
@@ -649,14 +670,14 @@ export class CageboundEngine {
     return false;
   }
 
-  private isPlayerHoldingBlock(): boolean {
+  public isPlayerHoldingBlock(): boolean {
     return (
       !this.aiVsAiMode &&
       (this.keysDown.has('ShiftLeft') || this.keysDown.has('ShiftRight'))
     );
   }
 
-  private tryExecutePlayerAttack(attackName: AttackName): boolean {
+  public tryExecutePlayerAttack(attackName: AttackName): boolean {
     if (this.roundBreakTimer > 0 || this.groundPosition !== 'STANDING') return false;
     if (!this.aiVsAiMode && this.isPlayerHoldingBlock()) {
       this.fightMessage = 'Release guard (Shift) before striking.';
@@ -696,14 +717,14 @@ export class CageboundEngine {
     this.bufferedTimer = 0;
     if (!this.aiVsAiMode) this.fightMessage = `${spec.name}`;
 
-    const pitch = randRange(0.94, 1.06);
+    const pitch = this.randRange(0.94, 1.06);
     if (spec.isKick) this.playSfx('kick', pitch);
     else if (spec.isHeavy) this.playSfx('cross', pitch);
     else this.playSfx('jab', pitch);
     return true;
   }
 
-  private tryExecutePlayerTakedown(): boolean {
+  public tryExecutePlayerTakedown(): boolean {
     if (this.roundBreakTimer > 0 || this.groundPosition !== 'STANDING') return false;
     if (this.playerHitstun > 0 || this.playerGuardBreakTimer > 0) return false;
     if (
@@ -739,11 +760,11 @@ export class CageboundEngine {
     this.takedownDefenseMissed = false;
     this.playerFightStats.takedownsAttempted += 1;
     if (!this.aiVsAiMode) this.fightMessage = 'DOUBLE-LEG LEVEL CHANGE!';
-    this.playSfx('takedown', randRange(0.94, 1.06));
+    this.playSfx('takedown', this.randRange(0.94, 1.06));
     return true;
   }
 
-  private tryExecuteOpponentTakedown(): void {
+  public tryExecuteOpponentTakedown(): void {
     const humanDefending = !this.aiVsAiMode;
     const shootDur = humanDefending ? 1.08 : 0.54;
     this.opponentStamina -= 24;
@@ -767,7 +788,7 @@ export class CageboundEngine {
         34
       );
       this.groundSkillZoneWidth = width;
-      this.groundSkillZoneStart = randRange(42, 62);
+      this.groundSkillZoneStart = this.randRange(42, 62);
       this.groundSkillCursor = 6;
       this.groundSkillDir = 1;
       this.fightMessage = 'DOUBLE-LEG INCOMING!  /  PRESS [T] IN GREEN ZONE TO STUFF!';
@@ -776,10 +797,10 @@ export class CageboundEngine {
       this.takedownDefenseSkillActive = false;
     }
 
-    this.playSfx('takedown', randRange(0.92, 1.05));
+    this.playSfx('takedown', this.randRange(0.92, 1.05));
   }
 
-  private triggerPlayerTakedownDefenseSkillCheck(): void {
+  public triggerPlayerTakedownDefenseSkillCheck(): void {
     if (
       !this.takedownDefenseSkillActive ||
       this.takedownDefenseAttempted ||
@@ -817,7 +838,7 @@ export class CageboundEngine {
     }
   }
 
-  private resolveTakedownAttempt(attackerIsPlayer: boolean): void {
+  public resolveTakedownAttempt(attackerIsPlayer: boolean): void {
     const missedDefenseCheck = !attackerIsPlayer && this.takedownDefenseSkillActive;
     const badSprawl = missedDefenseCheck && this.takedownDefenseMissed;
     this.takedownResolvePending = false;
@@ -849,7 +870,7 @@ export class CageboundEngine {
       chance -= 0.18;
     }
 
-    if (Math.random() < clamp(chance, 0.24, 0.94)) {
+    if (this.rng() < clamp(chance, 0.24, 0.94)) {
       if (attackerIsPlayer) {
         this.playerFightStats.takedownsLanded += 1;
         this.playerRoundStats.takedownsLanded += 1;
@@ -882,7 +903,7 @@ export class CageboundEngine {
       this.opponentVel = { x: 0, y: 0, z: 0 };
 
       this.startGroundTransition('STANDING', 'CLOSED_GUARD', 'DOUBLE_LEG_SLAM', 0.44);
-      this.playSfx('matSlam', randRange(0.94, 1.06));
+      this.playSfx('matSlam', this.randRange(0.94, 1.06));
       this.playCrowd(0.68);
       this.triggerScreenShake(0.15);
       this.fightMessage = attackerIsPlayer
@@ -905,7 +926,7 @@ export class CageboundEngine {
     }
   }
 
-  private handlePlayerGroundStrikeOrPass(attackName: AttackName): void {
+  public handlePlayerGroundStrikeOrPass(attackName: AttackName): void {
     if (this.groundActionCooldown > 0) return;
 
     if (this.groundPosition === 'SUBMISSION') {
@@ -926,7 +947,7 @@ export class CageboundEngine {
     }
   }
 
-  private triggerPlayerGroundSkillCheck(): void {
+  public triggerPlayerGroundSkillCheck(): void {
     if (this.groundActionCooldown > 0) return;
 
     const hitSweetSpot = this.isCursorInSweetSpot();
@@ -973,7 +994,7 @@ export class CageboundEngine {
     }
   }
 
-  private startGroundTransition(
+  public startGroundTransition(
     fromPos: GroundPosition,
     toPos: GroundPosition,
     name: GroundTransitionName,
@@ -988,7 +1009,7 @@ export class CageboundEngine {
     this.groundActionCooldown = Math.max(this.groundActionCooldown, duration + 0.06);
   }
 
-  private initiateSubmission(attackerIsPlayer: boolean): void {
+  public initiateSubmission(attackerIsPlayer: boolean): void {
     const atkStam = attackerIsPlayer ? this.playerStamina : this.opponentStamina;
     if (atkStam < 16) return;
 
@@ -1018,7 +1039,7 @@ export class CageboundEngine {
     );
   }
 
-  private breakSubmission(escaperIsPlayer: boolean): void {
+  public breakSubmission(escaperIsPlayer: boolean): void {
     this.groundTopIsPlayer = escaperIsPlayer ? false : true;
     this.groundProgress = 42;
     this.submissionProgress = 0;
@@ -1028,7 +1049,7 @@ export class CageboundEngine {
     this.playCrowd(0.65);
   }
 
-  private finishBySubmission(winnerIsPlayer: boolean): void {
+  public finishBySubmission(winnerIsPlayer: boolean): void {
     if (winnerIsPlayer) {
       this.playerFightStats.submissions += 1;
     } else {
@@ -1040,7 +1061,7 @@ export class CageboundEngine {
     this.finishBout('SUBMISSION', false, winnerIsPlayer);
   }
 
-  private executeGroundStrike(attackerIsPlayer: boolean, heavy: boolean): void {
+  public executeGroundStrike(attackerIsPlayer: boolean, heavy: boolean): void {
     const spec = heavy ? PLAYER_ATTACKS.GROUND_HEAVY : PLAYER_ATTACKS.GROUND_LIGHT;
     const atkStam = attackerIsPlayer ? this.playerStamina : this.opponentStamina;
     if (atkStam < spec.staminaCost) return;
@@ -1075,10 +1096,10 @@ export class CageboundEngine {
     if (defGuarding) {
       dmg *= 0.34;
       this.recordBlock(!attackerIsPlayer);
-      this.playSfx('block', randRange(0.95, 1.05));
+      this.playSfx('block', this.randRange(0.95, 1.05));
     } else {
       this.recordCleanStrike(attackerIsPlayer, dmg, heavy, false, false);
-      this.playSfx(heavy ? 'heavyImpact' : 'impact', randRange(0.92, 1.08));
+      this.playSfx(heavy ? 'heavyImpact' : 'impact', this.randRange(0.92, 1.08));
       this.triggerScreenShake(heavy ? 0.1 : 0.05);
       this.applyFaceDamage(!attackerIsPlayer, dmg, heavy ? 0.28 : 0.12);
     }
@@ -1104,7 +1125,7 @@ export class CageboundEngine {
     }
   }
 
-  private attemptGroundAdvance(attackerIsPlayer: boolean, instantSkillHit = false): void {
+  public attemptGroundAdvance(attackerIsPlayer: boolean, instantSkillHit = false): void {
     if (this.groundActionCooldown > 0 || this.groundTransitionTimer > 0) return;
     this.groundActionCooldown = 0.56;
     this.groundStallTimer = 0;
@@ -1144,7 +1165,7 @@ export class CageboundEngine {
     }
   }
 
-  private attemptGroundEscape(escaperIsPlayer: boolean, instantSkillHit = false): void {
+  public attemptGroundEscape(escaperIsPlayer: boolean, instantSkillHit = false): void {
     if (this.groundActionCooldown > 0 || this.groundTransitionTimer > 0) return;
     this.groundActionCooldown = 0.54;
 
@@ -1181,7 +1202,7 @@ export class CageboundEngine {
     }
   }
 
-  private standUpFromGround(announce: boolean): void {
+  public standUpFromGround(announce: boolean): void {
     const prevPos = this.groundPosition;
     const dirX = Math.sin(this.playerYaw) || 1;
     const dirZ = Math.cos(this.playerYaw) || 0;
@@ -1360,7 +1381,7 @@ export class CageboundEngine {
     let pMoveZ = 0;
     const whiteMaxSpeed = this.aiVsAiMode ? 2.45 : MAX_PLAYER_MOVE_SPEED;
     if (this.aiVsAiMode) {
-      const aiMove = this.updateSymmetricalWhiteAi(dt);
+      const aiMove = updateSymmetricalWhiteAi(this, dt);
       pMoveX = aiMove.x;
       pMoveZ = aiMove.z;
     } else {
@@ -1419,7 +1440,7 @@ export class CageboundEngine {
     this.playerMotionPhase += dt * (2.5 + Math.hypot(this.playerVel.x, this.playerVel.z) * 1.4);
 
     // Symmetrical Tactical Opponent AI
-    this.updateTacticalOpponentAi(dt, oppWasWindingUp);
+    updateTacticalOpponentAi(this, dt, oppWasWindingUp);
 
     this.resolveFighterSpacing3D();
     this.updateFighterFacingAndCamera(dt);
@@ -1443,7 +1464,7 @@ export class CageboundEngine {
       }
     }
 
-    this.updateOpponentGuard(dt);
+    updateOpponentGuard(this, dt);
 
     // Resolve Active Strike Hitboxes using exact shared kinematics!
     const pExt = this.getPlayerStrikeExtension();
@@ -1549,7 +1570,7 @@ export class CageboundEngine {
     }
   }
 
-  private stepHeavyBagSession(dt: number): void {
+  public stepHeavyBagSession(dt: number): void {
     this.boutElapsedTotal += dt;
     this.boutTime = this.boutElapsedTotal;
     this.playerHp = MAX_HEALTH;
@@ -1697,7 +1718,7 @@ export class CageboundEngine {
         this.triggerScreenShake(this.playerPendingHeavy ? 0.095 : 0.045);
         this.playSfx(
           this.playerPendingHeavy || this.playerPendingIsKick ? 'heavyImpact' : 'impact',
-          randRange(0.9, 1.06)
+          this.randRange(0.9, 1.06)
         );
         const pushDir = normalizeXZ(
           bagCap.center.x - this.playerPos.x,
@@ -1719,7 +1740,7 @@ export class CageboundEngine {
     }
   }
 
-  private stepGroundExchange(dt: number): void {
+  public stepGroundExchange(dt: number): void {
     this.groundActionCooldown = Math.max(0, this.groundActionCooldown - dt);
     this.groundStallTimer += dt;
     this.playerStrikeTimer = Math.max(0, this.playerStrikeTimer - dt);
@@ -1750,7 +1771,7 @@ export class CageboundEngine {
     if (!this.aiVsAiMode) {
       if (this.groundTopIsPlayer) {
         this.playerGuarding = false;
-        this.opponentGuarding = this.opponentStamina > 12 && Math.random() < 0.7;
+        this.opponentGuarding = this.opponentStamina > 12 && this.rng() < 0.7;
       } else {
         this.playerGuarding = this.isPlayerHoldingBlock() && this.playerStamina > 0;
         this.opponentGuarding = false;
@@ -1786,24 +1807,24 @@ export class CageboundEngine {
       this.groundAiActionTimer <= 0 &&
       this.groundActionCooldown <= 0
     ) {
-      this.groundAiActionTimer = randRange(0.45, 0.85);
+      this.groundAiActionTimer = this.randRange(0.45, 0.85);
 
       if (this.groundPosition === 'SUBMISSION') {
         const blueWeight = getStyleWeights(this.blueBotMode);
         const redWeight = getStyleWeights(this.redBotMode);
         const redIsTurtle = this.aiVsAiMode && this.redBotMode === 'TURTLE_CHEESE';
         if (!this.submissionAttackerIsPlayer) {
-          if (Math.random() < 0.46 + blueWeight.grappleBias * 0.45) {
+          if (this.rng() < 0.46 + blueWeight.grappleBias * 0.45) {
             this.submissionProgress = Math.min(100, this.submissionProgress + 16);
           }
-          if (this.aiVsAiMode && !redIsTurtle && Math.random() < 0.46 + redWeight.guardChance * 0.3) {
+          if (this.aiVsAiMode && !redIsTurtle && this.rng() < 0.46 + redWeight.guardChance * 0.3) {
             this.submissionProgress = Math.max(0, this.submissionProgress - 18);
           }
         } else {
-          if (Math.random() < 0.46 + blueWeight.guardChance * 0.32) {
+          if (this.rng() < 0.46 + blueWeight.guardChance * 0.32) {
             this.submissionProgress = Math.max(0, this.submissionProgress - 18);
           }
-          if (this.aiVsAiMode && !redIsTurtle && Math.random() < 0.46 + redWeight.grappleBias * 0.45) {
+          if (this.aiVsAiMode && !redIsTurtle && this.rng() < 0.46 + redWeight.grappleBias * 0.45) {
             this.submissionProgress = Math.min(100, this.submissionProgress + 16);
           }
         }
@@ -1819,20 +1840,20 @@ export class CageboundEngine {
         if (!this.groundTopIsPlayer) {
           if (
             (this.groundPosition === 'MOUNT' || this.groundPosition === 'SIDE_CONTROL') &&
-            Math.random() < 0.28 + this.opponentGrappleChance * 0.38
+            this.rng() < 0.28 + this.opponentGrappleChance * 0.38
           ) {
             this.initiateSubmission(false);
-          } else if (this.groundPosition !== 'MOUNT' && Math.random() < 0.42) {
+          } else if (this.groundPosition !== 'MOUNT' && this.rng() < 0.42) {
             this.attemptGroundAdvance(false);
           } else {
-            this.executeGroundStrike(false, Math.random() < 0.42);
+            this.executeGroundStrike(false, this.rng() < 0.42);
           }
         } else if (
           this.groundPosition === 'CLOSED_GUARD' &&
-          Math.random() < 0.16 + this.opponentGrappleChance * 0.35
+          this.rng() < 0.16 + this.opponentGrappleChance * 0.35
         ) {
           this.initiateSubmission(false);
-        } else if (Math.random() < 0.5) {
+        } else if (this.rng() < 0.5) {
           this.attemptGroundEscape(false);
         }
 
@@ -1841,20 +1862,20 @@ export class CageboundEngine {
           if (this.groundTopIsPlayer) {
             if (
               (this.groundPosition === 'MOUNT' || this.groundPosition === 'SIDE_CONTROL') &&
-              Math.random() < 0.28 + rWeights.grappleBias * 0.38
+              this.rng() < 0.28 + rWeights.grappleBias * 0.38
             ) {
               this.initiateSubmission(true);
-            } else if (this.groundPosition !== 'MOUNT' && Math.random() < 0.42) {
+            } else if (this.groundPosition !== 'MOUNT' && this.rng() < 0.42) {
               this.attemptGroundAdvance(true);
             } else {
-              this.executeGroundStrike(true, Math.random() < 0.42);
+              this.executeGroundStrike(true, this.rng() < 0.42);
             }
           } else if (
             this.groundPosition === 'CLOSED_GUARD' &&
-            Math.random() < 0.16 + rWeights.grappleBias * 0.35
+            this.rng() < 0.16 + rWeights.grappleBias * 0.35
           ) {
             this.initiateSubmission(true);
-          } else if (Math.random() < 0.5) {
+          } else if (this.rng() < 0.5) {
             this.attemptGroundEscape(true);
           }
         }
@@ -1866,7 +1887,7 @@ export class CageboundEngine {
     }
   }
 
-  private updateFighterStaminaAndPosture(isPlayer: boolean, dt: number): void {
+  public updateFighterStaminaAndPosture(isPlayer: boolean, dt: number): void {
     if (isPlayer) {
       const maxS = this.getPlayerMaxStamina();
       if (this.playerGuarding) {
@@ -1921,7 +1942,7 @@ export class CageboundEngine {
     }
   }
 
-  private triggerGuardBreak(playerVictim: boolean): void {
+  public triggerGuardBreak(playerVictim: boolean): void {
     if (playerVictim) {
       this.playerGuarding = false;
       this.playerGuardBroken = true;
@@ -1945,528 +1966,10 @@ export class CageboundEngine {
     this.triggerScreenShake(0.11);
   }
 
-  private updateTacticalOpponentAi(dt: number, oppWasWindingUp: boolean): void {
-    const weights = this.aiVsAiMode
-      ? getStyleWeights(this.blueBotMode)
-      : {
-          idealRange: 1.3,
-          kickBias: this.opponentKickChance,
-          jabBias: 0.28,
-          grappleBias: this.opponentGrappleChance,
-          aggression: this.opponentAttackChance,
-          guardChance: 0.48,
-          comboChance: 0.45,
-        };
 
-    const dx = this.playerPos.x - this.opponentPos.x;
-    const dz = this.playerPos.z - this.opponentPos.z;
-    const dist = Math.hypot(dx, dz);
-    const toward = normalizeXZ(dx, dz);
-    const tangent = { x: -toward.z * this.oppCircleDir, z: toward.x * this.oppCircleDir };
 
-    if (this.oppBlitzTimer > 0) {
-      this.oppBlitzTimer = Math.max(0, this.oppBlitzTimer - dt);
-      if (this.opponentStamina < 24 || this.opponentRockedTimer > 0 || this.opponentHitstun > 0) {
-        this.oppBlitzTimer = 0;
-      }
-      if (this.oppBlitzTimer <= 0) this.oppBlitzCooldown = randRange(20, 34);
-    } else {
-      this.oppBlitzCooldown = Math.max(0, this.oppBlitzCooldown - dt);
-      if (
-        this.oppBlitzCooldown <= 0 &&
-        this.opponentHitstun <= 0 &&
-        this.opponentRockedTimer <= 0 &&
-        this.opponentStamina >= 68
-      ) {
-        this.oppBlitzTimer = 3.5;
-        this.oppAiState = 'POCKET';
-        if (!this.aiVsAiMode) {
-          this.fightMessage = 'OPPONENT BLITZ!  /  CIRCLE OR COUNTER';
-          this.showCallout('BLITZ!', PALETTE.red);
-        }
-      }
-    }
 
-    if (this.opponentHitstun <= 0 && this.opponentRockedTimer <= 0 && this.opponentGuardBreakTimer <= 0) {
-      if (oppWasWindingUp && this.opponentWindup <= 0) {
-        const spec = OPPONENT_ATTACKS[this.opponentAttackName];
-        this.opponentStrikeTimer = spec.strikeDuration;
-        this.opponentStaminaDelay = 0.65;
-        this.recordStrikeAttempt(false);
-        this.opponentAttackHitChecked = false;
-        this.opponentCooldown =
-          this.oppBlitzTimer > 0
-            ? 0.28
-            : this.oppQueuedCombo
-              ? 0.22
-              : spec.isKick
-                ? 0.85
-                : 0.62;
-      }
-    }
-
-    this.oppAiTimer -= dt;
-    if (this.opponentRockedTimer > 0 || this.opponentStamina < 24) {
-      this.oppAiState = 'SHELL';
-    } else if (this.oppBlitzTimer > 0) {
-      this.oppAiState = 'POCKET';
-      this.oppAiTimer = 0.2;
-    } else if (this.oppAiTimer <= 0) {
-      if (Math.random() < 0.35) this.oppCircleDir *= -1;
-      if (dist > weights.idealRange + 0.45) {
-        this.oppAiState = 'FOOTSIES';
-        this.oppAiTimer = randRange(0.4, 0.72);
-      } else if (dist < 0.92) {
-        this.oppAiState = Math.random() < 0.58 ? 'RESET' : 'POCKET';
-        this.oppAiTimer = randRange(0.32, 0.58);
-      } else if (this.oppAiState === 'RESET') {
-        this.oppAiState = 'ANGLE';
-        this.oppAiTimer = randRange(0.38, 0.75);
-      } else {
-        this.oppAiState = Math.random() < 0.6 ? 'POCKET' : 'ANGLE';
-        this.oppAiTimer = randRange(0.36, 0.75);
-      }
-    }
-
-    let targetVx = 0;
-    let targetVz = 0;
-    const isBusy =
-      this.opponentHitstun > 0 ||
-      this.opponentWindup > 0 ||
-      this.opponentStrikeTimer > 0 ||
-      this.opponentGuardBreakTimer > 0;
-
-    if (
-      !isBusy ||
-      (this.oppBlitzTimer > 0 &&
-        this.opponentHitstun <= 0 &&
-        this.opponentGuardBreakTimer <= 0)
-    ) {
-      if (this.oppBlitzTimer > 0) {
-        targetVx = toward.x * 2.8;
-        targetVz = toward.z * 2.8;
-      } else if (this.oppAiState === 'FOOTSIES') {
-        const approach = dist > weights.idealRange + 0.15 ? 1.65 : dist < weights.idealRange - 0.15 ? -0.85 : 0.2;
-        targetVx = toward.x * approach + tangent.x * 1.1;
-        targetVz = toward.z * approach + tangent.z * 1.1;
-      } else if (this.oppAiState === 'ANGLE') {
-        const rangeAdjust = dist > weights.idealRange + 0.1 ? 0.9 : dist < 1.05 ? -0.9 : 0;
-        targetVx = toward.x * rangeAdjust + tangent.x * 1.85;
-        targetVz = toward.z * rangeAdjust + tangent.z * 1.85;
-      } else if (this.oppAiState === 'POCKET') {
-        const ideal = this.oppBlitzTimer > 0 ? 1.15 : weights.idealRange;
-        const push = clamp((dist - ideal) * 2.4, -1.2, 1.65);
-        targetVx = toward.x * push + tangent.x * 0.75;
-        targetVz = toward.z * push + tangent.z * 0.75;
-      } else if (this.oppAiState === 'RESET') {
-        targetVx = -toward.x * 1.55 + tangent.x * 1.25;
-        targetVz = -toward.z * 1.55 + tangent.z * 1.25;
-      } else if (this.oppAiState === 'SHELL') {
-        targetVx = -toward.x * 1.2 + tangent.x * 1.35;
-        targetVz = -toward.z * 1.2 + tangent.z * 1.35;
-      }
-
-      if (this.playerWindup > 0 && dist < 1.75 && this.oppAiState !== 'SHELL') {
-        targetVx += tangent.x * 0.85 - toward.x * 0.65;
-        targetVz += tangent.z * 0.85 - toward.z * 0.65;
-      }
-
-      const rad = Math.hypot(this.opponentPos.x, this.opponentPos.z);
-      if (rad > 3.1) {
-        const centerPull = (rad - 3.1) * 1.35;
-        targetVx -= (this.opponentPos.x / rad) * centerPull;
-        targetVz -= (this.opponentPos.z / rad) * centerPull;
-      }
-    }
-
-    const maxSpd =
-      this.oppBlitzTimer > 0 ? 2.55 : this.opponentRockedTimer > 0 ? 1.15 : 2.45;
-    const mag = Math.hypot(targetVx, targetVz);
-    if (mag > maxSpd && mag > 0.001) {
-      targetVx = (targetVx / mag) * maxSpd;
-      targetVz = (targetVz / mag) * maxSpd;
-    }
-
-    this.opponentVel.x = moveToward(this.opponentVel.x, targetVx, 10.5 * dt);
-    this.opponentVel.z = moveToward(this.opponentVel.z, targetVz, 10.5 * dt);
-    this.opponentPos.x += this.opponentVel.x * dt;
-    this.opponentPos.z += this.opponentVel.z * dt;
-    clampToOctagon(this.opponentPos);
-    this.opponentMotionPhase +=
-      dt * (2.5 + Math.hypot(this.opponentVel.x, this.opponentVel.z) * 1.4);
-
-    if (
-      this.opponentHitstun <= 0 &&
-      this.opponentRockedTimer <= 0 &&
-      this.opponentGuardBreakTimer <= 0 &&
-      this.opponentWindup <= 0 &&
-      this.opponentStrikeTimer <= 0 &&
-      this.opponentCooldown <= 0 &&
-      !this.opponentGuarding &&
-      this.oppAiState !== 'RESET' &&
-      this.oppAiState !== 'SHELL'
-    ) {
-      const wantsLevelChange =
-        this.oppBlitzTimer <= 0 &&
-        dist <= 1.62 &&
-        this.opponentTakedownCooldown <= 0 &&
-        this.opponentStamina >= 32 &&
-        ((this.playerGuarding &&
-          this.playerGuardHoldDuration > 0.65 &&
-          Math.random() < weights.grappleBias * 1.8) ||
-          (this.oppAiState === 'POCKET' && Math.random() < weights.grappleBias * 0.42));
-
-      if (wantsLevelChange && this.playerTakedownTimer <= 0 && !this.takedownResolvePending) {
-        this.tryExecuteOpponentTakedown();
-        return;
-      }
-
-      let chosen: AttackName | null = null;
-      if (this.oppQueuedCombo) {
-        const comboSpec = OPPONENT_ATTACKS[this.oppQueuedCombo];
-        if (dist <= comboSpec.maxReach && this.opponentStamina >= comboSpec.staminaCost) {
-          chosen = this.oppQueuedCombo;
-        }
-        this.oppQueuedCombo = null;
-      } else if (dist <= 1.72) {
-        let atkChance = weights.aggression;
-        if (this.oppBlitzTimer > 0) atkChance = 1.0;
-        if (this.playerGuardBroken || this.playerRockedTimer > 0) atkChance = 0.92;
-        if (this.blueBotMode === 'COUNTER_STRIKER' && this.playerStrikeTimer > 0) {
-          atkChance = Math.max(atkChance, 0.82);
-        }
-
-        if (Math.random() < atkChance) {
-          chosen = chooseTacticalStrike(
-            dist,
-            this.oppBlitzTimer > 0,
-            weights,
-            this.playerGuarding
-          );
-          if (chosen === 'JAB' && Math.random() < weights.comboChance) {
-            this.oppQueuedCombo = Math.random() < 0.58 ? 'CROSS' : 'REAR KICK';
-          } else if (chosen === 'CROSS' && Math.random() < weights.comboChance * 0.8) {
-            this.oppQueuedCombo = 'LEFT HOOK';
-          }
-        } else {
-          this.opponentCooldown = randRange(0.24, 0.48);
-        }
-      }
-
-      if (chosen) {
-        const spec = OPPONENT_ATTACKS[chosen];
-        if (dist <= spec.maxReach && this.opponentStamina >= spec.staminaCost) {
-          this.opponentAttackName = chosen;
-          this.opponentAttackIsKick = spec.isKick;
-          this.opponentStamina -= spec.staminaCost;
-          this.opponentAttackStartup = spec.startup;
-          this.opponentWindup = spec.startup;
-          const sfx = spec.isKick ? 'kick' : chosen === 'JAB' ? 'jab' : 'cross';
-          this.playSfx(sfx, randRange(0.9, 1.08));
-        } else {
-          this.opponentCooldown = 0.22;
-        }
-      }
-    }
-  }
-
-  private updateSymmetricalWhiteAi(dt: number): { x: number; z: number } {
-    const weights = getStyleWeights(this.redBotMode);
-    const dx = this.opponentPos.x - this.playerPos.x;
-    const dz = this.opponentPos.z - this.playerPos.z;
-    const dist = Math.hypot(dx, dz);
-    const toward = normalizeXZ(dx, dz);
-    const tangent = { x: -toward.z * this.playerAiCircleDir, z: toward.x * this.playerAiCircleDir };
-
-    // Passive Turtle Exploit Audit (holds block infinitely without throwing strikes)
-    if (this.redBotMode === 'TURTLE_CHEESE') {
-      this.playerGuarding =
-        this.playerStamina > 0 &&
-        !this.playerGuardBroken &&
-        this.playerGuardBreakTimer <= 0 &&
-        this.playerRockedTimer <= 0;
-      if (dist > 1.55) return { x: toward.x * 0.55, z: toward.z * 0.55 };
-      return { x: tangent.x * 0.35, z: tangent.z * 0.35 };
-    }
-
-    // Symmetrical Reaction Guard (110ms delay just like opponent!)
-    this.playerAiGuardCooldown = Math.max(0, this.playerAiGuardCooldown - dt);
-    const threatActive = this.opponentWindup > 0 || this.opponentStrikeTimer > 0;
-    const attackWindow = this.opponentWindup + this.opponentStrikeTimer;
-    if (this.playerGuarding) {
-      if (threatActive) {
-        this.playerAiGuardTimer = Math.max(this.playerAiGuardTimer, attackWindow + 0.08);
-      }
-      this.playerAiGuardTimer = Math.max(0, this.playerAiGuardTimer - dt);
-      if (
-        this.playerAiGuardTimer <= 0 ||
-        this.playerHitstun > 0 ||
-        this.playerRockedTimer > 0 ||
-        this.playerGuardBreakTimer > 0 ||
-        this.playerStamina <= 0
-      ) {
-        this.playerGuarding = false;
-      }
-      if (!threatActive) {
-        this.playerAiGuardTracking = false;
-        this.playerAiGuardAttempted = false;
-        this.playerAiGuardReactionTimer = 0;
-      }
-    } else {
-      const canReact =
-        threatActive &&
-        dist <= 1.85 &&
-        this.playerStamina >= 10 &&
-        !this.playerGuardBroken &&
-        this.playerAiGuardCooldown <= 0 &&
-        this.playerHitstun <= 0 &&
-        this.playerRockedTimer <= 0 &&
-        this.playerGuardBreakTimer <= 0 &&
-        this.playerWindup <= 0 &&
-        this.playerStrikeTimer <= 0 &&
-        this.playerAiBlitzTimer <= 0;
-
-      if (!canReact) {
-        this.playerAiGuardTracking = false;
-        this.playerAiGuardAttempted = false;
-        this.playerAiGuardReactionTimer = 0;
-      } else {
-        if (!this.playerAiGuardTracking) {
-          this.playerAiGuardTracking = true;
-          this.playerAiGuardAttempted = false;
-          this.playerAiGuardReactionTimer = 0.11;
-        }
-        this.playerAiGuardReactionTimer = Math.max(0, this.playerAiGuardReactionTimer - dt);
-        if (this.playerAiGuardReactionTimer <= 0 && !this.playerAiGuardAttempted) {
-          this.playerAiGuardAttempted = true;
-          if (Math.random() < weights.guardChance) {
-            this.playerGuarding = true;
-            this.playerAiGuardTimer = Math.max(0.2, attackWindow + 0.08);
-          }
-        }
-      }
-    }
-
-    if (this.playerAiBlitzTimer > 0) {
-      this.playerAiBlitzTimer = Math.max(0, this.playerAiBlitzTimer - dt);
-      if (this.playerStamina < 24 || this.playerRockedTimer > 0 || this.playerHitstun > 0) {
-        this.playerAiBlitzTimer = 0;
-      }
-      if (this.playerAiBlitzTimer <= 0) this.playerAiBlitzCooldown = randRange(20, 34);
-    } else {
-      this.playerAiBlitzCooldown = Math.max(0, this.playerAiBlitzCooldown - dt);
-      if (
-        this.playerAiBlitzCooldown <= 0 &&
-        this.playerHitstun <= 0 &&
-        this.playerRockedTimer <= 0 &&
-        this.playerStamina >= 68
-      ) {
-        this.playerAiBlitzTimer = 3.5;
-        this.playerAiState = 'POCKET';
-      }
-    }
-
-    this.playerAiTimer -= dt;
-    if (this.playerRockedTimer > 0 || this.playerStamina < 24) {
-      this.playerAiState = 'SHELL';
-    } else if (this.playerAiBlitzTimer > 0) {
-      this.playerAiState = 'POCKET';
-      this.playerAiTimer = 0.2;
-    } else if (this.playerAiTimer <= 0) {
-      if (Math.random() < 0.35) this.playerAiCircleDir *= -1;
-      if (dist > weights.idealRange + 0.45) {
-        this.playerAiState = 'FOOTSIES';
-        this.playerAiTimer = randRange(0.4, 0.72);
-      } else if (dist < 0.92) {
-        this.playerAiState = Math.random() < 0.58 ? 'RESET' : 'POCKET';
-        this.playerAiTimer = randRange(0.32, 0.58);
-      } else if (this.playerAiState === 'RESET') {
-        this.playerAiState = 'ANGLE';
-        this.playerAiTimer = randRange(0.38, 0.75);
-      } else {
-        this.playerAiState = Math.random() < 0.6 ? 'POCKET' : 'ANGLE';
-        this.playerAiTimer = randRange(0.36, 0.75);
-      }
-    }
-
-    if (
-      this.playerCooldown <= 0 &&
-      this.playerHitstun <= 0 &&
-      this.playerRockedTimer <= 0 &&
-      this.playerGuardBreakTimer <= 0 &&
-      this.playerWindup <= 0 &&
-      this.playerStrikeTimer <= 0 &&
-      !this.playerGuarding &&
-      this.playerAiState !== 'RESET' &&
-      this.playerAiState !== 'SHELL'
-    ) {
-      const wantsTd =
-        this.playerAiBlitzTimer <= 0 &&
-        dist <= 1.62 &&
-        this.playerTakedownCooldown <= 0 &&
-        this.playerStamina >= 32 &&
-        ((this.opponentGuarding &&
-          this.opponentGuardHoldDuration > 0.65 &&
-          Math.random() < weights.grappleBias * 1.8) ||
-          (this.playerAiState === 'POCKET' && Math.random() < weights.grappleBias * 0.42));
-
-      if (wantsTd) {
-        this.tryExecutePlayerTakedown();
-      } else if (this.playerAiQueuedCombo) {
-        const spec = PLAYER_ATTACKS[this.playerAiQueuedCombo];
-        if (dist <= spec.maxReach) this.tryExecutePlayerAttack(this.playerAiQueuedCombo);
-        this.playerAiQueuedCombo = null;
-      } else if (dist <= 1.72) {
-        let atkChance = weights.aggression;
-        if (this.playerAiBlitzTimer > 0) atkChance = 1.0;
-        if (this.opponentGuardBroken || this.opponentRockedTimer > 0) atkChance = 0.92;
-        if (this.redBotMode === 'COUNTER_STRIKER' && this.opponentStrikeTimer > 0) {
-          atkChance = Math.max(atkChance, 0.82);
-        }
-
-        if (Math.random() < atkChance) {
-          const atk = chooseTacticalStrike(
-            dist,
-            this.playerAiBlitzTimer > 0,
-            weights,
-            this.opponentGuarding
-          );
-          if (dist <= PLAYER_ATTACKS[atk].maxReach) {
-            if (this.tryExecutePlayerAttack(atk)) {
-              if (atk === 'JAB' && Math.random() < weights.comboChance) {
-                this.playerAiQueuedCombo =
-                  this.redBotMode === 'JAB_HEAVY'
-                    ? Math.random() < 0.6
-                      ? 'CROSS'
-                      : 'LEFT HOOK'
-                    : Math.random() < 0.58
-                      ? 'CROSS'
-                      : 'REAR KICK';
-              } else if (atk === 'CROSS' && Math.random() < weights.comboChance * 0.8) {
-                this.playerAiQueuedCombo = 'LEFT HOOK';
-              }
-            }
-          }
-        } else {
-          this.playerCooldown = randRange(0.24, 0.48);
-        }
-      }
-    }
-
-    if (
-      this.playerHitstun > 0 ||
-      this.playerGuardBreakTimer > 0 ||
-      (this.playerAiBlitzTimer <= 0 &&
-        (this.playerWindup > 0 || this.playerStrikeTimer > 0))
-    ) {
-      return { x: 0, z: 0 };
-    }
-
-    let vx = 0;
-    let vz = 0;
-    if (this.playerAiBlitzTimer > 0) {
-      vx = toward.x * 2.8;
-      vz = toward.z * 2.8;
-    } else if (this.playerAiState === 'FOOTSIES') {
-      const appr = dist > weights.idealRange + 0.15 ? 1.65 : dist < weights.idealRange - 0.15 ? -0.85 : 0.2;
-      vx = toward.x * appr + tangent.x * 1.1;
-      vz = toward.z * appr + tangent.z * 1.1;
-    } else if (this.playerAiState === 'ANGLE') {
-      const adj = dist > weights.idealRange + 0.1 ? 0.9 : dist < 1.05 ? -0.9 : 0;
-      vx = toward.x * adj + tangent.x * 1.85;
-      vz = toward.z * adj + tangent.z * 1.85;
-    } else if (this.playerAiState === 'POCKET') {
-      const ideal = this.playerAiBlitzTimer > 0 ? 1.15 : weights.idealRange;
-      const push = clamp((dist - ideal) * 2.4, -1.2, 1.65);
-      vx = toward.x * push + tangent.x * 0.75;
-      vz = toward.z * push + tangent.z * 0.75;
-    } else if (this.playerAiState === 'RESET') {
-      vx = -toward.x * 1.55 + tangent.x * 1.25;
-      vz = -toward.z * 1.55 + tangent.z * 1.25;
-    } else {
-      vx = -toward.x * 1.2 + tangent.x * 1.35;
-      vz = -toward.z * 1.2 + tangent.z * 1.35;
-    }
-
-    if (this.opponentWindup > 0 && dist < 1.75 && this.playerAiState !== 'SHELL') {
-      vx += tangent.x * 0.85 - toward.x * 0.65;
-      vz += tangent.z * 0.85 - toward.z * 0.65;
-    }
-
-    const rad = Math.hypot(this.playerPos.x, this.playerPos.z);
-    if (rad > 3.1) {
-      const centerPull = (rad - 3.1) * 1.35;
-      vx -= (this.playerPos.x / rad) * centerPull;
-      vz -= (this.playerPos.z / rad) * centerPull;
-    }
-
-    return normalizeXZ(vx, vz);
-  }
-
-  private updateOpponentGuard(dt: number): void {
-    const guardChance = this.aiVsAiMode ? getStyleWeights(this.blueBotMode).guardChance : 0.48;
-    const threatActive = this.playerWindup > 0 || this.playerStrikeTimer > 0;
-    const attackWindow = this.playerWindup + this.playerStrikeTimer;
-
-    if (this.opponentGuarding) {
-      if (threatActive) {
-        this.opponentGuardTimer = Math.max(this.opponentGuardTimer, attackWindow + 0.08);
-      }
-      this.opponentGuardTimer = Math.max(0, this.opponentGuardTimer - dt);
-      if (
-        this.opponentGuardTimer <= 0 ||
-        this.opponentHitstun > 0 ||
-        this.opponentRockedTimer > 0 ||
-        this.opponentGuardBreakTimer > 0 ||
-        this.opponentStamina <= 0
-      ) {
-        this.opponentGuarding = false;
-      }
-      if (!threatActive) {
-        this.opponentGuardTracking = false;
-        this.opponentGuardAttempted = false;
-        this.opponentGuardReactionTimer = 0;
-      }
-      return;
-    }
-
-    const dist = distXZ(this.playerPos, this.opponentPos);
-    const canReact =
-      threatActive &&
-      dist <= 1.85 &&
-      this.opponentStamina >= 10 &&
-      !this.opponentGuardBroken &&
-      this.opponentGuardCooldown <= 0 &&
-      this.opponentHitstun <= 0 &&
-      this.opponentRockedTimer <= 0 &&
-      this.opponentGuardBreakTimer <= 0 &&
-      this.opponentWindup <= 0 &&
-      this.opponentStrikeTimer <= 0 &&
-      this.oppBlitzTimer <= 0;
-
-    if (!canReact) {
-      this.opponentGuardTracking = false;
-      this.opponentGuardAttempted = false;
-      this.opponentGuardReactionTimer = 0;
-      return;
-    }
-
-    if (!this.opponentGuardTracking) {
-      this.opponentGuardTracking = true;
-      this.opponentGuardAttempted = false;
-      this.opponentGuardReactionTimer = 0.11;
-    }
-    this.opponentGuardReactionTimer = Math.max(0, this.opponentGuardReactionTimer - dt);
-    if (this.opponentGuardReactionTimer > 0 || this.opponentGuardAttempted) return;
-
-    this.opponentGuardAttempted = true;
-    if (Math.random() < guardChance) {
-      this.opponentGuarding = true;
-      this.opponentGuardTimer = Math.max(0.2, attackWindow + 0.08);
-    }
-  }
-
-  private resolveFighterSpacing3D(): void {
+  public resolveFighterSpacing3D(): void {
     const dx = this.opponentPos.x - this.playerPos.x;
     const dz = this.opponentPos.z - this.playerPos.z;
     const dist = Math.hypot(dx, dz);
@@ -2482,7 +1985,7 @@ export class CageboundEngine {
     clampToOctagon(this.opponentPos);
   }
 
-  private updateFighterFacingAndCamera(dt: number): void {
+  public updateFighterFacingAndCamera(dt: number): void {
     const dx = this.opponentPos.x - this.playerPos.x;
     const dz = this.opponentPos.z - this.playerPos.z;
     if (Math.hypot(dx, dz) > 0.02) {
@@ -2497,7 +2000,7 @@ export class CageboundEngine {
     }
   }
 
-  private getPlayerStrikeExtension(): number {
+  public getPlayerStrikeExtension(): number {
     const dur = PLAYER_ATTACKS[this.playerPendingAttack].strikeDuration;
     if (this.playerPendingIsKick) {
       return kickMotion(0, this.playerPendingStartup, this.playerStrikeTimer, dur);
@@ -2508,7 +2011,7 @@ export class CageboundEngine {
     return attackMotion(this.playerStrikeTimer, dur);
   }
 
-  private getOpponentStrikeExtension(): number {
+  public getOpponentStrikeExtension(): number {
     const dur = OPPONENT_ATTACKS[this.opponentAttackName].strikeDuration;
     if (this.opponentAttackIsKick) {
       return kickMotion(0, this.opponentAttackStartup, this.opponentStrikeTimer, dur);
@@ -2519,7 +2022,7 @@ export class CageboundEngine {
     return attackMotion(this.opponentStrikeTimer, dur);
   }
 
-  private getFighterPoseSlice(isPlayer: boolean): Partial<PoseEvalInput> {
+  public getFighterPoseSlice(isPlayer: boolean): Partial<PoseEvalInput> {
     if (isPlayer) {
       const windup = windupEase(this.playerWindup, this.playerPendingStartup);
       const isKicking =
@@ -2627,7 +2130,7 @@ export class CageboundEngine {
     };
   }
 
-  private resolvePlayerStrikeHit(headHit: boolean, contactPoint: Vec3): void {
+  public resolvePlayerStrikeHit(headHit: boolean, contactPoint: Vec3): void {
     this.playerAttackHitChecked = true;
     const spec = PLAYER_ATTACKS[this.playerPendingAttack];
     const alreadyCut = this.opponentCutCount > 0;
@@ -2655,7 +2158,7 @@ export class CageboundEngine {
       !wasBlocked &&
       !this.playerPendingIsKick &&
       this.playerPendingCanRock &&
-      (wasCounter || (this.playerPendingHeavy && this.opponentHp < 58 && Math.random() < 0.34));
+      (wasCounter || (this.playerPendingHeavy && this.opponentHp < 58 && this.rng() < 0.34));
 
     if (wasCounter) {
       this.opponentWindup = 0;
@@ -2697,7 +2200,7 @@ export class CageboundEngine {
 
     this.opponentHitstun = wasBlocked ? 0.08 : this.playerPendingHeavy ? 0.25 : 0.16;
     if (causedRock) {
-      this.opponentRockedTimer = randRange(2.2, 3.2);
+      this.opponentRockedTimer = this.randRange(2.2, 3.2);
     }
     this.opponentHitFlash = 0.14;
     this.opponentFlashColor = wasBlocked ? '#c9c6cf' : wasCounter ? '#ffd166' : '#ffffff';
@@ -2719,7 +2222,7 @@ export class CageboundEngine {
     if (wasBlocked) {
       this.hitstopTimer = 0.024;
       this.triggerScreenShake(0.045);
-      this.playSfx('block', randRange(0.95, 1.06));
+      this.playSfx('block', this.randRange(0.95, 1.06));
       this.spawnParticles3D(contactPoint, pushDir, '#b8bac4', 5, 0.7);
       this.fightMessage = `${spec.name} BLOCKED`;
       this.showCallout('BLOCKED', '#d1d5db');
@@ -2727,7 +2230,7 @@ export class CageboundEngine {
       this.hitstopTimer = causedRock ? 0.095 : wasCounter ? 0.075 : spec.isHeavy ? 0.055 : 0.032;
       this.triggerScreenShake(causedRock ? 0.16 : spec.isHeavy ? 0.1 : 0.05);
       this.impactFlashAlpha = causedRock ? 0.22 : 0.09;
-      this.playSfx(spec.isHeavy || causedRock ? 'heavyImpact' : 'impact', randRange(0.92, 1.08));
+      this.playSfx(spec.isHeavy || causedRock ? 'heavyImpact' : 'impact', this.randRange(0.92, 1.08));
       const crowdBoost = causedRock ? 0.92 : spec.isHeavy ? 0.65 : 0.32;
       this.crowdEnergy = Math.min(1, this.crowdEnergy + crowdBoost * 0.45);
       if (spec.isHeavy || wasCounter) this.playCrowd(crowdBoost);
@@ -2770,7 +2273,7 @@ export class CageboundEngine {
     }
   }
 
-  private resolveOpponentStrikeHit(headHit: boolean, contactPoint: Vec3): void {
+  public resolveOpponentStrikeHit(headHit: boolean, contactPoint: Vec3): void {
     this.opponentAttackHitChecked = true;
     const spec = OPPONENT_ATTACKS[this.opponentAttackName];
     const alreadyCut = this.playerCutCount > 0;
@@ -2794,7 +2297,7 @@ export class CageboundEngine {
       !wasBlocked &&
       !spec.isKick &&
       spec.canRock &&
-      (wasCounter || (spec.isHeavy && this.playerHp < 58 && Math.random() < 0.34));
+      (wasCounter || (spec.isHeavy && this.playerHp < 58 && this.rng() < 0.34));
 
     if (wasCounter) {
       this.playerWindup = 0;
@@ -2824,7 +2327,7 @@ export class CageboundEngine {
 
     this.playerHitstun = wasBlocked ? 0.08 : spec.isHeavy ? 0.25 : 0.15;
     if (causedRock) {
-      this.playerRockedTimer = randRange(2.2, 3.2);
+      this.playerRockedTimer = this.randRange(2.2, 3.2);
       this.playerGuarding = false;
     }
     this.playerHitFlash = 0.14;
@@ -2847,7 +2350,7 @@ export class CageboundEngine {
     if (wasBlocked) {
       this.hitstopTimer = 0.024;
       this.triggerScreenShake(0.04);
-      this.playSfx('block', randRange(0.95, 1.06));
+      this.playSfx('block', this.randRange(0.95, 1.06));
       this.spawnParticles3D(contactPoint, pushDir, '#b8bac4', 5, 0.7);
       this.fightMessage = `BLOCKED ${spec.name}`;
       this.showCallout('BLOCKED', '#d1d5db');
@@ -2855,7 +2358,7 @@ export class CageboundEngine {
       this.hitstopTimer = causedRock ? 0.095 : wasCounter ? 0.075 : spec.isHeavy ? 0.055 : 0.032;
       this.triggerScreenShake(causedRock ? 0.16 : spec.isHeavy ? 0.1 : 0.05);
       this.impactFlashAlpha = causedRock ? 0.24 : 0.1;
-      this.playSfx(spec.isHeavy || causedRock ? 'heavyImpact' : 'impact', randRange(0.92, 1.08));
+      this.playSfx(spec.isHeavy || causedRock ? 'heavyImpact' : 'impact', this.randRange(0.92, 1.08));
       const crowdBoost = causedRock ? 0.92 : spec.isHeavy ? 0.65 : 0.32;
       this.crowdEnergy = Math.min(1, this.crowdEnergy + crowdBoost * 0.45);
       if (spec.isHeavy || wasCounter) this.playCrowd(crowdBoost);
@@ -2895,7 +2398,7 @@ export class CageboundEngine {
     }
   }
 
-  private startKoPresentation(
+  public startKoPresentation(
     victimIsPlayer: boolean,
     impactDir: Vec3,
     faceHit: boolean,
@@ -2944,7 +2447,7 @@ export class CageboundEngine {
     this.showCallout('KNOCKOUT!', PALETTE.gold);
   }
 
-  private updateKoPresentation(dt: number): void {
+  public updateKoPresentation(dt: number): void {
     this.koPhaseTimer += dt;
     if (this.koPhase === 'IMPACT') {
       if (this.koPhaseTimer >= KO_IMPACT_DURATION) {
@@ -2974,27 +2477,27 @@ export class CageboundEngine {
     }
   }
 
-  private applyFaceDamage(playerVictim: boolean, damage: number, cutChance: number): void {
+  public applyFaceDamage(playerVictim: boolean, damage: number, cutChance: number): void {
     if (playerVictim) {
       this.playerFaceSwelling = Math.min(1, this.playerFaceSwelling + 0.1 + damage * 0.01);
-      if (this.playerCutCount < 3 && Math.random() < cutChance) {
+      if (this.playerCutCount < 3 && this.rng() < cutChance) {
         this.playerCutCount++;
         this.spawnBloodStain3D(this.playerPos);
       }
     } else {
       this.opponentFaceSwelling = Math.min(1, this.opponentFaceSwelling + 0.1 + damage * 0.01);
-      if (this.opponentCutCount < 3 && Math.random() < cutChance) {
+      if (this.opponentCutCount < 3 && this.rng() < cutChance) {
         this.opponentCutCount++;
         this.spawnBloodStain3D(this.opponentPos);
       }
     }
   }
 
-  private spawnBloodStain3D(pos: Vec3): void {
+  public spawnBloodStain3D(pos: Vec3): void {
     if (this.headless) return;
-    const x = clamp(pos.x + randRange(-0.25, 0.25), -3.8, 3.8);
-    const z = clamp(pos.z + randRange(-0.25, 0.25), -3.8, 3.8);
-    const radius = randRange(0.06, 0.12);
+    const x = clamp(pos.x + this.randRange(-0.25, 0.25), -3.8, 3.8);
+    const z = clamp(pos.z + this.randRange(-0.25, 0.25), -3.8, 3.8);
+    const radius = this.randRange(0.06, 0.12);
 
     for (const existing of this.bloodStains) {
       if (Math.hypot(existing.x - x, existing.z - z) <= existing.radius + radius + 0.08) {
@@ -3006,25 +2509,25 @@ export class CageboundEngine {
       }
     }
     if (this.bloodStains.length >= 34) this.bloodStains.shift();
-    this.bloodStains.push({ x, z, radius, alpha: randRange(0.45, 0.62) });
+    this.bloodStains.push({ x, z, radius, alpha: this.randRange(0.45, 0.62) });
   }
 
-  private spawnBloodBurst3D(origin: Vec3, dir: { x: number; z: number }, matPos: Vec3): void {
+  public spawnBloodBurst3D(origin: Vec3, dir: { x: number; z: number }, matPos: Vec3): void {
     if (this.headless) return;
     for (let i = 0; i < 6; i++) {
-      const spread = randRange(-0.8, 0.8);
+      const spread = this.randRange(-0.8, 0.8);
       const baseAng = Math.atan2(dir.z, dir.x) + spread;
-      const spd = randRange(1.2, 2.8);
+      const spd = this.randRange(1.2, 2.8);
       this.particles.push({
         x: origin.x,
         y: origin.y,
         z: origin.z,
         vx: Math.cos(baseAng) * spd,
-        vy: randRange(0.6, 1.9),
+        vy: this.randRange(0.6, 1.9),
         vz: Math.sin(baseAng) * spd,
         life: 0.38,
         maxLife: 0.38,
-        size: randRange(0.025, 0.048),
+        size: this.randRange(0.025, 0.048),
         color: '#a81c28',
         isBlood: true,
       });
@@ -3032,7 +2535,7 @@ export class CageboundEngine {
     this.spawnBloodStain3D(matPos);
   }
 
-  private spawnParticles3D(
+  public spawnParticles3D(
     origin: Vec3,
     dir: { x: number; z: number },
     color: string,
@@ -3042,26 +2545,26 @@ export class CageboundEngine {
     if (this.headless) return;
     const baseAng = Math.atan2(dir.z, dir.x);
     for (let i = 0; i < amount; i++) {
-      const ang = baseAng + randRange(-0.9, 0.9);
-      const spd = randRange(1.3, 3.1) * speedScale;
-      const maxLife = randRange(0.18, 0.32);
+      const ang = baseAng + this.randRange(-0.9, 0.9);
+      const spd = this.randRange(1.3, 3.1) * speedScale;
+      const maxLife = this.randRange(0.18, 0.32);
       this.particles.push({
         x: origin.x,
         y: origin.y,
         z: origin.z,
         vx: Math.cos(ang) * spd,
-        vy: randRange(0.5, 1.8),
+        vy: this.randRange(0.5, 1.8),
         vz: Math.sin(ang) * spd,
         life: maxLife,
         maxLife,
-        size: randRange(0.022, 0.045),
+        size: this.randRange(0.022, 0.045),
         color,
         isBlood: false,
       });
     }
   }
 
-  private updateParticles(dt: number): void {
+  public updateParticles(dt: number): void {
     if (this.headless) return;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -3084,20 +2587,20 @@ export class CageboundEngine {
     }
   }
 
-  private triggerScreenShake(strength: number): void {
+  public triggerScreenShake(strength: number): void {
     if (this.headless || !this.settings.screenShakeEnabled) return;
     this.shakeTimer = 0.14;
     this.shakeStrength = Math.max(this.shakeStrength, strength);
   }
 
-  private showCallout(text: string, color: string): void {
+  public showCallout(text: string, color: string): void {
     if (this.headless) return;
     this.calloutText = text;
     this.calloutColor = color;
     this.calloutTimer = 0.65;
   }
 
-  private recordStrikeAttempt(playerAttacking: boolean): void {
+  public recordStrikeAttempt(playerAttacking: boolean): void {
     if (playerAttacking) {
       this.playerFightStats.sigAttempted++;
       this.playerRoundStats.sigAttempted++;
@@ -3107,7 +2610,7 @@ export class CageboundEngine {
     }
   }
 
-  private recordCleanStrike(
+  public recordCleanStrike(
     playerAttacking: boolean,
     damage: number,
     isHeavy: boolean,
@@ -3139,7 +2642,7 @@ export class CageboundEngine {
     }
   }
 
-  private recordBlock(playerDefending: boolean): void {
+  public recordBlock(playerDefending: boolean): void {
     if (playerDefending) {
       this.playerFightStats.blocks++;
       this.playerRoundStats.blocks++;
@@ -3149,7 +2652,7 @@ export class CageboundEngine {
     }
   }
 
-  private scoreCurrentRound(): void {
+  public scoreCurrentRound(): void {
     for (let j = 0; j < this.judgeScorecards.length; j++) {
       const pScore = effectiveRoundScore(this.playerRoundStats, j);
       const oScore = effectiveRoundScore(this.opponentRoundStats, j);
@@ -3183,11 +2686,11 @@ export class CageboundEngine {
     }
   }
 
-  private getDecisionVotes(): { player: number; opponent: number; draw: number } {
+  public getDecisionVotes(): { player: number; opponent: number; draw: number } {
     return countDecisionVotes(this.judgeScorecards);
   }
 
-  private getDecisionLabel(playerWon: boolean): string {
+  public getDecisionLabel(playerWon: boolean): string {
     const votes = this.getDecisionVotes();
     const winVotes = playerWon ? votes.player : votes.opponent;
     const loseVotes = playerWon ? votes.opponent : votes.player;
@@ -3197,8 +2700,8 @@ export class CageboundEngine {
     return 'DRAW';
   }
 
-  private finishBout(
-    explicitMethod: 'KO / TKO' | 'SUBMISSION' | 'DECISION',
+  public finishBout(
+    explicitMethod: 'KO / TKO' | 'SUBMISSION' | 'DECISION' | 'FORFEIT',
     wasDecision: boolean,
     explicitWinnerIsPlayer?: boolean
   ): void {
@@ -3249,7 +2752,7 @@ export class CageboundEngine {
         this.career.careerNews = `UPSET: You beat ${this.currentOpponentName} at ${promo.name}.`;
       } else {
         this.career.losses += 1;
-        purseEarned = promo.lossPurse;
+        purseEarned = explicitMethod === 'FORFEIT' ? 0 : promo.lossPurse;
         this.career.cash += purseEarned;
         title = `DEFEAT  /  ${method}`;
         subtitle = `${this.currentOpponentName} won by ${method.toLowerCase()}. Show purse: $${purseEarned}.`;
@@ -3261,6 +2764,17 @@ export class CageboundEngine {
         this.career.selectedPromotion = newHighest;
         this.career.careerNews = `BREAKING: ${PROMOTIONS[newHighest].name} offered you a contract!`;
       }
+      const extras = applyCareerExtras(this.career, {
+        outcome: isDraw ? 'D' : isWin ? 'W' : 'L',
+        method,
+        opponent: this.currentOpponentName,
+        promotionId: promo.id,
+        purse: purseEarned,
+        forfeit: explicitMethod === 'FORFEIT',
+      });
+      this.career = extras.career;
+      purseEarned += extras.bonus;
+      subtitle = [subtitle, ...extras.notes].join(' ');
       saveCareer(this.career);
       this.onCareerUpdate?.({ ...this.career, stats: { ...this.career.stats } });
     } else if (this.aiVsAiMode) {

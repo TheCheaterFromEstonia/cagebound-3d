@@ -358,6 +358,11 @@ export const DEFAULT_CAREER: CareerProfile = {
   },
   selectedPromotion: 0,
   careerNews: 'CAMP REPORT: Coaches booked your Harbor debut.',
+  streak: 0,
+  fans: 0,
+  promoWins: [],
+  titles: [],
+  history: [],
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {

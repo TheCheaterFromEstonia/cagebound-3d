@@ -130,6 +130,8 @@ export default function App() {
   }, [engine, screen]);
 
   const handleEndBoutToMenu = useCallback(() => {
+    // Quitting a career bout counts as a loss
+    if (engine.forfeitBout()) return;
     engine.screen = 'MAIN_MENU';
     engine.particles = [];
     setScreen('MAIN_MENU');
@@ -231,6 +233,7 @@ export default function App() {
             setScreen('SETTINGS');
           }}
           onQuitToMenu={handleEndBoutToMenu}
+          isCareerBout={engine.isCareerBout}
         />
       )}
     </div>
