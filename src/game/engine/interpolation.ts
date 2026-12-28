@@ -9,36 +9,51 @@ const lerpAngle = (from: number, to: number, alpha: number): number => {
   return from + delta * alpha;
 };
 
-const lerpVec3 = (
+const writeLerpVec3 = (
+  out: FighterRenderState3D['position'],
   from: FighterRenderState3D['position'],
   to: FighterRenderState3D['position'],
   alpha: number
-): FighterRenderState3D['position'] => ({
-  x: lerp(from.x, to.x, alpha),
-  y: lerp(from.y, to.y, alpha),
-  z: lerp(from.z, to.z, alpha),
-});
+): FighterRenderState3D['position'] => {
+  out.x = lerp(from.x, to.x, alpha);
+  out.y = lerp(from.y, to.y, alpha);
+  out.z = lerp(from.z, to.z, alpha);
+  return out;
+};
 
-const interpolateFighter = (
+let scratchPlayerPos: FighterRenderState3D['position'] = { x: 0, y: 0, z: 0 };
+let scratchPlayerVel: FighterRenderState3D['velocity'] = { x: 0, y: 0, z: 0 };
+let scratchOpponentPos: FighterRenderState3D['position'] = { x: 0, y: 0, z: 0 };
+let scratchOpponentVel: FighterRenderState3D['velocity'] = { x: 0, y: 0, z: 0 };
+let scratchPlayer: FighterRenderState3D | null = null;
+let scratchOpponent: FighterRenderState3D | null = null;
+let scratchBagState: SimulationRenderState3D['bagState'] | null = null;
+let scratchRenderState: SimulationRenderState3D | null = null;
+
+const interpolateFighterInto = (
+  existing: FighterRenderState3D | null,
+  posOut: FighterRenderState3D['position'],
+  velOut: FighterRenderState3D['velocity'],
   previous: FighterRenderState3D,
   current: FighterRenderState3D,
   alpha: number
-): FighterRenderState3D => ({
-  ...current,
-  position: lerpVec3(previous.position, current.position, alpha),
-  velocity: lerpVec3(previous.velocity, current.velocity, alpha),
-  yaw: lerpAngle(previous.yaw, current.yaw, alpha),
-  windupProgress: lerp(previous.windupProgress, current.windupProgress, alpha),
-  attackExtension: lerp(previous.attackExtension, current.attackExtension, alpha),
-  kickExtension: lerp(previous.kickExtension, current.kickExtension, alpha),
-  motionPhase: lerpAngle(previous.motionPhase, current.motionPhase, alpha),
-  faceSwelling: lerp(previous.faceSwelling, current.faceSwelling, alpha),
-  rockedTimer: lerp(previous.rockedTimer, current.rockedTimer, alpha),
-  leanPitch: lerp(previous.leanPitch, current.leanPitch, alpha),
-  leanRoll: lerp(previous.leanRoll, current.leanRoll, alpha),
-  takedownLunge: lerp(previous.takedownLunge, current.takedownLunge, alpha),
-  takedownProgress: lerp(previous.takedownProgress, current.takedownProgress, alpha),
-});
+): FighterRenderState3D => {
+  const target: FighterRenderState3D = existing ? Object.assign(existing, current) : { ...current };
+  target.position = writeLerpVec3(posOut, previous.position, current.position, alpha);
+  target.velocity = writeLerpVec3(velOut, previous.velocity, current.velocity, alpha);
+  target.yaw = lerpAngle(previous.yaw, current.yaw, alpha);
+  target.windupProgress = lerp(previous.windupProgress, current.windupProgress, alpha);
+  target.attackExtension = lerp(previous.attackExtension, current.attackExtension, alpha);
+  target.kickExtension = lerp(previous.kickExtension, current.kickExtension, alpha);
+  target.motionPhase = lerpAngle(previous.motionPhase, current.motionPhase, alpha);
+  target.faceSwelling = lerp(previous.faceSwelling, current.faceSwelling, alpha);
+  target.rockedTimer = lerp(previous.rockedTimer, current.rockedTimer, alpha);
+  target.leanPitch = lerp(previous.leanPitch, current.leanPitch, alpha);
+  target.leanRoll = lerp(previous.leanRoll, current.leanRoll, alpha);
+  target.takedownLunge = lerp(previous.takedownLunge, current.takedownLunge, alpha);
+  target.takedownProgress = lerp(previous.takedownProgress, current.takedownProgress, alpha);
+  return target;
+};
 
 export function interpolateRenderState3D(
   previous: SimulationRenderState3D,
@@ -60,7 +75,9 @@ export function interpolateRenderState3D(
     return current;
   }
 
-  const bagState = { ...current.bagState };
+  const bagState = scratchBagState
+    ? Object.assign(scratchBagState, current.bagState)
+    : (scratchBagState = { ...current.bagState });
   if (previous.heavyBagMode && current.heavyBagMode) {
     bagState.angleX = lerp(previous.bagState.angleX, current.bagState.angleX, t);
     bagState.angleZ = lerp(previous.bagState.angleZ, current.bagState.angleZ, t);
@@ -72,11 +89,29 @@ export function interpolateRenderState3D(
     bagState.bagHitFlash = lerp(previous.bagState.bagHitFlash, current.bagState.bagHitFlash, t);
   }
 
-  return {
-    ...current,
-    bagState,
-    player: interpolateFighter(previous.player, current.player, t),
-    opponent: interpolateFighter(previous.opponent, current.opponent, t),
-    cameraAzimuth: lerpAngle(previous.cameraAzimuth, current.cameraAzimuth, t),
-  };
+  scratchPlayer = interpolateFighterInto(
+    scratchPlayer,
+    scratchPlayerPos,
+    scratchPlayerVel,
+    previous.player,
+    current.player,
+    t
+  );
+  scratchOpponent = interpolateFighterInto(
+    scratchOpponent,
+    scratchOpponentPos,
+    scratchOpponentVel,
+    previous.opponent,
+    current.opponent,
+    t
+  );
+
+  const result = scratchRenderState
+    ? Object.assign(scratchRenderState, current)
+    : (scratchRenderState = { ...current });
+  result.bagState = bagState;
+  result.player = scratchPlayer;
+  result.opponent = scratchOpponent;
+  result.cameraAzimuth = lerpAngle(previous.cameraAzimuth, current.cameraAzimuth, t);
+  return result;
 }

@@ -59,7 +59,7 @@ export const BalanceLab: React.FC<BalanceLabProps> = ({ onBack }) => {
         {report ? (
           <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 pt-4 border-t border-white/10">
             <div className="bg-[#101116] border border-white/10 p-3">
-              <div className="text-[11px] text-[#9e9ba3]">White / Red Win</div>
+              <div className="text-[11px] text-[#9e9ba3]">Blue / Red Win</div>
               <div
                 className={`mt-1 font-mono text-base font-bold tabular-nums ${
                   isBalancedWin ? 'text-[#4ade80]' : 'text-[#e8c34a]'

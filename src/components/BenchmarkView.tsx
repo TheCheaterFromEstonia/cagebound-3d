@@ -40,6 +40,9 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   onBack,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const scene3dRef = useRef<CageboundScene3D | null>(null);
   const [runId, setRunId] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
   const [phaseLabel, setPhaseLabel] = useState('INITIALIZING 3D OCTAGON');
@@ -47,15 +50,20 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
   const [summary, setSummary] = useState<BenchmarkSummary | null>(null);
 
   useEffect(() => {
+    scene3dRef.current?.applyGraphicsSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
+    const activeSettings = settingsRef.current;
     setProgressPct(0);
     setSummary(null);
 
     const engine = new CageboundEngine(
       { ...DEFAULT_CAREER, stats: { ...DEFAULT_CAREER.stats } },
-      { ...settings, soundEnabled: false },
+      { ...activeSettings, soundEnabled: false },
       false
     );
     // Disable actual audio playback in benchmark while exercising all 3D visual FX
@@ -69,9 +77,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
       container,
       undefined,
       undefined,
-      settings
+      activeSettings
     );
-    scene3d.applyGraphicsSettings(settings);
+    scene3dRef.current = scene3d;
+    scene3d.applyGraphicsSettings(activeSettings);
 
     const resizeObserver = new ResizeObserver(() => scene3d.resize());
     resizeObserver.observe(container);
@@ -242,9 +251,10 @@ export const BenchmarkView: React.FC<BenchmarkViewProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      scene3dRef.current = null;
       scene3d.dispose();
     };
-  }, [runId, settings]);
+  }, [runId]);
 
   const sparkPoints = (samples: number[]): string => {
     if (samples.length < 2) return '';

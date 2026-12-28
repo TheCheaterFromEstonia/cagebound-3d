@@ -102,9 +102,7 @@ export const FightHud: React.FC<FightHudProps> = ({
   const canAttemptSub =
     hud.groundSubCooldown <= 0 &&
     ((hud.groundTopIsPlayer &&
-      (hud.groundPosition === 'MOUNT' ||
-        hud.groundPosition === 'SIDE_CONTROL' ||
-        hud.groundPosition === 'HALF_GUARD')) ||
+      (hud.groundPosition === 'MOUNT' || hud.groundPosition === 'SIDE_CONTROL')) ||
       (!hud.groundTopIsPlayer &&
         hud.groundPosition === 'CLOSED_GUARD' &&
         !hud.groundTopPostured));
@@ -249,11 +247,11 @@ export const FightHud: React.FC<FightHudProps> = ({
           >
             PAUSE · ESC
           </button>
-          <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums text-[#8f8c96]">
+          <div className="flex items-center gap-2 border border-white/15 bg-[#121318]/92 px-2.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[#f5f4f5]">
             <span>{hud.distanceMeters.toFixed(2)}m</span>
             {(settings.showFps || settings.showPerformanceMetrics) && (
               <>
-                <span aria-hidden="true">·</span>
+                <span className="text-[#8f8c96]" aria-hidden="true">·</span>
                 <span>{hud.fps} FPS</span>
               </>
             )}
@@ -656,10 +654,10 @@ export const FightHud: React.FC<FightHudProps> = ({
         </div>
       )}
 
-      {/* Lower-Center Live Play Callout */}
-      <div className="pointer-events-none absolute bottom-4 left-5 flex max-w-[48%] flex-col items-start gap-1.5 px-1">
+      {/* Lower-Left Live Play Callout & Controls Hint */}
+      <div className="pointer-events-none absolute bottom-5 left-5 z-10 flex max-w-[380px] flex-col items-start gap-1.5">
         {hud.fightMessage && (
-          <div className="border border-white/15 bg-[#10141b]/90 px-4 py-1 text-[10px] font-semibold tracking-[0.18em] text-[#d4d7de]">
+          <div className="border border-white/15 bg-[#10141b]/92 px-3.5 py-1 text-[10px] font-semibold leading-snug tracking-[0.16em] text-[#d4d7de]">
             {hud.fightMessage}
           </div>
         )}
@@ -670,7 +668,7 @@ export const FightHud: React.FC<FightHudProps> = ({
           </div>
         ) : (
           !hud.aiVsAiMode && (
-            <div className="flex flex-wrap items-center justify-start gap-x-3 gap-y-1 text-[10px] text-[#b4b1ba] bg-[#08090c]/80 px-3 py-0.5">
+            <div className="flex flex-wrap items-center justify-start gap-x-2.5 gap-y-0.5 border border-white/10 bg-[#08090c]/88 px-2.5 py-1 text-[10px] leading-snug text-[#b4b1ba]">
               <span>W / A / S / D Circle</span>
               <span aria-hidden="true">·</span>
               <span>Hold Shift Block</span>

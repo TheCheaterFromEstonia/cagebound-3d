@@ -4,7 +4,7 @@ import {
   OCTAGON_FLOOR_Y,
   OCTAGON_RADIUS,
 } from './constants';
-import { lerp, lerpVec3, localToWorld3D, randRange } from './math';
+import { lerp, localToWorld3D, randRange } from './math';
 import {
   KORagdollJoint,
   KOPresentationPhase,
@@ -250,16 +250,17 @@ export function updateKoRagdoll3D(
     }
 
     // 4. Bone mid-sample floor check so limbs don't dip into mat
-    for (let i = 0; i < 14; i++) {
+    const maxSampleLinks = Math.min(14, ragdoll.links.length);
+    for (let i = 0; i < maxSampleLinks; i++) {
       const link = ragdoll.links[i];
+      const pA = ragdoll.points[link.start];
+      const pB = ragdoll.points[link.end];
+      const floorY = OCTAGON_FLOOR_Y + link.radius * 0.75;
       for (let s = 1; s <= 2; s++) {
         const t = s * 0.33;
-        const pA = ragdoll.points[link.start];
-        const pB = ragdoll.points[link.end];
-        const sample = lerpVec3(pA, pB, t);
-        const floorY = OCTAGON_FLOOR_Y + link.radius * 0.75;
-        if (sample.y < floorY) {
-          const corr = floorY - sample.y;
+        const sampleY = pA.y + (pB.y - pA.y) * t;
+        if (sampleY < floorY) {
+          const corr = floorY - sampleY;
           pA.y += corr * (1 - t);
           pB.y += corr * t;
         }

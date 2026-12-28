@@ -130,7 +130,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
         {/* Fight Telemetry Comparison */}
         <div className="mt-6 bg-[#101116] border border-white/10 p-5">
           <div className="grid grid-cols-3 text-xs font-semibold text-[#aaa7ac] pb-2 border-b border-white/10">
-            <span>{result.aiVsAiMode ? 'WHITE CORNER' : 'YOU'}</span>
+            <span>{result.aiVsAiMode ? 'BLUE CORNER' : 'YOU'}</span>
             <span className="text-center">BOUT METRIC</span>
             <span className="text-right">{result.opponentName.toUpperCase()}</span>
           </div>

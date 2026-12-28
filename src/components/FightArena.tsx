@@ -186,10 +186,12 @@ export const FightArena: React.FC<FightArenaProps> = ({
         scene3d.render(renderState, now / 1000, rawDt);
       }
 
-      hudSyncTimer += rawDt;
-      if (hudSyncTimer >= 0.05) {
-        hudSyncTimer = 0;
-        hudUpdateRef.current(engine.getHudSnapshot());
+      if (!isPausedRef.current) {
+        hudSyncTimer += rawDt;
+        if (hudSyncTimer >= 0.05) {
+          hudSyncTimer = 0;
+          hudUpdateRef.current(engine.getHudSnapshot());
+        }
       }
 
       perfSyncTimer += rawDt;

@@ -4,6 +4,18 @@ import { chooseTacticalStrike, getStyleWeights, mapStyleNameToMode } from './eng
 import { emptyStats } from './engine/stats';
 import { effectiveRoundScore } from './engine/scoring';
 import { countDecisionVotes } from './engine/judging';
+import {
+  chooseGroundAiAction,
+  getGroundPositionDamageMultiplier,
+  GROUND_ADVANCE_TRANSITIONS,
+  GROUND_ESCAPE_TRANSITIONS,
+} from './engine/ground';
+import {
+  spawnBloodBurst3D as spawnBloodBurstFx,
+  spawnBloodStain3D as spawnBloodStainFx,
+  spawnParticles3D as spawnParticlesFx,
+  stepParticlesAndTrails,
+} from './engine/effects';
 import type { BoutStartOptions, SimulationRenderState3D } from './engine/renderTypes';
 export type { BoutStartOptions, FighterRenderState3D, SimulationRenderState3D } from './engine/renderTypes';
 import {
@@ -649,6 +661,24 @@ export class CageboundEngine {
     return false;
   }
 
+  public pause(): void {
+    if (this.screen === 'FIGHT') {
+      this.screen = 'PAUSED';
+    }
+  }
+
+  public resume(): void {
+    if (this.screen === 'PAUSED') {
+      this.screen = 'FIGHT';
+    }
+  }
+
+  public abortBout(): void {
+    this.screen = 'MAIN_MENU';
+    this.particles = [];
+    this.keysDown.clear();
+  }
+
   private isPlayerHoldingBlock(): boolean {
     return (
       !this.aiVsAiMode &&
@@ -1019,7 +1049,10 @@ export class CageboundEngine {
   }
 
   private breakSubmission(escaperIsPlayer: boolean): void {
-    this.groundTopIsPlayer = escaperIsPlayer ? false : true;
+    // Only flip top control when the defender escaping was on bottom (not when top escapes a bottom triangle).
+    if (this.groundTopIsPlayer !== escaperIsPlayer) {
+      this.groundTopIsPlayer = escaperIsPlayer;
+    }
     this.groundProgress = 42;
     this.submissionProgress = 0;
     this.startGroundTransition('SUBMISSION', 'HALF_GUARD', 'SHRIMP_GUARD_RECOVERY', 0.72);
@@ -1062,18 +1095,16 @@ export class CageboundEngine {
     this.recordStrikeAttempt(attackerIsPlayer);
 
     const defGuarding = attackerIsPlayer ? this.opponentGuarding : this.playerGuarding;
-    const posMult =
-      this.groundPosition === 'MOUNT'
-        ? 1.34
-        : this.groundPosition === 'SIDE_CONTROL'
-          ? 1.24
-          : this.groundPosition === 'HALF_GUARD'
-            ? 1.15
-            : 0.92;
+    const posMult = getGroundPositionDamageMultiplier(this.groundPosition);
     let dmg = spec.baseDamage * posMult;
 
     if (defGuarding) {
       dmg *= 0.34;
+      if (attackerIsPlayer) {
+        this.opponentGuardPosture = Math.max(0, this.opponentGuardPosture - spec.postureDamage);
+      } else {
+        this.playerGuardPosture = Math.max(0, this.playerGuardPosture - spec.postureDamage);
+      }
       this.recordBlock(!attackerIsPlayer);
       this.playSfx('block', randRange(0.95, 1.05));
     } else {
@@ -1120,24 +1151,16 @@ export class CageboundEngine {
     }
 
     this.groundProgress = Math.min(100, this.groundProgress + (instantSkillHit ? 48 : 30));
-    if (this.groundProgress >= 80 || instantSkillHit) {
-      if (this.groundPosition === 'CLOSED_GUARD') {
-        this.groundProgress = 50;
-        this.startGroundTransition('CLOSED_GUARD', 'HALF_GUARD', 'GUARD_WEDGE_PASS', 0.72);
-        this.fightMessage = 'GUARD WEDGE PASS -> HALF GUARD';
-        this.showCallout('HALF GUARD', PALETTE.gold);
-      } else if (this.groundPosition === 'HALF_GUARD') {
-        this.groundProgress = 50;
-        this.startGroundTransition('HALF_GUARD', 'SIDE_CONTROL', 'KNEE_CUT_PASS', 0.8);
-        this.fightMessage = 'KNEE-CUT PASS -> SIDE CONTROL!';
-        this.showCallout('SIDE CONTROL!', PALETTE.gold);
-        this.playCrowd(0.55);
-      } else if (this.groundPosition === 'SIDE_CONTROL') {
-        this.groundProgress = 55;
-        this.startGroundTransition('SIDE_CONTROL', 'MOUNT', 'STEP_OVER_MOUNT', 0.82);
-        this.fightMessage = 'STEP-OVER -> FULL MOUNT!';
-        this.showCallout('FULL MOUNT!', PALETTE.red);
-        this.playCrowd(0.75);
+    if (this.groundProgress >= 80) {
+      const spec = GROUND_ADVANCE_TRANSITIONS[this.groundPosition];
+      if (spec) {
+        this.groundProgress = spec.resetProgress;
+        this.startGroundTransition(spec.from, spec.to, spec.name, spec.duration);
+        this.fightMessage = spec.message;
+        this.showCallout(spec.callout, spec.calloutColor);
+        if (spec.crowdLevel !== undefined) {
+          this.playCrowd(spec.crowdLevel);
+        }
       } else if (this.groundPosition === 'MOUNT') {
         this.initiateSubmission(attackerIsPlayer);
       }
@@ -1159,22 +1182,13 @@ export class CageboundEngine {
     }
 
     this.groundProgress = Math.max(0, this.groundProgress - (instantSkillHit ? 48 : 30));
-    if (this.groundProgress <= 22 || instantSkillHit) {
-      if (this.groundPosition === 'MOUNT') {
-        this.groundProgress = 42;
-        this.startGroundTransition('MOUNT', 'HALF_GUARD', 'UPA_BRIDGE_ESCAPE', 0.78);
-        this.fightMessage = 'UPA BRIDGE ESCAPE -> HALF GUARD';
-        this.showCallout('UPA ESCAPE!', '#f5f4f5');
-      } else if (this.groundPosition === 'SIDE_CONTROL') {
-        this.groundProgress = 40;
-        this.startGroundTransition('SIDE_CONTROL', 'CLOSED_GUARD', 'SHRIMP_GUARD_RECOVERY', 0.78);
-        this.fightMessage = 'SHRIMP RECOVERY -> CLOSED GUARD';
-        this.showCallout('GUARD RECOVERED', '#f5f4f5');
-      } else if (this.groundPosition === 'HALF_GUARD') {
-        this.groundProgress = 38;
-        this.startGroundTransition('HALF_GUARD', 'CLOSED_GUARD', 'KNEE_SHIELD_SHRIMP', 0.74);
-        this.fightMessage = 'KNEE SHIELD SHRIMP -> CLOSED GUARD';
-        this.showCallout('GUARD RECOVERED', '#f5f4f5');
+    if (this.groundProgress <= 22) {
+      const spec = GROUND_ESCAPE_TRANSITIONS[this.groundPosition];
+      if (spec) {
+        this.groundProgress = spec.resetProgress;
+        this.startGroundTransition(spec.from, spec.to, spec.name, spec.duration);
+        this.fightMessage = spec.message;
+        this.showCallout(spec.callout, spec.calloutColor);
       } else {
         this.standUpFromGround(true);
       }
@@ -1816,47 +1830,37 @@ export class CageboundEngine {
           return;
         }
       } else {
-        if (!this.groundTopIsPlayer) {
-          if (
-            (this.groundPosition === 'MOUNT' || this.groundPosition === 'SIDE_CONTROL') &&
-            Math.random() < 0.28 + this.opponentGrappleChance * 0.38
-          ) {
-            this.initiateSubmission(false);
-          } else if (this.groundPosition !== 'MOUNT' && Math.random() < 0.42) {
-            this.attemptGroundAdvance(false);
-          } else {
-            this.executeGroundStrike(false, Math.random() < 0.42);
-          }
-        } else if (
-          this.groundPosition === 'CLOSED_GUARD' &&
-          Math.random() < 0.16 + this.opponentGrappleChance * 0.35
-        ) {
-          this.initiateSubmission(false);
-        } else if (Math.random() < 0.5) {
-          this.attemptGroundEscape(false);
-        }
+        const oppAction = chooseGroundAiAction({
+          position: this.groundPosition,
+          isTop: !this.groundTopIsPlayer,
+          stamina: this.opponentStamina,
+          selfHpRatio: this.opponentHp / MAX_HEALTH,
+          opponentHpRatio: this.playerHp / MAX_HEALTH,
+          opponentRocked: this.playerRockedTimer > 0,
+          grappleChance: this.opponentGrappleChance,
+        });
+        if (oppAction === 'SUBMISSION') this.initiateSubmission(false);
+        else if (oppAction === 'ADVANCE') this.attemptGroundAdvance(false);
+        else if (oppAction === 'STRIKE_HEAVY') this.executeGroundStrike(false, true);
+        else if (oppAction === 'STRIKE_LIGHT') this.executeGroundStrike(false, false);
+        else if (oppAction === 'ESCAPE') this.attemptGroundEscape(false);
 
         if (this.aiVsAiMode && this.redBotMode !== 'TURTLE_CHEESE') {
           const rWeights = getStyleWeights(this.redBotMode);
-          if (this.groundTopIsPlayer) {
-            if (
-              (this.groundPosition === 'MOUNT' || this.groundPosition === 'SIDE_CONTROL') &&
-              Math.random() < 0.28 + rWeights.grappleBias * 0.38
-            ) {
-              this.initiateSubmission(true);
-            } else if (this.groundPosition !== 'MOUNT' && Math.random() < 0.42) {
-              this.attemptGroundAdvance(true);
-            } else {
-              this.executeGroundStrike(true, Math.random() < 0.42);
-            }
-          } else if (
-            this.groundPosition === 'CLOSED_GUARD' &&
-            Math.random() < 0.16 + rWeights.grappleBias * 0.35
-          ) {
-            this.initiateSubmission(true);
-          } else if (Math.random() < 0.5) {
-            this.attemptGroundEscape(true);
-          }
+          const redAction = chooseGroundAiAction({
+            position: this.groundPosition,
+            isTop: this.groundTopIsPlayer,
+            stamina: this.playerStamina,
+            selfHpRatio: this.playerHp / MAX_HEALTH,
+            opponentHpRatio: this.opponentHp / MAX_HEALTH,
+            opponentRocked: this.opponentRockedTimer > 0,
+            grappleChance: rWeights.grappleBias,
+          });
+          if (redAction === 'SUBMISSION') this.initiateSubmission(true);
+          else if (redAction === 'ADVANCE') this.attemptGroundAdvance(true);
+          else if (redAction === 'STRIKE_HEAVY') this.executeGroundStrike(true, true);
+          else if (redAction === 'STRIKE_LIGHT') this.executeGroundStrike(true, false);
+          else if (redAction === 'ESCAPE') this.attemptGroundEscape(true);
         }
       }
     }
@@ -2991,45 +2995,11 @@ export class CageboundEngine {
   }
 
   private spawnBloodStain3D(pos: Vec3): void {
-    if (this.headless) return;
-    const x = clamp(pos.x + randRange(-0.25, 0.25), -3.8, 3.8);
-    const z = clamp(pos.z + randRange(-0.25, 0.25), -3.8, 3.8);
-    const radius = randRange(0.06, 0.12);
-
-    for (const existing of this.bloodStains) {
-      if (Math.hypot(existing.x - x, existing.z - z) <= existing.radius + radius + 0.08) {
-        existing.radius = Math.min(0.36, Math.hypot(existing.radius, radius * 0.85));
-        existing.x = (existing.x + x) * 0.5;
-        existing.z = (existing.z + z) * 0.5;
-        existing.alpha = Math.min(0.72, existing.alpha + 0.08);
-        return;
-      }
-    }
-    if (this.bloodStains.length >= 34) this.bloodStains.shift();
-    this.bloodStains.push({ x, z, radius, alpha: randRange(0.45, 0.62) });
+    spawnBloodStainFx(this.bloodStains, pos, this.headless);
   }
 
   private spawnBloodBurst3D(origin: Vec3, dir: { x: number; z: number }, matPos: Vec3): void {
-    if (this.headless) return;
-    for (let i = 0; i < 6; i++) {
-      const spread = randRange(-0.8, 0.8);
-      const baseAng = Math.atan2(dir.z, dir.x) + spread;
-      const spd = randRange(1.2, 2.8);
-      this.particles.push({
-        x: origin.x,
-        y: origin.y,
-        z: origin.z,
-        vx: Math.cos(baseAng) * spd,
-        vy: randRange(0.6, 1.9),
-        vz: Math.sin(baseAng) * spd,
-        life: 0.38,
-        maxLife: 0.38,
-        size: randRange(0.025, 0.048),
-        color: '#a81c28',
-        isBlood: true,
-      });
-    }
-    this.spawnBloodStain3D(matPos);
+    spawnBloodBurstFx(this.particles, this.bloodStains, origin, dir, matPos, this.headless);
   }
 
   private spawnParticles3D(
@@ -3039,49 +3009,11 @@ export class CageboundEngine {
     amount: number,
     speedScale: number
   ): void {
-    if (this.headless) return;
-    const baseAng = Math.atan2(dir.z, dir.x);
-    for (let i = 0; i < amount; i++) {
-      const ang = baseAng + randRange(-0.9, 0.9);
-      const spd = randRange(1.3, 3.1) * speedScale;
-      const maxLife = randRange(0.18, 0.32);
-      this.particles.push({
-        x: origin.x,
-        y: origin.y,
-        z: origin.z,
-        vx: Math.cos(ang) * spd,
-        vy: randRange(0.5, 1.8),
-        vz: Math.sin(ang) * spd,
-        life: maxLife,
-        maxLife,
-        size: randRange(0.022, 0.045),
-        color,
-        isBlood: false,
-      });
-    }
+    spawnParticlesFx(this.particles, origin, dir, color, amount, speedScale, this.headless);
   }
 
   private updateParticles(dt: number): void {
-    if (this.headless) return;
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.vy -= (p.isBlood ? 9.8 : 6.2) * dt;
-      p.x += p.vx * dt;
-      p.y = Math.max(0.02, p.y + p.vy * dt);
-      p.z += p.vz * dt;
-    }
-
-    for (let i = this.strikeTrails.length - 1; i >= 0; i--) {
-      this.strikeTrails[i].alpha -= dt * 4.2;
-      if (this.strikeTrails[i].alpha <= 0) {
-        this.strikeTrails.splice(i, 1);
-      }
-    }
+    stepParticlesAndTrails(this.particles, this.strikeTrails, dt, this.headless);
   }
 
   private triggerScreenShake(strength: number): void {
@@ -3402,12 +3334,14 @@ export class CageboundEngine {
       ragdoll: this.ragdoll,
       groundPosition: this.groundPosition,
       groundTopIsPlayer: this.groundTopIsPlayer,
+      groundTopPostured: false,
       groundTransitionFrom: this.groundTransitionFrom,
       groundTransitionTo: this.groundTransitionTo,
       groundTransitionProgress: transitionProgress,
       groundTransitionName: this.groundTransitionName,
       submissionAttackerIsPlayer: this.submissionAttackerIsPlayer,
       submissionProgress: this.submissionProgress,
+      submissionType: 'ARMBAR_MOUNT',
       heavyBagMode: this.heavyBagMode,
       bagState: { ...this.bagState },
       player: {
@@ -3500,12 +3434,17 @@ export class CageboundEngine {
       opponentBlitzing: this.oppBlitzTimer > 0,
       groundPosition: this.groundPosition,
       groundTopIsPlayer: this.groundTopIsPlayer,
+      groundTopPostured: false,
       groundProgress: this.groundProgress,
       groundTransitionName: this.groundTransitionName,
       groundTransitionProgress: transitionProgress,
       groundSkillCursor: this.groundSkillCursor,
       groundSkillZoneStart: this.groundSkillZoneStart,
       groundSkillZoneWidth: this.groundSkillZoneWidth,
+      groundSkillPerfectStart: this.groundSkillZoneStart + this.groundSkillZoneWidth * 0.35,
+      groundSkillPerfectWidth: this.groundSkillZoneWidth * 0.3,
+      groundStallProgress: clamp(this.groundStallTimer / 8.0, 0, 1),
+      groundSubCooldown: 0,
       submissionProgress: this.submissionProgress,
       submissionAttackerIsPlayer: this.submissionAttackerIsPlayer,
       takedownDefenseActive: this.takedownDefenseSkillActive,

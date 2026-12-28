@@ -55,6 +55,10 @@ export default function App() {
       setLastResult(res);
       setScreen('RESULT');
     };
+    return () => {
+      engine.onCareerUpdate = null;
+      engine.onResultReady = null;
+    };
   }, [engine]);
 
   const handleUpdateSettings = useCallback((next: GameSettings) => {
@@ -186,14 +190,12 @@ export default function App() {
     );
   }
 
-  if (screen === 'SETTINGS') {
+  if (screen === 'SETTINGS' && settingsReturnTo !== 'PAUSED') {
     return (
       <SettingsPanel
         settings={settings}
         onUpdate={handleUpdateSettings}
-        onOpenBenchmark={
-          settingsReturnTo === 'PAUSED' ? undefined : () => setScreen('BENCHMARK')
-        }
+        onOpenBenchmark={() => setScreen('BENCHMARK')}
         onClose={() => setScreen(settingsReturnTo)}
       />
     );
@@ -211,6 +213,8 @@ export default function App() {
     );
   }
 
+  const showSettingsOverlay = screen === 'SETTINGS' && settingsReturnTo === 'PAUSED';
+
   return (
     <div className="relative h-full w-full">
       <FightArena
@@ -218,12 +222,12 @@ export default function App() {
         settings={settings}
         onPause={handlePauseToggle}
         onExitToMenu={handleEndBoutToMenu}
-        isPaused={screen === 'PAUSED'}
+        isPaused={screen === 'PAUSED' || showSettingsOverlay}
       />
       {screen === 'PAUSED' && (
         <PauseModal
           onResume={() => {
-            engine.screen = 'FIGHT';
+            engine.resume();
             setScreen('FIGHT');
           }}
           onOpenSettings={() => {
@@ -232,6 +236,16 @@ export default function App() {
           }}
           onQuitToMenu={handleEndBoutToMenu}
         />
+      )}
+      {showSettingsOverlay && (
+        <div className="absolute inset-0 z-50">
+          <SettingsPanel
+            settings={settings}
+            onUpdate={handleUpdateSettings}
+            onOpenBenchmark={undefined}
+            onClose={() => setScreen('PAUSED')}
+          />
+        </div>
       )}
     </div>
   );

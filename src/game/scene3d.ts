@@ -10,7 +10,7 @@ import {
   updateFighterPose3D,
 } from './fighterRig3d';
 import { clamp, lerp } from './math';
-import { GameSettings, RenderPerformanceStats } from './types';
+import { GameSettings, KORagdollJoint, RenderPerformanceStats } from './types';
 
 const MAX_BLOOD_POOL = 36;
 const MAX_PARTICLES = 90;
@@ -56,9 +56,10 @@ export class CageboundScene3D {
   private cagePanelMats: THREE.MeshStandardMaterial[] = [];
   private cagePanelAngles: number[] = [];
 
-  private bloodPool: THREE.Mesh[] = [];
-  private particlePool: THREE.Mesh[] = [];
-  private trailPool: THREE.Mesh[] = [];
+  private bloodMesh!: THREE.InstancedMesh;
+  private particleMesh!: THREE.InstancedMesh;
+  private trailMesh!: THREE.InstancedMesh;
+  private tmpColor = new THREE.Color();
 
   private crowdMesh!: THREE.InstancedMesh;
   private crowdData: CrowdData[] = [];
@@ -70,7 +71,9 @@ export class CageboundScene3D {
   private koOrbitAngle = 0;
 
   // Frame-timing ring buffer for live telemetry & benchmarks
-  private frameHistoryMs: number[] = [];
+  private frameHistoryMs = new Float32Array(FRAME_HISTORY_MAX);
+  private frameHistoryHead = 0;
+  private frameHistoryCount = 0;
   private sortedFramesScratch: number[] = [];
 
   private onContextLostCb: (() => void) | null = null;
@@ -102,6 +105,7 @@ export class CageboundScene3D {
       } else {
         this.gpuRendererStr = String(probeGl.getParameter(probeGl.RENDERER) ?? 'WebGL2');
       }
+      probeGl.getExtension('WEBGL_lose_context')?.loseContext();
     }
 
     this.renderer = new THREE.WebGLRenderer({
@@ -183,20 +187,24 @@ export class CageboundScene3D {
   }
 
   public getPerformanceStats(simStepMs: number): RenderPerformanceStats {
-    const hist = this.frameHistoryMs;
-    const len = hist.length;
+    const len = this.frameHistoryCount;
     let avgMs = 16.67;
     let lastMs = 16.67;
     let onePctLowFps = 60;
+    const historyCopy = new Array<number>(len);
 
     if (len > 0) {
-      lastMs = hist[len - 1];
+      const start =
+        (this.frameHistoryHead - len + FRAME_HISTORY_MAX) % FRAME_HISTORY_MAX;
       let sum = 0;
       this.sortedFramesScratch.length = len;
       for (let i = 0; i < len; i++) {
-        sum += hist[i];
-        this.sortedFramesScratch[i] = hist[i];
+        const val = this.frameHistoryMs[(start + i) % FRAME_HISTORY_MAX];
+        historyCopy[i] = val;
+        sum += val;
+        this.sortedFramesScratch[i] = val;
       }
+      lastMs = historyCopy[len - 1];
       avgMs = sum / len;
       this.sortedFramesScratch.sort((a, b) => b - a);
       const tailCount = Math.max(1, Math.ceil(len * 0.05));
@@ -226,7 +234,7 @@ export class CageboundScene3D {
       textures: this.renderer.info.memory.textures,
       gpuRenderer: this.gpuRendererStr,
       jsHeapMb: perfMem ? Number((perfMem.usedJSHeapSize / 1048576).toFixed(1)) : null,
-      frameHistoryMs: hist.slice(),
+      frameHistoryMs: historyCopy,
     };
   }
 
@@ -852,54 +860,47 @@ export class CageboundScene3D {
   private buildFxPools(): void {
     // Blood Puddles (polygonOffset avoids Z-fighting with mat)
     const bloodGeo = new THREE.CircleGeometry(1, 14);
-    this.disposables.push(bloodGeo);
-    for (let i = 0; i < MAX_BLOOD_POOL; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: '#6b0f18',
-        transparent: true,
-        opacity: 0.5,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
-      this.disposables.push(mat);
-      const mesh = new THREE.Mesh(bloodGeo, mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.y = OCTAGON_FLOOR_Y + 0.004;
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.bloodPool.push(mesh);
-    }
+    const bloodMat = new THREE.MeshBasicMaterial({
+      color: '#6b0f18',
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    this.disposables.push(bloodGeo, bloodMat);
+    this.bloodMesh = new THREE.InstancedMesh(bloodGeo, bloodMat, MAX_BLOOD_POOL);
+    this.bloodMesh.count = 0;
+    this.bloodMesh.frustumCulled = false;
+    this.scene.add(this.bloodMesh);
 
     // Impact Sparks & Blood Droplets
     const partGeo = new THREE.SphereGeometry(1, 6, 6);
-    this.disposables.push(partGeo);
-    for (let i = 0; i < MAX_PARTICLES; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 1 });
-      this.disposables.push(mat);
-      const mesh = new THREE.Mesh(partGeo, mat);
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.particlePool.push(mesh);
-    }
+    const partMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.9,
+    });
+    this.disposables.push(partGeo, partMat);
+    this.particleMesh = new THREE.InstancedMesh(partGeo, partMat, MAX_PARTICLES);
+    this.particleMesh.count = 0;
+    this.particleMesh.frustumCulled = false;
+    this.scene.add(this.particleMesh);
 
     // Strike Trails
     const trailGeo = new THREE.SphereGeometry(1, 8, 6);
-    this.disposables.push(trailGeo);
-    for (let i = 0; i < MAX_TRAILS; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: '#ffffff',
-        transparent: true,
-        opacity: 0.4,
-        depthWrite: false,
-      });
-      this.disposables.push(mat);
-      const mesh = new THREE.Mesh(trailGeo, mat);
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.trailPool.push(mesh);
-    }
+    const trailMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.4,
+      depthWrite: false,
+    });
+    this.disposables.push(trailGeo, trailMat);
+    this.trailMesh = new THREE.InstancedMesh(trailGeo, trailMat, MAX_TRAILS);
+    this.trailMesh.count = 0;
+    this.trailMesh.frustumCulled = false;
+    this.scene.add(this.trailMesh);
   }
 
   private ensureFighterRigs(state: SimulationRenderState3D): void {
@@ -940,9 +941,10 @@ export class CageboundScene3D {
 
   public render(state: SimulationRenderState3D, timeSec: number, dt: number): void {
     const safeDtMs = clamp(dt * 1000, 1, 200);
-    this.frameHistoryMs.push(safeDtMs);
-    if (this.frameHistoryMs.length > FRAME_HISTORY_MAX) {
-      this.frameHistoryMs.shift();
+    this.frameHistoryMs[this.frameHistoryHead] = safeDtMs;
+    this.frameHistoryHead = (this.frameHistoryHead + 1) % FRAME_HISTORY_MAX;
+    if (this.frameHistoryCount < FRAME_HISTORY_MAX) {
+      this.frameHistoryCount++;
     }
 
     this.ensureFighterRigs(state);
@@ -1049,47 +1051,55 @@ export class CageboundScene3D {
     }
 
     // Update FX Pools (Blood stains, Particles, Strike trails)
-    for (let i = 0; i < MAX_BLOOD_POOL; i++) {
-      const m = this.bloodPool[i];
-      if (i < state.bloodStains.length) {
-        const s = state.bloodStains[i];
-        m.visible = true;
-        m.position.set(s.x, OCTAGON_FLOOR_Y + 0.004, s.z);
-        m.scale.setScalar(s.radius);
-        (m.material as THREE.MeshBasicMaterial).opacity = s.alpha;
-      } else {
-        m.visible = false;
-      }
+    const bloodCount = Math.min(state.bloodStains.length, MAX_BLOOD_POOL);
+    this.bloodMesh.count = bloodCount;
+    for (let i = 0; i < bloodCount; i++) {
+      const s = state.bloodStains[i];
+      this.dummy.position.set(s.x, OCTAGON_FLOOR_Y + 0.004, s.z);
+      this.dummy.rotation.set(-Math.PI / 2, 0, 0);
+      this.dummy.scale.setScalar(s.radius);
+      this.dummy.updateMatrix();
+      this.bloodMesh.setMatrixAt(i, this.dummy.matrix);
+      this.tmpColor.set('#6b0f18');
+      this.bloodMesh.setColorAt(i, this.tmpColor);
+    }
+    if (bloodCount > 0) {
+      this.bloodMesh.instanceMatrix.needsUpdate = true;
+      if (this.bloodMesh.instanceColor) this.bloodMesh.instanceColor.needsUpdate = true;
     }
 
-    for (let i = 0; i < MAX_PARTICLES; i++) {
-      const m = this.particlePool[i];
-      if (i < state.particles.length) {
-        const p = state.particles[i];
-        m.visible = true;
-        m.position.set(p.x, p.y, p.z);
-        m.scale.setScalar(p.size);
-        const mat = m.material as THREE.MeshBasicMaterial;
-        mat.color.set(p.color);
-        mat.opacity = clamp(p.life / Math.max(0.01, p.maxLife), 0, 1);
-      } else {
-        m.visible = false;
-      }
+    const partCount = Math.min(state.particles.length, MAX_PARTICLES);
+    this.particleMesh.count = partCount;
+    for (let i = 0; i < partCount; i++) {
+      const p = state.particles[i];
+      this.dummy.position.set(p.x, p.y, p.z);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.setScalar(p.size);
+      this.dummy.updateMatrix();
+      this.particleMesh.setMatrixAt(i, this.dummy.matrix);
+      this.tmpColor.set(p.color);
+      this.particleMesh.setColorAt(i, this.tmpColor);
+    }
+    if (partCount > 0) {
+      this.particleMesh.instanceMatrix.needsUpdate = true;
+      if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     }
 
-    for (let i = 0; i < MAX_TRAILS; i++) {
-      const m = this.trailPool[i];
-      if (i < state.strikeTrails.length) {
-        const t = state.strikeTrails[i];
-        m.visible = true;
-        m.position.set(t.x, t.y, t.z);
-        m.scale.setScalar(t.radius);
-        const mat = m.material as THREE.MeshBasicMaterial;
-        mat.color.set(t.color);
-        mat.opacity = clamp(t.alpha, 0, 1);
-      } else {
-        m.visible = false;
-      }
+    const trailCount = Math.min(state.strikeTrails.length, MAX_TRAILS);
+    this.trailMesh.count = trailCount;
+    for (let i = 0; i < trailCount; i++) {
+      const t = state.strikeTrails[i];
+      this.dummy.position.set(t.x, t.y, t.z);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.setScalar(t.radius);
+      this.dummy.updateMatrix();
+      this.trailMesh.setMatrixAt(i, this.dummy.matrix);
+      this.tmpColor.set(t.color);
+      this.trailMesh.setColorAt(i, this.tmpColor);
+    }
+    if (trailCount > 0) {
+      this.trailMesh.instanceMatrix.needsUpdate = true;
+      if (this.trailMesh.instanceColor) this.trailMesh.instanceColor.needsUpdate = true;
     }
 
     // Crowd reactive bounce
@@ -1156,9 +1166,9 @@ export class CageboundScene3D {
     if (
       (state.koPhase === 'FALL' || state.koPhase === 'SETTLE') &&
       state.ragdoll &&
-      state.ragdoll.points.length > 8
+      state.ragdoll.points.length > KORagdollJoint.PELVIS
     ) {
-      const pelvis = state.ragdoll.points[8];
+      const pelvis = state.ragdoll.points[KORagdollJoint.PELVIS];
       this.koOrbitAngle += dt * 0.48;
       const az = state.cameraAzimuth + this.koOrbitAngle;
       desiredLookX = pelvis.x;
