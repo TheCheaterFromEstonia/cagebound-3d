@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp } from './math';
-import { AttackName, GroundPosition, GroundTransitionName, Vec3 } from './types';
+import { AttackName, GroundPosition, GroundTransitionName, SubmissionType, Vec3 } from './types';
 
 export interface EulerPose {
   x: number;
@@ -45,6 +45,9 @@ export interface PoseEvalInput {
   takedownProgress?: number;
   groundPosition: GroundPosition;
   isGroundTop: boolean;
+  groundTopPostured?: boolean;
+  isSubmissionAttacker?: boolean;
+  submissionType?: SubmissionType;
   submissionProgress: number;
   groundTransitionFrom?: GroundPosition;
   groundTransitionTo?: GroundPosition;
@@ -610,157 +613,318 @@ function evaluateGroundStancePose(
   input: PoseEvalInput
 ): FighterPose3D {
   const pose = createStandingBaseline(0);
-  const breathe = Math.sin(input.timeSec * 3.4) * 0.028;
+  const breathe = Math.sin(input.timeSec * 3.4) * 0.024;
   const gnp = input.attackExtension;
+  const postured = input.groundTopPostured ?? (position !== 'CLOSED_GUARD');
+  const subType: SubmissionType = input.submissionType ?? 'ARMBAR_MOUNT';
+  const isSubAtk = input.isSubmissionAttacker ?? input.isGroundTop;
   const subPull =
-    Math.sin(input.timeSec * 12) * 0.045 * clamp(input.submissionProgress / 100, 0, 1);
+    Math.sin(input.timeSec * 11) * 0.035 * clamp(input.submissionProgress / 100, 0, 1);
+
+  // NOTE on facing convention:
+  // When TOP yaw = +PI/2, local +Z -> world +X (toward BOT's head), local +X -> world -Z.
+  // When BOT yaw = -PI/2, local +Z -> world -X (toward BOT's feet), local -Z -> world +X (BOT's head).
+  // Supine BOT sits at local bodyPos.z = +0.16 (world pelvis x=-0.16, chest x=+0.36, head x=+0.55).
+  // Kneeling TOP uses upperLeg.x + lowerLeg.x ≈ +1.57 so shins lie flat along the mat (y ≈ 0.08)
+  // instead of stabbing downward and causing floor-clearance to hoist the whole body into mid-air!
 
   if (position === 'SUBMISSION') {
-    if (input.isGroundTop) {
-      // Attacker perpendicular across chest, bridging hips back to hyperextend trapped arm
-      pose.bodyPos = { x: 0.28, y: 0.22, z: 0.05 };
-      pose.bodyRot = { x: -0.94 - subPull, y: 1.38, z: 0.12 };
-      pose.pelvisY = 0.12;
-      pose.pelvisRot = { x: 0, y: 0, z: 0 };
-      pose.torsoRot = { x: -0.35 - subPull, y: 0, z: 0 };
-      pose.leadUpperArm = { x: -1.35, y: -0.2, z: -0.25 };
-      pose.leadLowerArm = { x: -1.2, y: 0, z: 0 };
-      pose.rearUpperArm = { x: -1.35, y: 0.2, z: 0.25 };
-      pose.rearLowerArm = { x: -1.2, y: 0, z: 0 };
-      pose.leadUpperLeg = { x: -1.26, y: 0.16, z: 0.12 };
-      pose.leadLowerLeg = { x: 1.48, y: 0, z: 0 };
-      pose.rearUpperLeg = { x: -1.16, y: -0.16, z: -0.12 };
-      pose.rearLowerLeg = { x: 1.42, y: 0, z: 0 };
-    } else {
-      // Defender supine fighting hands cleanly on mat
-      pose.bodyPos = { x: -0.06, y: 0.16, z: -0.16 };
-      pose.bodyRot = { x: -Math.PI * 0.48, y: 0, z: 0.24 + subPull };
+    if (subType === 'TRIANGLE_GUARD') {
+      if (!input.isGroundTop) {
+        // Bottom attacker stays supine ON the mat, hips lifted, legs high around top's neck/shoulder!
+        pose.bodyPos = { x: 0, y: 0.14, z: 0.12 };
+        pose.bodyRot = { x: -Math.PI * 0.44, y: 0, z: 0 };
+        pose.pelvisY = 0;
+        pose.pelvisRot = { x: 0, y: 0, z: 0 };
+        pose.torsoRot = { x: 0.34 + breathe, y: 0, z: 0 };
+        pose.headRot = { x: 0.38, y: 0, z: 0 };
+        // Legs clamped high forming a triangle figure-4 over top's shoulders
+        pose.leadUpperLeg = { x: -1.58 - subPull, y: -0.22, z: 0.34 };
+        pose.leadLowerLeg = { x: 1.52, y: 0, z: 0 };
+        pose.rearUpperLeg = { x: -1.42 + subPull * 0.5, y: 0.28, z: -0.44 };
+        pose.rearLowerLeg = { x: 1.88, y: 0, z: 0 };
+        // Both hands pull down on opponent's head/shin
+        pose.leadUpperArm = { x: -1.58, y: -0.18, z: -0.16 };
+        pose.leadLowerArm = { x: -1.15 - subPull, y: 0, z: 0 };
+        pose.rearUpperArm = { x: -1.52, y: 0.18, z: 0.16 };
+        pose.rearLowerArm = { x: -1.25 - subPull, y: 0, z: 0 };
+      } else {
+        // Top defender stays kneeling ON the mat, posture trapped forward inside the triangle!
+        pose.bodyPos = { x: 0, y: 0, z: -0.5 };
+        pose.bodyRot = { x: 0, y: 0, z: 0 };
+        pose.pelvisY = 0.44;
+        pose.pelvisRot = { x: 0, y: 0, z: 0 };
+        pose.torsoRot = { x: 1.08 + breathe + subPull, y: 0, z: 0 };
+        pose.headRot = { x: -0.28, y: 0, z: 0 };
+        pose.leadUpperLeg = { x: -0.58, y: 0, z: 0.36 };
+        pose.leadLowerLeg = { x: 2.15, y: 0, z: 0 };
+        pose.rearUpperLeg = { x: -0.58, y: 0, z: -0.36 };
+        pose.rearLowerLeg = { x: 2.15, y: 0, z: 0 };
+        // One arm trapped inside, one bracing against mat/thigh
+        pose.leadUpperArm = { x: -1.12, y: 0.18, z: 0.18 };
+        pose.leadLowerArm = { x: -0.65, y: 0, z: 0 };
+        pose.rearUpperArm = { x: -1.45, y: -0.24, z: -0.24 };
+        pose.rearLowerArm = { x: -1.2, y: 0, z: 0 };
+      }
+      return pose;
+    }
+
+    if (subType === 'KIMURA_SIDE') {
+      if (input.isGroundTop) {
+        // Top attacker kneels low & perpendicular beside defender's shoulder, knees flat ON mat
+        pose.bodyPos = { x: 0.44, y: 0, z: 0.32 };
+        pose.bodyRot = { x: 0, y: -Math.PI * 0.5, z: 0 };
+        pose.pelvisY = 0.42;
+        pose.pelvisRot = { x: 0, y: 0, z: 0 };
+        pose.torsoRot = { x: 0.96 + breathe - subPull * 0.6, y: 0.12, z: 0 };
+        pose.headRot = { x: -0.32, y: 0, z: 0 };
+        pose.leadUpperLeg = { x: -0.58, y: 0, z: 0.38 };
+        pose.leadLowerLeg = { x: 2.15, y: 0, z: 0 };
+        pose.rearUpperLeg = { x: -0.58, y: 0, z: -0.38 };
+        pose.rearLowerLeg = { x: 2.15, y: 0, z: 0 };
+        // Figure-4 double-arm grip wrenching trapped wrist
+        pose.leadUpperArm = { x: -1.12, y: 0.25, z: 0.18 };
+        pose.leadLowerArm = { x: -1.42, y: 0, z: 0 };
+        pose.rearUpperArm = { x: -1.24 - subPull, y: -0.22, z: -0.18 };
+        pose.rearLowerArm = { x: -1.35, y: 0, z: 0 };
+      } else {
+        // Bottom defender supine on mat, right arm pinned out sideways
+        pose.bodyPos = { x: 0, y: 0.13, z: 0.16 };
+        pose.bodyRot = { x: -Math.PI * 0.48, y: 0, z: 0.12 + subPull };
+        pose.pelvisY = 0;
+        pose.pelvisRot = { x: 0, y: 0, z: 0 };
+        pose.torsoRot = { x: 0.1, y: -0.12, z: 0 };
+        pose.headRot = { x: 0.18, y: 0.28, z: 0 };
+        pose.leadUpperLeg = { x: -0.78, y: 0, z: 0.22 };
+        pose.leadLowerLeg = { x: 1.38, y: 0, z: 0 };
+        pose.rearUpperLeg = { x: -0.64, y: 0, z: -0.22 };
+        pose.rearLowerLeg = { x: 1.24, y: 0, z: 0 };
+        pose.rearUpperArm = { x: -1.35, y: 0.85, z: -0.62 };
+        pose.rearLowerArm = { x: -1.38, y: 0, z: 0 };
+        pose.leadUpperArm = { x: -1.42, y: -0.35, z: -0.18 };
+        pose.leadLowerArm = { x: -1.62, y: 0, z: 0 };
+      }
+      return pose;
+    }
+
+    if (subType === 'ARMBAR_BOTTOM') {
+      if (!input.isGroundTop) {
+        // Bottom attacker pivoted laterally ON the mat, legs clamping across top's chest/face!
+        pose.bodyPos = { x: -0.1, y: 0.14, z: 0.12 };
+        pose.bodyRot = { x: -Math.PI * 0.46, y: 0.55, z: 0.16 };
+        pose.pelvisY = 0;
+        pose.pelvisRot = { x: 0, y: 0, z: 0 };
+        pose.torsoRot = { x: 0.22 + breathe, y: 0.12, z: 0 };
+        pose.headRot = { x: 0.24, y: 0, z: 0 };
+        pose.leadUpperLeg = { x: -1.52 - subPull, y: -0.16, z: 0.28 };
+        pose.leadLowerLeg = { x: 1.32, y: 0, z: 0 };
+        pose.rearUpperLeg = { x: -1.44, y: 0.12, z: -0.24 };
+        pose.rearLowerLeg = { x: 1.48, y: 0, z: 0 };
+        pose.leadUpperArm = { x: -1.55, y: -0.2, z: 0.1 };
+        pose.leadLowerArm = { x: -1.05 - subPull, y: 0, z: 0 };
+        pose.rearUpperArm = { x: -1.55, y: 0.2, z: -0.1 };
+        pose.rearLowerArm = { x: -1.05 - subPull, y: 0, z: 0 };
+      } else {
+        // Top defender kneeling ON the mat trying to stack out of the armbar
+        pose.bodyPos = { x: 0, y: 0, z: -0.18 };
+        pose.bodyRot = { x: 0, y: 0, z: 0 };
+        pose.pelvisY = 0.44;
+        pose.pelvisRot = { x: 0, y: 0, z: 0 };
+        pose.torsoRot = { x: 0.88 + breathe, y: -0.12, z: 0 };
+        pose.headRot = { x: -0.22, y: 0, z: 0 };
+        pose.leadUpperLeg = { x: -0.52, y: 0, z: 0.44 };
+        pose.leadLowerLeg = { x: 2.09, y: 0, z: 0 };
+        pose.rearUpperLeg = { x: -0.52, y: 0, z: -0.44 };
+        pose.rearLowerLeg = { x: 2.09, y: 0, z: 0 };
+        // Trapped lead arm extended down into bottom's hips
+        pose.leadUpperArm = { x: -1.62, y: 0, z: 0.08 };
+        pose.leadLowerArm = { x: -0.18, y: 0, z: 0 };
+        pose.rearUpperArm = { x: -1.48, y: -0.25, z: -0.18 };
+        pose.rearLowerArm = { x: -1.25, y: 0, z: 0 };
+      }
+      return pose;
+    }
+
+    // Default: ARMBAR_MOUNT (Classic top armbar: attacker seated GROUNDED perpendicular to defender!)
+    if (isSubAtk) {
+      // Keep bodyRot.x = 0 and pelvisRot.x = 0 so butt sits flat ON the mat (y ≈ 0.14)!
+      // Put lean-back on torsoRot and tuck knees naturally with feet resting on the canvas.
+      pose.bodyPos = { x: 0.36, y: 0.14, z: 0.34 };
+      pose.bodyRot = { x: 0, y: -Math.PI * 0.5, z: 0 };
       pose.pelvisY = 0;
       pose.pelvisRot = { x: 0, y: 0, z: 0 };
-      pose.torsoRot = { x: 0.28, y: 0.2, z: 0 };
-      pose.leadUpperArm = { x: -1.78, y: -0.22, z: 0 };
-      pose.leadLowerArm = { x: -0.42, y: 0, z: 0 };
-      pose.rearUpperArm = { x: -1.55, y: 0.35, z: 0 };
-      pose.rearLowerArm = { x: -1.35, y: 0, z: 0 };
-      pose.leadUpperLeg = { x: -0.45, y: 0, z: 0.24 };
-      pose.leadLowerLeg = { x: 0.72, y: 0, z: 0 };
-      pose.rearUpperLeg = { x: -0.45, y: 0, z: -0.24 };
-      pose.rearLowerLeg = { x: 0.72, y: 0, z: 0 };
+      pose.torsoRot = { x: -0.46 - subPull * 0.6, y: 0, z: 0 };
+      pose.headRot = { x: 0.42, y: 0, z: 0 };
+      // Seated bent knees hugging defender's head/shoulder with feet planted firmly ON the mat
+      pose.leadUpperLeg = { x: -2.16, y: -0.14, z: 0.18 };
+      pose.leadLowerLeg = { x: 1.24, y: 0, z: 0 };
+      pose.rearUpperLeg = { x: -2.16, y: 0.14, z: -0.18 };
+      pose.rearLowerLeg = { x: 1.24, y: 0, z: 0 };
+      // Both hands pulling trapped wrist cleanly to chest
+      pose.leadUpperArm = { x: -1.32, y: -0.18, z: -0.14 };
+      pose.leadLowerArm = { x: -1.05, y: 0, z: 0 };
+      pose.rearUpperArm = { x: -1.32, y: 0.18, z: 0.14 };
+      pose.rearLowerArm = { x: -1.05, y: 0, z: 0 };
+    } else {
+      // Defender supine flat on mat with trapped arm raised straight up toward attacker's hips
+      pose.bodyPos = { x: 0, y: 0.13, z: 0.16 };
+      pose.bodyRot = { x: -Math.PI * 0.48, y: 0, z: 0.08 + subPull };
+      pose.pelvisY = 0;
+      pose.pelvisRot = { x: 0, y: 0, z: 0 };
+      pose.torsoRot = { x: 0.1, y: 0.08, z: 0 };
+      pose.headRot = { x: 0.14, y: -0.2, z: 0 };
+      pose.leadUpperLeg = { x: -0.78, y: 0, z: 0.24 };
+      pose.leadLowerLeg = { x: 1.38, y: 0, z: 0 };
+      pose.rearUpperLeg = { x: -0.78, y: 0, z: -0.24 };
+      pose.rearLowerLeg = { x: 1.38, y: 0, z: 0 };
+      pose.rearUpperArm = { x: -1.55, y: 0.25, z: -0.45 };
+      pose.rearLowerArm = { x: -0.22, y: 0, z: 0 };
+      pose.leadUpperArm = { x: -1.48, y: -0.35, z: -0.16 };
+      pose.leadLowerArm = { x: -1.25, y: 0, z: 0 };
     }
     return pose;
   }
 
   if (!input.isGroundTop) {
-    // Bottom Fighter (supine shoulder blades & hips cleanly above y = 0 mat)
+    // Bottom Fighter (supine hips & shoulder blades resting cleanly on y = 0 mat)
     pose.pelvisY = 0;
     pose.pelvisRot = { x: 0, y: 0, z: 0 };
 
     if (position === 'CLOSED_GUARD') {
-      pose.bodyPos = { x: 0, y: 0.16, z: -0.26 };
-      pose.bodyRot = { x: -Math.PI * 0.42, y: 0, z: 0 };
-      pose.torsoRot = { x: 0.28 + breathe, y: 0, z: 0 };
-      pose.headRot = { x: 0.32, y: 0, z: 0 };
-      pose.leadUpperLeg = { x: -1.32, y: -0.32, z: 0.54 };
-      pose.leadLowerLeg = { x: 1.72, y: 0, z: 0 };
-      pose.rearUpperLeg = { x: -1.32, y: 0.32, z: -0.54 };
-      pose.rearLowerLeg = { x: 1.72, y: 0, z: 0 };
+      pose.bodyPos = { x: 0, y: 0.14, z: 0.14 };
+      pose.bodyRot = { x: -Math.PI * 0.46, y: 0, z: 0 };
+      pose.torsoRot = { x: 0.22 + breathe, y: 0, z: 0 };
+      pose.headRot = { x: 0.28, y: 0, z: 0 };
+      // Knees wrapped OUTSIDE top fighter's waist, feet locked behind back
+      pose.leadUpperLeg = { x: -1.22, y: -0.32, z: 0.56 };
+      pose.leadLowerLeg = { x: 1.62, y: 0, z: 0 };
+      pose.rearUpperLeg = { x: -1.22, y: 0.32, z: -0.56 };
+      pose.rearLowerLeg = { x: 1.62, y: 0, z: 0 };
     } else if (position === 'HALF_GUARD') {
-      pose.bodyPos = { x: -0.16, y: 0.18, z: -0.18 };
-      pose.bodyRot = { x: -Math.PI * 0.44, y: 0.24, z: 0.56 };
-      pose.torsoRot = { x: 0.22 + breathe, y: -0.18, z: 0 };
-      pose.headRot = { x: 0.26, y: 0, z: 0 };
-      pose.leadUpperLeg = { x: -1.16, y: -0.16, z: 0.22 };
+      pose.bodyPos = { x: 0.04, y: 0.14, z: 0.16 };
+      pose.bodyRot = { x: -Math.PI * 0.47, y: 0.12, z: 0.28 };
+      pose.torsoRot = { x: 0.14 + breathe, y: -0.14, z: 0 };
+      pose.headRot = { x: 0.2, y: 0, z: 0 };
+      pose.leadUpperLeg = { x: -1.08, y: -0.16, z: 0.26 };
       pose.leadLowerLeg = { x: 1.48, y: 0, z: 0 };
-      pose.rearUpperLeg = { x: -0.42, y: 0, z: -0.16 };
-      pose.rearLowerLeg = { x: 0.62, y: 0, z: 0 };
+      pose.rearUpperLeg = { x: -0.68, y: 0, z: -0.18 };
+      pose.rearLowerLeg = { x: 1.24, y: 0, z: 0 };
     } else if (position === 'SIDE_CONTROL') {
-      pose.bodyPos = { x: -0.08, y: 0.16, z: -0.16 };
-      pose.bodyRot = { x: -Math.PI * 0.48, y: 0, z: 0.36 };
-      pose.torsoRot = { x: 0.14 + breathe, y: -0.28, z: 0 };
-      pose.headRot = { x: 0.16, y: -0.35, z: 0 };
-      pose.leadUpperLeg = { x: -0.62, y: -0.12, z: 0.22 };
-      pose.leadLowerLeg = { x: 1.08, y: 0, z: 0 };
-      pose.rearUpperLeg = { x: -0.44, y: 0.08, z: -0.2 };
-      pose.rearLowerLeg = { x: 0.92, y: 0, z: 0 };
+      pose.bodyPos = { x: 0, y: 0.13, z: 0.16 };
+      pose.bodyRot = { x: -Math.PI * 0.48, y: 0, z: 0.18 };
+      pose.torsoRot = { x: 0.1 + breathe, y: -0.2, z: 0 };
+      pose.headRot = { x: 0.16, y: -0.32, z: 0 };
+      pose.leadUpperLeg = { x: -0.82, y: -0.1, z: 0.24 };
+      pose.leadLowerLeg = { x: 1.42, y: 0, z: 0 };
+      pose.rearUpperLeg = { x: -0.68, y: 0.08, z: -0.22 };
+      pose.rearLowerLeg = { x: 1.28, y: 0, z: 0 };
     } else {
-      // FULL MOUNT bottom: knees slightly bent up toward hips so feet sit ON the mat instead of clipping
-      pose.bodyPos = { x: 0, y: 0.15, z: -0.1 };
+      // FULL MOUNT bottom: hips flat on mat, bent knees with heels planted cleanly on mat
+      pose.bodyPos = { x: 0, y: 0.13, z: 0.16 };
       pose.bodyRot = { x: -Math.PI * 0.48, y: 0, z: 0 };
-      pose.torsoRot = { x: 0.1 + breathe, y: 0, z: 0 };
-      pose.headRot = { x: 0.16, y: 0, z: 0 };
-      pose.leadUpperLeg = { x: -0.42, y: 0, z: 0.26 };
-      pose.leadLowerLeg = { x: 0.72, y: 0, z: 0 };
-      pose.rearUpperLeg = { x: -0.42, y: 0, z: -0.26 };
-      pose.rearLowerLeg = { x: 0.72, y: 0, z: 0 };
+      pose.torsoRot = { x: 0.08 + breathe, y: 0, z: 0 };
+      pose.headRot = { x: 0.14, y: 0, z: 0 };
+      pose.leadUpperLeg = { x: -0.84, y: 0, z: 0.24 };
+      pose.leadLowerLeg = { x: 1.42, y: 0, z: 0 };
+      pose.rearUpperLeg = { x: -0.84, y: 0, z: -0.24 };
+      pose.rearLowerLeg = { x: 1.42, y: 0, z: 0 };
     }
 
     if (position === 'SIDE_CONTROL' && !input.isGuarding) {
-      pose.leadUpperArm = { x: -1.24, y: -0.52, z: -0.28 };
-      pose.leadLowerArm = { x: -1.62, y: 0, z: 0 };
-      pose.rearUpperArm = { x: -0.94, y: 0.25, z: 0.32 };
-      pose.rearLowerArm = { x: -1.48, y: 0, z: 0 };
+      // Tight defensive frames across top fighter's neck/hip
+      pose.leadUpperArm = { x: -1.32, y: -0.45, z: -0.24 };
+      pose.leadLowerArm = { x: -1.65, y: 0, z: 0 };
+      pose.rearUpperArm = { x: -1.04, y: 0.22, z: 0.28 };
+      pose.rearLowerArm = { x: -1.52, y: 0, z: 0 };
     } else {
-      const gBoost = input.isGuarding ? 0.34 : 0;
-      pose.leadUpperArm = { x: -1.48 - gBoost, y: -0.2, z: -0.14 };
+      const gBoost = input.isGuarding ? 0.32 : 0;
+      pose.leadUpperArm = { x: -1.48 - gBoost, y: -0.18, z: -0.14 };
       pose.leadLowerArm = { x: -1.72, y: 0, z: 0 };
-      pose.rearUpperArm = { x: -1.48 - gBoost, y: 0.2, z: 0.14 };
+      pose.rearUpperArm = { x: -1.48 - gBoost, y: 0.18, z: 0.14 };
       pose.rearLowerArm = { x: -1.72, y: 0, z: 0 };
     }
     return pose;
   }
 
-  // Top Fighter
-  pose.pelvisY = 0.44;
+  // Top Fighter (kneeling cleanly WITH shins horizontal back along mat -> zero floating!)
+  pose.bodyRot = { x: 0, y: 0, z: 0 };
   pose.pelvisRot = { x: 0, y: 0, z: 0 };
 
   if (position === 'CLOSED_GUARD') {
-    pose.bodyPos = { x: 0, y: 0.16, z: 0.52 };
-    pose.bodyRot = { x: 0, y: 0, z: 0 };
-    pose.torsoRot = { x: 0.65 + breathe - gnp * 0.22, y: gnp * 0.28, z: 0 };
-    pose.headRot = { x: -0.28, y: 0, z: 0 };
-    pose.leadUpperLeg = { x: -1.18, y: -0.16, z: 0.32 };
-    pose.leadLowerLeg = { x: 1.88, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -1.18, y: 0.16, z: -0.32 };
-    pose.rearLowerLeg = { x: 1.88, y: 0, z: 0 };
+    // Kneeling between bottom's legs at x = -0.48 facing +X (toward bottom's head!)
+    pose.bodyPos = { x: 0, y: 0, z: -0.48 };
+    pose.pelvisY = 0.44;
+    if (postured) {
+      pose.torsoRot = { x: 0.28 + breathe - gnp * 0.16, y: gnp * 0.24, z: 0 };
+      pose.headRot = { x: 0.08, y: 0, z: 0 };
+    } else {
+      // Posture broken: pinned low forward over bottom's chest
+      pose.torsoRot = { x: 1.06 + breathe - gnp * 0.12, y: gnp * 0.2, z: 0 };
+      pose.headRot = { x: -0.32, y: 0, z: 0 };
+    }
+    pose.leadUpperLeg = { x: -0.58, y: 0, z: 0.34 };
+    pose.leadLowerLeg = { x: 2.15, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: -0.58, y: 0, z: -0.34 };
+    pose.rearLowerLeg = { x: 2.15, y: 0, z: 0 };
   } else if (position === 'HALF_GUARD') {
-    pose.bodyPos = { x: 0.28, y: 0.17, z: 0.24 };
-    pose.bodyRot = { x: 0.14, y: -0.48, z: -0.18 };
-    pose.torsoRot = { x: 0.85 + breathe - gnp * 0.2, y: 0.22 + gnp * 0.25, z: 0 };
+    // Offset laterally on bottom's right hip, heavy chest pressure
+    pose.bodyPos = { x: 0.26, y: 0, z: -0.14 };
+    pose.bodyRot = { x: 0, y: -0.46, z: 0 };
+    pose.pelvisY = 0.42;
+    pose.torsoRot = { x: 0.98 + breathe - gnp * 0.18, y: 0.16 + gnp * 0.22, z: 0 };
     pose.headRot = { x: -0.32, y: 0, z: 0 };
-    pose.leadUpperLeg = { x: -0.98, y: -0.1, z: 0.34 };
-    pose.leadLowerLeg = { x: 1.72, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -0.52, y: 0.25, z: -0.38 };
-    pose.rearLowerLeg = { x: 1.24, y: 0, z: 0 };
+    pose.leadUpperLeg = { x: -0.58, y: 0, z: 0.36 };
+    pose.leadLowerLeg = { x: 2.15, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: -0.44, y: 0.12, z: -0.42 };
+    pose.rearLowerLeg = { x: 2.01, y: 0, z: 0 };
   } else if (position === 'SIDE_CONTROL') {
-    pose.bodyPos = { x: 0.42, y: 0.18, z: -0.02 };
-    pose.bodyRot = { x: 0.3, y: -1.48, z: -0.12 };
-    pose.pelvisY = 0.28;
-    pose.torsoRot = { x: 0.7 + breathe - gnp * 0.22, y: gnp * 0.32, z: 0 };
-    pose.headRot = { x: -0.36, y: 0.2, z: 0 };
-    pose.leadUpperLeg = { x: -1.04, y: -0.22, z: 0.3 };
-    pose.leadLowerLeg = { x: 1.72, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -0.32, y: 0.18, z: -0.34 };
-    pose.rearLowerLeg = { x: 0.72, y: 0, z: 0 };
+    // Low, tight UFC Side Control calibrated to actual mesh radii (chest-to-chest gap ~+0.04m,
+    // zero interpenetration, hips dropped low beside bottom's ribs, sprawled legs flat on mat).
+    pose.bodyPos = { x: 0.56, y: 0.16, z: 0.3 };
+    pose.bodyRot = { x: 0, y: -Math.PI * 0.5, z: 0 };
+    pose.pelvisY = 0.12;
+    pose.pelvisRot = { x: 0, y: 0, z: 0 };
+    pose.torsoRot = { x: 1.18 + breathe - gnp * 0.3, y: gnp * 0.24, z: 0 };
+    pose.headRot = { x: -0.45, y: 0.22, z: 0 };
+    // Wide sprawled knees & shins angled cleanly to rest ON the mat behind low hips
+    pose.leadUpperLeg = { x: 1.24, y: -0.22, z: 0.56 };
+    pose.leadLowerLeg = { x: 0.36, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: 1.2, y: 0.24, z: -0.48 };
+    pose.rearLowerLeg = { x: 0.38, y: 0, z: 0 };
   } else {
-    pose.bodyPos = { x: 0, y: 0.26, z: 0.04 };
-    pose.bodyRot = { x: 0, y: 0, z: 0 };
-    pose.torsoRot = { x: 0.28 + breathe + gnp * 0.24, y: gnp * 0.35, z: 0 };
-    pose.headRot = { x: -0.12, y: 0, z: 0 };
-    pose.leadUpperLeg = { x: -1.26, y: -0.22, z: 0.42 };
-    pose.leadLowerLeg = { x: 1.92, y: 0, z: 0 };
-    pose.rearUpperLeg = { x: -1.26, y: 0.22, z: -0.42 };
-    pose.rearLowerLeg = { x: 1.92, y: 0, z: 0 };
+    // FULL MOUNT: straddling bottom's hips/stomach with wide knees flat ON the mat!
+    pose.bodyPos = { x: 0, y: 0, z: postured ? 0.06 : -0.06 };
+    pose.pelvisY = 0.43;
+    if (postured) {
+      // HIGH MOUNT: tall posture ready to rain down KO ground-and-pound
+      pose.torsoRot = { x: 0.24 + breathe + gnp * 0.24, y: gnp * 0.3, z: 0 };
+      pose.headRot = { x: 0.1, y: 0, z: 0 };
+    } else {
+      // LOW MOUNT: tight grapevine/chest-to-chest control
+      pose.torsoRot = { x: 1.08 + breathe + gnp * 0.14, y: gnp * 0.2, z: 0 };
+      pose.headRot = { x: -0.32, y: 0, z: 0 };
+    }
+    pose.leadUpperLeg = { x: -0.42, y: 0, z: 0.48 };
+    pose.leadLowerLeg = { x: 1.99, y: 0, z: 0 };
+    pose.rearUpperLeg = { x: -0.42, y: 0, z: -0.48 };
+    pose.rearLowerLeg = { x: 1.99, y: 0, z: 0 };
   }
 
   if (position === 'SIDE_CONTROL' && gnp < 0.05) {
-    pose.leadUpperArm = { x: -1.35, y: 0.55, z: 0.32 };
-    pose.leadLowerArm = { x: -1.65, y: 0, z: 0 };
-    pose.rearUpperArm = { x: -1.18, y: -0.45, z: -0.28 };
-    pose.rearLowerArm = { x: -1.45, y: 0, z: 0 };
+    // Crossface + far-side underhook framing outside defender's head and far ribs
+    pose.leadUpperArm = { x: -1.16, y: -0.18, z: -0.22 };
+    pose.leadLowerArm = { x: -1.32, y: 0, z: 0 };
+    pose.rearUpperArm = { x: -1.14, y: 0.18, z: 0.22 };
+    pose.rearLowerArm = { x: -1.28, y: 0, z: 0 };
+  } else if (position === 'CLOSED_GUARD' && !postured && gnp < 0.05) {
+    pose.leadUpperArm = { x: -1.35, y: 0.22, z: 0.24 };
+    pose.leadLowerArm = { x: -1.52, y: 0, z: 0 };
+    pose.rearUpperArm = { x: -1.35, y: -0.22, z: -0.24 };
+    pose.rearLowerArm = { x: -1.52, y: 0, z: 0 };
   } else {
-    pose.leadUpperArm = { x: -1.1 - gnp * 0.48, y: 0, z: 0.16 };
+    pose.leadUpperArm = { x: -1.08 - gnp * 0.48, y: 0, z: 0.16 };
     pose.leadLowerArm = { x: lerp(-1.25, -0.22, gnp * 0.75), y: 0, z: 0 };
-    pose.rearUpperArm = { x: -1.15 - gnp * 0.8, y: 0, z: -0.16 };
+    pose.rearUpperArm = { x: -1.12 - gnp * 0.8, y: 0, z: -0.16 };
     pose.rearLowerArm = { x: lerp(-1.3, -0.08, gnp), y: 0, z: 0 };
   }
 
@@ -896,13 +1060,10 @@ function applyGroundTransitionChoreography(
     }
     case 'SUBMISSION_ENTRY': {
       if (isTop) {
-        pose.pelvisY += 0.22 * arc;
-        pose.bodyPos.y += 0.16 * arc;
-        pose.bodyPos.x += 0.18 * arc;
-        pose.leadUpperLeg.x -= 0.7 * arc;
-        pose.leadUpperLeg.z += 0.3 * arc;
+        pose.bodyPos.y += 0.06 * arc;
+        pose.leadUpperLeg.x -= 0.28 * arc;
       } else {
-        pose.bodyPos.y += 0.1 * arc;
+        pose.bodyPos.y += 0.04 * arc;
       }
       break;
     }

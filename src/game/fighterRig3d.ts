@@ -17,6 +17,7 @@ import {
   GroundTransitionName,
   KORagdollJoint,
   RagdollState3D,
+  SubmissionType,
 } from './types';
 
 // Pre-allocated scratch objects to eliminate per-frame GC churn
@@ -1015,7 +1016,9 @@ export function updateFighterPose3D(
   groundTransitionFrom: GroundPosition = 'STANDING',
   groundTransitionTo: GroundPosition = groundPosition,
   groundTransitionProgress = 1,
-  groundTransitionName: GroundTransitionName = 'NONE'
+  groundTransitionName: GroundTransitionName = 'NONE',
+  groundTopPostured = false,
+  submissionType: SubmissionType = 'ARMBAR_MOUNT'
 ): void {
   rig.root.visible = true;
   if (rig.headGroup.parent !== rig.torsoGroup) {
@@ -1042,10 +1045,9 @@ export function updateFighterPose3D(
     rig.cuts[i].visible = state.cutCount > i;
   }
 
-  const isGroundTop =
-    groundPosition === 'SUBMISSION'
-      ? isPlayer === submissionAttackerIsPlayer
-      : isPlayer === groundTopIsPlayer;
+  // Always preserve true top vs bottom role — even during bottom-guard submissions!
+  const isGroundTop = isPlayer === groundTopIsPlayer;
+  const isSubmissionAttacker = isPlayer === submissionAttackerIsPlayer;
 
   const pose = evaluateFighterPose3D({
     velocityX: state.velocity.x,
@@ -1065,6 +1067,9 @@ export function updateFighterPose3D(
     takedownProgress: state.takedownProgress,
     groundPosition,
     isGroundTop,
+    groundTopPostured,
+    isSubmissionAttacker,
+    submissionType,
     submissionProgress,
     groundTransitionFrom,
     groundTransitionTo,

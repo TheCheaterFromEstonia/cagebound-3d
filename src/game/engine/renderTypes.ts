@@ -12,6 +12,7 @@ import type {
   RagdollState3D,
   ScreenState,
   StrikeTrail3D,
+  SubmissionType,
   Vec3,
 } from '../types';
 
@@ -47,11 +48,13 @@ export interface SimulationRenderState3D {
   ragdoll: RagdollState3D | null;
   groundPosition: GroundPosition;
   groundTopIsPlayer: boolean;
+  groundTopPostured: boolean;
   groundTransitionFrom: GroundPosition;
   groundTransitionTo: GroundPosition;
   groundTransitionProgress: number;
   groundTransitionName: GroundTransitionName;
   submissionAttackerIsPlayer: boolean;
+  submissionType: SubmissionType;
   submissionProgress: number;
   heavyBagMode: boolean;
   bagState: HeavyBagState;

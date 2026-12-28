@@ -14,6 +14,6 @@ export function effectiveRoundScore(roundStats: BoutStats, judgeIndex: number): 
     roundStats.counterHits * JUDGE_COUNTER_WEIGHTS[judgeIndex] +
     roundStats.rocks * 2.5 +
     roundStats.guardBreaks * 1.1 +
-    roundStats.takedownsLanded * 1.4
+    roundStats.takedownsLanded * 5.0
   );
 }

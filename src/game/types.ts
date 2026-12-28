@@ -26,6 +26,12 @@ export type GroundPosition =
   | 'MOUNT'
   | 'SUBMISSION';
 
+export type SubmissionType =
+  | 'ARMBAR_MOUNT'
+  | 'KIMURA_SIDE'
+  | 'TRIANGLE_GUARD'
+  | 'ARMBAR_BOTTOM';
+
 export type GroundTransitionName =
   | 'NONE'
   | 'DOUBLE_LEG_SLAM'
@@ -310,12 +316,17 @@ export interface HudSnapshot {
   opponentBlitzing: boolean;
   groundPosition: GroundPosition;
   groundTopIsPlayer: boolean;
+  groundTopPostured: boolean;
   groundProgress: number;
   groundTransitionName: GroundTransitionName;
   groundTransitionProgress: number;
   groundSkillCursor: number;
   groundSkillZoneStart: number;
   groundSkillZoneWidth: number;
+  groundSkillPerfectStart: number;
+  groundSkillPerfectWidth: number;
+  groundStallProgress: number;
+  groundSubCooldown: number;
   submissionProgress: number;
   submissionAttackerIsPlayer: boolean;
   takedownDefenseActive: boolean;

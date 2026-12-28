@@ -100,15 +100,38 @@ export const FightHud: React.FC<FightHudProps> = ({
       : '';
 
   const canAttemptSub =
-    (hud.groundTopIsPlayer &&
+    hud.groundSubCooldown <= 0 &&
+    ((hud.groundTopIsPlayer &&
       (hud.groundPosition === 'MOUNT' ||
         hud.groundPosition === 'SIDE_CONTROL' ||
         hud.groundPosition === 'HALF_GUARD')) ||
-    (!hud.groundTopIsPlayer && hud.groundPosition === 'CLOSED_GUARD');
+      (!hud.groundTopIsPlayer &&
+        hud.groundPosition === 'CLOSED_GUARD' &&
+        !hud.groundTopPostured));
+
+  const showPostureBadge =
+    hud.groundPosition === 'CLOSED_GUARD' || hud.groundPosition === 'MOUNT';
+
+  const postureLabel =
+    hud.groundPosition === 'MOUNT'
+      ? hud.groundTopPostured
+        ? 'HIGH MOUNT'
+        : 'LOW MOUNT'
+      : hud.groundTopPostured
+        ? 'POSTURED UP'
+        : 'POSTURE BROKEN';
+
+  const canSweepHere =
+    !hud.groundTopIsPlayer &&
+    (hud.groundPosition === 'CLOSED_GUARD' || hud.groundPosition === 'HALF_GUARD');
 
   const cursorInZone =
     hud.groundSkillCursor >= hud.groundSkillZoneStart &&
     hud.groundSkillCursor <= hud.groundSkillZoneStart + hud.groundSkillZoneWidth;
+
+  const cursorInPerfect =
+    hud.groundSkillCursor >= hud.groundSkillPerfectStart &&
+    hud.groundSkillCursor <= hud.groundSkillPerfectStart + hud.groundSkillPerfectWidth;
 
   const bagSwingDeg = Math.round(
     (Math.hypot(hud.bagState.angleX, hud.bagState.angleZ) * 180) / Math.PI
@@ -515,46 +538,74 @@ export const FightHud: React.FC<FightHudProps> = ({
                 : 'border-[#e8c34a]/50'
             }`}
           >
-            <div className="flex items-baseline justify-between gap-3 text-xs">
-              <span
-                className={`font-display text-base font-bold tracking-wider ${
-                  hud.groundPosition === 'SUBMISSION' ? 'text-[#f42e3e]' : 'text-[#e8c34a]'
-                }`}
-              >
-                {groundPosLabel} ·{' '}
-                {hud.groundPosition === 'SUBMISSION'
-                  ? hud.submissionAttackerIsPlayer
-                    ? 'LOCKING HOLD'
-                    : 'DEFENDING HOLD'
-                  : hud.groundTopIsPlayer
-                    ? 'TOP CONTROL'
-                    : 'BOTTOM'}
-              </span>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`font-display text-base font-bold tracking-wider ${
+                    hud.groundPosition === 'SUBMISSION' ? 'text-[#f42e3e]' : 'text-[#e8c34a]'
+                  }`}
+                >
+                  {groundPosLabel} ·{' '}
+                  {hud.groundPosition === 'SUBMISSION'
+                    ? hud.submissionAttackerIsPlayer
+                      ? 'LOCKING HOLD'
+                      : 'DEFENDING HOLD'
+                    : hud.groundTopIsPlayer
+                      ? 'TOP CONTROL'
+                      : 'BOTTOM'}
+                </span>
+                {showPostureBadge && (
+                  <span
+                    className={`border px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider ${
+                      hud.groundTopPostured
+                        ? 'border-[#e8c34a]/50 bg-[#e8c34a]/15 text-[#e8c34a]'
+                        : 'border-[#4ade80]/45 bg-[#22c55e]/15 text-[#4ade80]'
+                    }`}
+                  >
+                    {postureLabel}
+                  </span>
+                )}
+              </div>
               <span className="font-mono text-[11px] tabular-nums text-[#d4d2d8]">
                 {activeTransitionLabel
                   ? `TRANSITIONING: ${activeTransitionLabel}`
                   : hud.groundPosition === 'SUBMISSION'
                     ? hud.submissionAttackerIsPlayer
-                      ? 'Time [T] in Green Zone to Tap Him'
-                      : 'Time [T] in Green Zone to Escape'
+                      ? 'Time [T] Green · Gold Deep Lock'
+                      : 'Time [T] Green · Gold Reversal'
                     : hud.groundTopIsPlayer
-                      ? `J/K GnP · Time [T] Pass${canAttemptSub ? ' · [G] Submit' : ''}`
-                      : `Hold Shift Defend · Time [T] Escape${canAttemptSub ? ' · [G] Submit' : ''}`}
+                      ? hud.groundPosition === 'CLOSED_GUARD' && !hud.groundTopPostured
+                        ? 'Time [T] Posture Up · J/K Light GnP'
+                        : `J/K GnP · Time [T] Pass${canAttemptSub ? ' · [G] Submit' : ''}`
+                      : `Hold Shift Defend · Time [T] ${
+                          canSweepHere ? 'Escape / Gold Sweep' : 'Escape'
+                        }${canAttemptSub ? ' · [G] Submit' : ''}`}
               </span>
             </div>
 
-            {/* Interactive Skill-Check Bar: press T inside green window */}
+            {/* Interactive Skill-Check Bar: press T inside green window (gold center = perfect) */}
             <div className="mt-2 relative h-3.5 w-full bg-white/10 border border-white/15 overflow-hidden">
               <div
-                className="absolute inset-y-0 bg-[#22c55e]/65 border-x border-[#4ade80]"
+                className="absolute inset-y-0 bg-[#22c55e]/60 border-x border-[#4ade80]"
                 style={{
                   left: `${hud.groundSkillZoneStart}%`,
                   width: `${hud.groundSkillZoneWidth}%`,
                 }}
               />
               <div
+                className="absolute inset-y-0 bg-[#e8c34a]/90 border-x border-[#fef08a]"
+                style={{
+                  left: `${hud.groundSkillPerfectStart}%`,
+                  width: `${hud.groundSkillPerfectWidth}%`,
+                }}
+              />
+              <div
                 className={`absolute inset-y-0 w-1.5 -ml-[3px] ${
-                  cursorInZone ? 'bg-[#ffffff] shadow-[0_0_8px_#4ade80]' : 'bg-[#f5f4f5]'
+                  cursorInPerfect
+                    ? 'bg-[#fef9c3] shadow-[0_0_10px_#e8c34a]'
+                    : cursorInZone
+                      ? 'bg-[#ffffff] shadow-[0_0_8px_#4ade80]'
+                      : 'bg-[#f5f4f5]'
                 }`}
                 style={{ left: `${Math.max(1, Math.min(99, hud.groundSkillCursor))}%` }}
               />
@@ -574,8 +625,31 @@ export const FightHud: React.FC<FightHudProps> = ({
               </div>
             ) : (
               <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono tabular-nums text-[#9e9ba3]">
-                <span>PRESS [T] WHEN CURSOR ENTERS GREEN ZONE (SPAM COSTS STAMINA)</span>
+                <span>
+                  {hud.groundSubCooldown > 0
+                    ? `SUB LOCKED ${hud.groundSubCooldown.toFixed(1)}s · `
+                    : ''}
+                  {canSweepHere
+                    ? 'GOLD CENTER = SWEEP TO TOP'
+                    : 'MISS DOES NOT RE-ROLL · TIME [T]'}
+                </span>
                 <span>ADV {Math.round(hud.groundProgress)}%</span>
+              </div>
+            )}
+
+            {hud.groundStallProgress > 0.25 && (
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className="font-mono text-[9px] tracking-wider text-[#aeb4bf] shrink-0">
+                  {hud.groundStallProgress > 0.7 ? 'REF STAND-UP!' : 'STALL'}
+                </span>
+                <div className="h-1 flex-1 bg-white/10 overflow-hidden">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      hud.groundStallProgress > 0.7 ? 'bg-[#e8c34a]' : 'bg-white/45'
+                    }`}
+                    style={{ width: `${Math.max(0, Math.min(100, hud.groundStallProgress * 100))}%` }}
+                  />
+                </div>
               </div>
             )}
           </div>

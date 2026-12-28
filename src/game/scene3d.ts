@@ -1025,7 +1025,9 @@ export class CageboundScene3D {
         state.groundTransitionFrom,
         state.groundTransitionTo,
         state.groundTransitionProgress,
-        state.groundTransitionName
+        state.groundTransitionName,
+        state.groundTopPostured,
+        state.submissionType
       );
       updateFighterPose3D(
         this.opponentRig,
@@ -1040,7 +1042,9 @@ export class CageboundScene3D {
         state.groundTransitionFrom,
         state.groundTransitionTo,
         state.groundTransitionProgress,
-        state.groundTransitionName
+        state.groundTransitionName,
+        state.groundTopPostured,
+        state.submissionType
       );
     }
 
