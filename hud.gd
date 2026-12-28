@@ -1,0 +1,271 @@
+﻿extends CanvasLayer
+
+var overlay := Overlay.new()
+var career = null
+var career_enabled := false
+var _career_cash := -1
+var _career_conditioning := -1
+var _career_record := ""
+var _career_was_enabled := false
+
+func _ready():
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func refresh(player,cpu,round_no,seconds,message,banner):
+	overlay.fighters=[player,cpu]
+	overlay.round_no=round_no
+	overlay.seconds=ceili(seconds)
+	overlay.message=message
+	overlay.banner=banner
+	for side in 2:
+		var f = overlay.fighters[side]
+		overlay.note_health(side, f.hp)
+	overlay.queue_redraw()
+
+func _process(dt: float) -> void:
+	overlay.step(dt)
+
+func set_career(career_data, enabled: bool) -> void:
+	if career_data != null and enabled and _career_cash >= 0 and enabled == _career_was_enabled and career_data.record_text() == _career_record:
+		if career_data.conditioning > _career_conditioning and career_data.cash < _career_cash:
+			var gain: float = (career_data.stamina_bonus() - float(_career_conditioning - 2) / 8.0 * 0.2) * 100.0
+			overlay.set_career_notice("TRAINED  /  STAMINA +%.1f%%  /  $50" % gain)
+		elif career_data.conditioning == _career_conditioning and career_data.cash == _career_cash:
+			if career_data.conditioning >= 10:
+				overlay.set_career_notice("CONDITIONING MAXED  /  STAMINA +20%")
+			elif career_data.cash < 50:
+				overlay.set_career_notice("TRAINING COSTS $50  /  CASH $%d" % career_data.cash)
+	if career_data != null:
+		_career_cash = career_data.cash
+		_career_conditioning = career_data.conditioning
+		_career_record = career_data.record_text()
+	_career_was_enabled = enabled
+	career = career_data
+	career_enabled = enabled
+	overlay.career = career_data
+	overlay.career_enabled = enabled
+	overlay.queue_redraw()
+
+class Overlay extends Control:
+	const RED = Color("ed2339")
+	const BLUE = Color("1f88ff")
+	const INK = Color("101115")
+	const PEARL = Color("f6f5f2")
+	const GRAY = Color("bfc2c8")
+	var title = SystemFont.new()
+	var text_font = SystemFont.new()
+	var fighters=[]
+	var round_no = 1
+	var seconds = 60
+	var message = ""
+	var banner = ""
+	var show_controls = false
+	var career = null
+	var career_enabled := false
+	var fade := GradientTexture2D.new()
+	var hp_target := [100.0, 100.0]
+	var hp_tail := [100.0, 100.0]
+	var tail_wait := [0.0, 0.0]
+	var career_notice := ""
+	var career_notice_time := 0.0
+
+	func _ready():
+		title.font_names = PackedStringArray(["Impact","Bahnschrift","sans-serif"])
+		text_font.font_names = PackedStringArray(["Bahnschrift","Arial","sans-serif"])
+		text_font.font_weight=700
+		fade.gradient = Gradient.new()
+		fade.gradient.colors=PackedColorArray([Color("08090d00"),Color("08090dfb")])
+		fade.fill_from = Vector2(.5,0)
+		fade.fill_to = Vector2(.5,1)
+
+	func box(x,y,w,h,tint):
+		draw_rect(Rect2(x,y,w,h),tint)
+
+	func slash(x,y,w,h,tilt,tint):
+		draw_colored_polygon(PackedVector2Array([Vector2(x+tilt,y),Vector2(x+w+tilt,y),Vector2(x+w,y+h),Vector2(x,y+h)]),tint)
+
+	func txt(words,x,y,sz,tint=PEARL,align=0,heavy=false,slant=0.0):
+		var face = title if heavy else text_font
+		var width = face.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x
+		draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2(-slant,1),Vector2(roundf(x),roundf(y))))
+		draw_string(face,Vector2(roundf(-width*(align+1)*.5),0),words,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,tint)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+	func logo(x,y,sz):
+		txt("CAGE",x,y,sz,PEARL,1,true,.16)
+		txt("BOUND",x,y,sz,RED,-1,true,.16)
+
+	func set_career_notice(label: String) -> void:
+		career_notice = label
+		career_notice_time = 1.8
+
+	func note_health(side: int, hp: float) -> void:
+		if hp < hp_target[side] - 0.02:
+			tail_wait[side] = 0.24
+		elif hp > hp_target[side]:
+			hp_tail[side] = hp
+		hp_target[side] = hp
+
+	func step(dt: float) -> void:
+		career_notice_time = maxf(0.0, career_notice_time - dt)
+		for side in 2:
+			if tail_wait[side] > 0.0:
+				tail_wait[side] = maxf(0.0, tail_wait[side] - dt)
+			elif hp_tail[side] > hp_target[side]:
+				hp_tail[side] = maxf(hp_target[side], hp_tail[side] - 62.0 * dt)
+			else:
+				hp_tail[side] = hp_target[side]
+		queue_redraw()
+
+	func spaced_label(value: String) -> String:
+		var result := ""
+		for i in value.length():
+			var character := value.substr(i, 1)
+			result += "  " if character == " " else character + " "
+		return result.strip_edges()
+
+	func rank_square(x: float, y: float) -> void:
+		box(x, y, 19, 19, Color("171b23"))
+		draw_rect(Rect2(x, y, 19, 19), Color("a2aab8"), false, 1.0)
+		txt("U", x + 9.5, y + 14, 11, Color("d0d5de"), 0, true)
+
+	func opponent_short() -> String:
+		if not career_enabled or career == null:
+			return "VARGA"
+		var parts: PackedStringArray = str(career.opponent_name()).strip_edges().split(" ", false)
+		return parts[-1].to_upper() if not parts.is_empty() else "OPPONENT"
+
+	func vitals(side):
+		var f = fighters[side]
+		var left = side==0
+		var x = 56 if left else 924
+		var edge = 56 if left else 1224
+		var dir = 1 if left else -1
+		var accent = BLUE if left else RED
+		var tag = "PLAYER" if left else opponent_short()
+		slash(edge if left else edge-6,32,6,19,3,accent)
+		txt(tag,edge+dir*15,50,22,PEARL,-dir,true,.10)
+		var values = [f.energy,f.hp,f.posture]
+		var palette = [Color("f6ca51"),Color("df4149"),Color("d4dbe3")]
+		for j in 3:
+			var width = [300,198,130][j]
+			var y = [59,76,88][j]
+			var h = [11,7,5][j]
+			var amount = clampf(values[j]*.01,0,1)*width
+			var start = x if left else edge-width
+
+			box(start-2,y-2,width+4,h+4,Color("08090cca"))
+			box(start,y,width,h,Color("3b3939"))
+			box(start if left else edge-amount,y,amount,h,palette[j])
+			if j == 1:
+				var tail_amount: float = clampf(hp_tail[side]*.01, 0.0, 1.0)*width
+				if tail_amount > amount:
+					if left:
+						box(start+amount,y,tail_amount-amount,h,Color("f19b8d"))
+					else:
+						box(edge-tail_amount,y,tail_amount-amount,h,Color("f19b8d"))
+			box(start if left else edge-amount,y,amount,1,Color("ffffff55"))
+			if j==0:
+				for k in range(1,10):
+					box(start+k*30,y,1,h,Color("00000055"))
+		if f.guard:
+			txt("LOW GUARD" if f.low_guard else "HIGH GUARD",edge+dir*148,101,11,PEARL,-dir)
+		elif f.posture<95:
+			txt("POSTURE",edge+dir*148,101,11,GRAY,-dir)
+
+	func scoreboard():
+		# Flat two-tier broadcast scorebug: corner bars, unranked squares,
+		# original CB mark, black-backed clock and round progress ticks.
+		box(365,638,550,35,Color("090b10e8"))
+		box(365,638,4,35,BLUE)
+		box(911,638,4,35,RED)
+		box(516,644,1,23,Color("bfc5d044"))
+		box(576,644,1,23,Color("bfc5d044"))
+		box(667,644,1,23,Color("bfc5d044"))
+		box(761,644,1,23,Color("bfc5d044"))
+		rank_square(379,646)
+		txt("PLAYER",451,662,17,PEARL,0,true,.17)
+		txt("CB",546,665,27,PEARL,0,true,.22)
+		box(580,642,82,27,Color("050609"))
+		txt("%d:%02d" % [seconds/60,seconds%60],621,661,20,PEARL,0,true,.12)
+		box(675,644,37,23,Color("c28b34"))
+		txt("R%d" % round_no,693.5,661,14,Color("16130d"),0,true)
+		for i in 3:
+			box(720+i*10,651,5,10,Color("e9b64d") if i<round_no else Color("655331"))
+		rank_square(778,646)
+		txt(opponent_short(),848,662,17,PEARL,0,true,.17)
+		box(430,675,420,18,Color("090b10e8"))
+		var strap: String = career.league().to_upper() if career_enabled and career != null else "BANTAMWEIGHT BOUT"
+		txt(spaced_label(strap),640,688,10,Color("c9ced7"))
+
+	func draw_controls() -> void:
+		if show_controls:
+			txt("WASD MOVE   SPACE + STRIKE / BODY   SHIFT GUARD   SHIFT + SPACE / BODY GUARD   J/K STRAIGHTS   Q/E HOOKS   R/F KICKS   SHIFT + F HEAD KICK   ESC PAUSE   M MENU",640,713,13,GRAY)
+		else:
+			txt("TAB / CONTROLS      ESC / PAUSE      M / MENU",640,713,12,GRAY)
+
+	func _draw():
+		if fighters.is_empty():
+			return
+		var intro = banner.begins_with("HARBOR")
+		top_fade()
+		var ko_heading: String = banner.split("\n")[0].replace(" ", "")
+		var ko_result: bool = ko_heading.begins_with("DOUBLEKO") or ko_heading.ends_with("/KO")
+		if ko_result:
+			draw_ko_result()
+			return
+		if banner=="":
+			vitals(0)
+			vitals(1)
+			scoreboard()
+			return
+		logo(615,61,42)
+		var league_title = career.league().to_upper() if career_enabled and career != null else "H A R B O R    F I G H T    L E A G U E"
+		txt(league_title,640,87,14,PEARL)
+		draw_texture_rect(fade,Rect2(0,403,1280,213),false)
+		box(0,616,1280,104,Color("08090dfb"))
+		if intro:
+			if career_enabled and career != null:
+				txt("CAREER     %s     CASH  $%d" % [career.record_text(), career.cash],640,468,16,Color("f6ca51"))
+			var bout_label = "CAREER BOUT     /     3 ROUNDS" if career_enabled else "EXHIBITION     /     3 ROUNDS"
+			txt(bout_label,640,506,17,PEARL)
+			slash(575,519,118,2,1,RED)
+			txt("PLAYER",554,589,74,PEARL,1,true,.12)
+			txt("VS",636,581,44,Color("aeafb2"),0,true,.16)
+			txt(opponent_short(),720,589,74,PEARL,-1,true,.12)
+			slash(300,542,9,47,7,BLUE)
+			slash(960,542,9,47,7,RED)
+		else:
+			txt(banner.split("\n")[0],640,575,61,PEARL,0,true,.12)
+		var action = banner.split("\n")[-1].split("/")[-1].strip_edges()
+		if career_enabled and action=="REMATCH":
+			action="CAREER"
+		slash(522,623,224,43,9,RED)
+		txt(("ESC" if banner.begins_with("PAUSED") else "ENTER")+"    "+action,640,652,22,PEARL,0,true,.08)
+		if show_controls:
+			txt("WASD   Move      SHIFT   Guard      J / K   Straights      Q / E   Hooks      R / F   Kicks      SHIFT + F   Head kick      F3   Debug      ESC   Pause",640,701,17)
+		elif intro and career_enabled:
+			txt("C   /   EXHIBITION      T   /   TRAIN      TAB   /   CONTROLS",640,699,15,GRAY)
+		elif intro:
+			txt("C   /   CAREER MODE      TAB   /   CONTROLS      F3   /   DEBUG",640,699,15,GRAY)
+		else:
+			txt("TAB    /    CONTROLS",640,699,15,GRAY)
+
+	func draw_ko_result() -> void:
+		var panel := Rect2(380, 18, 520, 67)
+		draw_rect(panel, Color(0.035, 0.045, 0.065, 0.90))
+		draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 2), Color("a98445"))
+		draw_rect(Rect2(panel.position.x, panel.position.y + 2, 4, panel.size.y - 2), BLUE)
+		draw_rect(Rect2(panel.position.x + panel.size.x - 4, panel.position.y + 2, 4, panel.size.y - 2), RED)
+		var parts := banner.split("\n")
+		var result_label: String = str(parts[0]).strip_edges().to_upper().replace("   /   ", "  /  ")
+		txt(result_label, 640, 49, 22, PEARL, 0, true, .10)
+		txt("ENTER  /  REMATCH       M  /  MENU", 640, 71, 11, GRAY, 0, true)
+
+	func top_fade():
+		draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2.UP,Vector2(0,173)))
+		draw_texture_rect(fade,Rect2(0,0,1280,173),false,Color(1,1,1,.85))
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+

@@ -1,0 +1,360 @@
+extends Node3D
+const Fighter = preload("res://fighter.gd")
+const Brain = preload("res://opponent.gd")
+var player = Fighter.new()
+var cpu = Fighter.new()
+var brain = Brain.new()
+var hud = preload("res://hud.gd").new()
+var venue = preload("res://venue.gd").new()
+var angle := 0.0
+var camera = Camera3D.new()
+var seconds := 60.0
+var round_no := 1
+var banner := "HARBOR FIGHT LEAGUE\nENTER   /   START BOUT"
+var message := ""
+var ended := false
+var paused := false
+var career = preload("res://career.gd").new()
+var audio = preload("res://fight_audio.gd").new()
+var voice = preload("res://voice.gd").new()
+var fx = preload("res://fight_fx.gd").new()
+var ranked := false
+var rival := "VARGA"
+var score := 0
+var baseline := 0.0
+var debug_view
+var debug_layer = CanvasLayer.new()
+var history := []
+const HISTORY_LIMIT = 24
+const ZONES = ["HEAD","CHEST","BODY"]
+var slow := false
+var frozen := false
+var step_once := false
+var slow_tick := 0
+var sim_tick := 0
+var last_event := ""
+
+func _ready():
+	# Don't let input or physics run against a partially constructed scene.
+	set_physics_process(false)
+	set_process_input(false)
+	var failure = CanvasLayer.new()
+	failure.layer = 100
+	add_child(failure)
+	var label = Label.new()
+	label.position = Vector2(40, 100)
+	label.text = "CAGEBOUND could not load the arena.\nStartup log: " + OS.get_user_data_dir() + "/logs/godot.log"
+	failure.add_child(label)
+	if not hud or not venue or not camera or not player or not cpu or not audio or not fx or not voice:
+		push_error("Arena initialization failed. Check the first script error in the startup log.")
+		return
+	add_child(audio)
+	add_child(voice)
+	add_child(fx)
+	add_child(venue)
+	voice.say("intro")
+	add_child(camera)
+	camera.fov = 37
+	for f in [player,cpu]:
+		add_child(f)
+		if not f.build(f == cpu):
+			label.text = "Check fighter_fade.glb, mma_glove.glb, striker.json and lower_body.json.\n" + label.text
+			return
+	add_child(hud)
+	debug_layer.layer = 10
+	add_child(debug_layer)
+	hud.set_career(career,ranked)
+	corners()
+	frame(1)
+	failure.hide()
+	failure.queue_free()
+	set_process_input(true)
+	set_physics_process(true)
+	if OS.get_environment("CAGEBOUND_PLAYTEST") == "1":
+		add_child(load("res://live_test.gd").new())
+
+func corners():
+	history.clear()
+	if debug_view:
+		debug_view.page=0
+	last_event=""
+	slow=false
+	frozen=false
+	step_once=false
+	player.position = Vector3(-1.65,0,0)
+	cpu.position = -player.position
+	face_opponent(1)
+	for f in [player,cpu]:
+		f.momentum=Vector3.ZERO
+		f.body.velocity=Vector2.ZERO
+		f.body.recoil=Vector2.ZERO
+		f.body.cover=0
+		f.body.lift=0
+		f.reset_exchange()
+		f.guard = false
+		f.stun = 0
+		f.energy = 100
+		f.posture = 100
+		f.pose(0,0)
+		f.reset_physics_interpolation()
+	baseline = player.hp-cpu.hp
+	brain = Brain.new()
+	message = ""
+	seconds = 60
+
+func debugging():
+	return debug_view!=null and debug_view.visible
+
+func debug_key(code):
+	# A broken optional overlay must not prevent a normal bout from starting.
+	if code not in [KEY_F3,KEY_F4,KEY_F5,KEY_F6]:
+		return debugging() and debug_view.handle_key(code)
+	if debug_view==null:
+		var script_file=load("res://combat_debug.gd")
+		if not script_file or not script_file.can_instantiate():
+			push_error("Combat inspector could not load.")
+			return true
+		debug_view=script_file.new()
+		debug_layer.add_child(debug_view)
+		debug_view.setup(self)
+		debug_view.hide()
+	if code==KEY_F3 and debugging():
+		debug_view.hide()
+		slow=false
+		frozen=false
+		step_once=false
+		slow_tick=0
+		return true
+	debug_view.show()
+	match code:
+		KEY_F4:
+			slow=not slow
+			slow_tick=0
+		KEY_F5:
+			frozen=not frozen
+			step_once=false
+		KEY_F6:
+			frozen=true
+			step_once=true
+	return true
+
+func _input(e):
+	if not e.is_pressed() or e.is_echo():
+		return
+	if e is InputEventKey:
+		if debug_key(e.keycode):
+			return
+		if banner.begins_with("HARBOR"):
+			if e.keycode == KEY_C:
+				ranked = not ranked
+				hud.set_career(career,ranked)
+				return
+			if ranked and e.keycode == KEY_T:
+				career.train()
+				return
+		if (e.keycode==KEY_M and paused) or (e.keycode==KEY_ESCAPE and ended):
+			get_tree().reload_current_scene()
+			return
+		if e.keycode == KEY_TAB:
+			hud.overlay.show_controls = not hud.overlay.show_controls
+			return
+		if e.keycode == KEY_ESCAPE and (paused or banner == ""):
+			paused = not paused
+			banner = "PAUSED\nESC   /   RESUME" if paused else ""
+			return
+		if e.keycode == KEY_ENTER and banner != "" and not paused:
+			if ended:
+				player.hp = 100
+				cpu.hp = 100
+				round_no = 1
+				score = 0
+				ended = false
+				if ranked:
+					banner = "HARBOR FIGHT LEAGUE\nENTER   /   START BOUT"
+					corners()
+					return
+			player.stamina_bonus = career.stamina_bonus() if ranked else 0
+			rival = hud.overlay.opponent_short()
+			audio.cue("bell")
+			voice.say("round_%d" % round_no)
+			corners()
+			angle = 0
+			banner = ""
+			frame(1)
+			camera.reset_physics_interpolation()
+			return
+	if banner != "":
+		return
+	var move_id=-1
+	if e is InputEventMouseButton:
+		move_id=[MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT].find(e.button_index)
+	elif e is InputEventKey:
+		move_id=[KEY_J,KEY_K,KEY_Q,KEY_E,KEY_R,KEY_F].find(e.physical_keycode)
+		if move_id<0:
+			move_id=[KEY_J,KEY_K,KEY_Q,KEY_E,KEY_R,KEY_F].find(e.keycode)
+	if move_id==5 and e is InputEventKey and (e.shift_pressed or Input.is_key_pressed(KEY_SHIFT)):
+		move_id=Fighter.HEAD_KICK
+	player.request(move_id,Input.is_key_pressed(KEY_SPACE))
+
+func confine(p):
+	for i in 8:
+		var normal = Vector3.RIGHT.rotated(Vector3.UP,i*PI/4)
+		p -= normal*maxf(0,p.dot(normal)-3.86)
+	return p
+
+func advance(f,motion,dt):
+	var speed = 0.0 if f.stun>0 or f.attack>=0 else (1.34 if f.guard else 2.45)
+	var target = motion*speed
+	var brake = target.length_squared() < f.travel.length_squared() or target.dot(f.travel)<0
+	f.travel = f.travel.move_toward(target,(32.0 if brake else 21.0)*dt)
+	f.position = confine(f.position+(f.travel+f.momentum)*dt)
+	f.momentum *= exp(-11*dt)
+
+func face_opponent(dt):
+	for f in [player,cpu]:
+		if dt>=1 or (f.hp>0 and (f.attack<0 or f.phase==Fighter.Phase.LOAD or f.phase==Fighter.Phase.RECOVER)):
+			var dest=cpu if f==player else player
+			var heading=f.position.direction_to(dest.position)
+			f.rotation.y=lerp_angle(f.rotation.y,atan2(-heading.x,-heading.z),minf(1,dt*22))
+
+func frame(dt):
+	var mid = (player.position+cpu.position)*.5
+	var gap = player.position-cpu.position
+	var intro = banner.begins_with("HARBOR")
+	var back = maxf(4.28,2.94+gap.length()*.6)
+	var target = atan2(gap.z,-gap.x)
+	angle = lerp_angle(angle,target,minf(1,dt*8))
+	var offset = Vector3(0,2.22,back).rotated(Vector3.UP,angle)
+	if intro:
+		offset = Vector3(0,1.56,4.35)
+	camera.position = camera.position.lerp(mid+offset,minf(1,dt*9))
+	camera.look_at(mid+Vector3.UP*(.79 if intro else 1.0))
+	venue.track(camera.position)
+	hud.refresh(player,cpu,round_no,seconds,message,banner)
+
+func _physics_process(dt):
+	if frozen and not step_once:
+		return
+	if slow and not step_once:
+		slow_tick=(slow_tick+1)%4
+		if slow_tick!=0:
+			return
+	step_once=false
+	sim_tick+=1
+	if banner != "":
+		if ended or banner.begins_with("HARBOR"):
+			for f in [player,cpu]:
+				if f.hp<=0 or not ended:
+					f.pose(dt,0)
+		frame(dt)
+		return
+	seconds = maxf(0,seconds-dt)
+	message = ""
+	var ai = brain.decide(dt*(career.difficulty() if ranked else 1.0),cpu,player)
+	player.opponent_distance=player.position.distance_to(cpu.position)
+	cpu.opponent_distance=player.opponent_distance
+	player.tick(dt,Input.is_key_pressed(KEY_SHIFT),Input.is_key_pressed(KEY_SPACE))
+	cpu.request(ai.strike,ai.low)
+	cpu.tick(dt,ai.block,ai.defend_low)
+	var motion = Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),0,int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))).normalized()
+	var p_start=player.position
+	var c_start=cpu.position
+	advance(player,motion.rotated(Vector3.UP,angle),dt)
+	advance(cpu,ai.move,dt)
+	var gap = player.position-cpu.position
+	if gap.length()<.79:
+		var push = gap.normalized()*(.79-gap.length())
+		player.position = confine(player.position+push*.5)
+		cpu.position = confine(cpu.position-push*.5)
+	face_opponent(dt)
+	player.move_speed=p_start.distance_to(player.position)/dt
+	cpu.move_speed=c_start.distance_to(cpu.position)/dt
+	player.pose(dt,player.move_speed)
+	cpu.pose(dt,cpu.move_speed)
+	var a=player.sample_contact(cpu,dt)
+	var b=cpu.sample_contact(player,dt)
+	# Resolve both contacts from the same frame, including trades and double knockouts.
+	if not a.is_empty():
+		player.landed=true
+	if not b.is_empty():
+		cpu.landed=true
+	if not a.is_empty():
+		contact(player,cpu,a)
+	if not b.is_empty():
+		contact(cpu,player,b)
+	if player.whiff or cpu.whiff:
+		audio.cue("swing",.6)
+		for f in [player,cpu]:
+			if f.whiff and f.attack>=0:
+				record_event({"tick":sim_tick,"attacker":"P1" if f==player else "CPU",
+					"move":Fighter.LABELS[f.attack],"result":"MISS","zone":"","damage":0.0,
+					"gap":f.min_gap,"speed":f.peak_speed})
+	if minf(player.hp,cpu.hp)<=0:
+		ended = true
+		if cpu.hp<=0 and player.hp<=0:
+			conclude(0,"ko")
+			banner="DOUBLE KO   /   DRAW\nENTER   /   REMATCH"
+			frame(dt)
+			return
+		conclude(1 if cpu.hp<=0 else -1,"ko")
+		banner = ("YOU WIN" if cpu.hp<=0 else rival+" WINS")+"   /   KO\nENTER   /   REMATCH"
+	elif seconds<=0:
+		score += signi(roundi((player.hp-cpu.hp-baseline)*100))
+		if round_no == 3:
+			ended = true
+			conclude(signi(score),"decision")
+			banner = ("DRAW" if score==0 else ("YOU WIN" if score>0 else rival+" WINS"))+"   /   DECISION\nENTER   /   REMATCH"
+		else:
+			audio.cue("bell")
+			round_no += 1
+			banner = "ROUND %d\nENTER   /   NEXT ROUND" % round_no
+	frame(dt)
+
+
+func conclude(outcome,event):
+	if ranked:
+		career.finish(outcome)
+	audio.cue("ko" if event=="ko" else "bell")
+	voice.say(event)
+
+func record_event(entry):
+	history.push_front(entry)
+	if history.size()>HISTORY_LIMIT:
+		history.pop_back()
+	if debugging():
+		debug_view.page=0
+		if debug_view.break_on_hit and entry.has("point"):
+			frozen=true
+
+func contact(attacker,defender,event):
+	var hp_before=defender.hp
+	var guard_before=defender.posture
+	var i=event.move
+	message=defender.receive(event)
+	last_event="#%d %s %s / %s / %s" % [sim_tick, "P1" if attacker==player else "CPU", Fighter.LABELS[i], ZONES[event.zone],message]
+	var strength=[.55,.81,.90,1.0,.62,.94,1.02][i]*event.power
+	var kind=["punch","punch","hook","hook","teep","kick","kick"][i]
+	if message=="BLOCK":
+		kind="block"
+		strength*=.42
+	var forward=(defender.position-attacker.position).normalized()
+	var side_sign=-1 if Fighter.limb_index(i)==1 else 1
+	var lateral=forward.cross(Vector3.UP)*side_sign
+	var impulse=forward
+	if i in [2,3,5,Fighter.HEAD_KICK]:
+		impulse=(forward+lateral*.85).normalized()
+	if event.zone==0 and not event.blocked:
+		defender.body.impact(defender.global_basis.inverse()*impulse,strength)
+	if defender.hp<=0:
+		defender.ragdoll.begin(defender.body,defender.global_basis.inverse()*impulse*strength*2.6)
+	defender.momentum+=impulse*strength*(1.64 if i==4 else .68)
+	defender.body.velocity+=Vector2(1.05 if event.zone==0 else -.88,side_sign*(.98 if i in [2,3,5,Fighter.HEAD_KICK] else .32))*strength
+	record_event({"tick":sim_tick,"attacker":"P1" if attacker==player else "CPU",
+		"move":Fighter.LABELS[i],"zone":ZONES[event.zone],"point":event.point,
+		"result":"KO" if defender.hp<=0 else ("HIT" if message==Fighter.LABELS[i] else message),
+		"damage":hp_before-defender.hp,"posture":guard_before-defender.posture,
+		"cue":kind,"strength":strength,"impulse":impulse,"speed":event.speed,
+		"probe":event.probe,"fraction":event.fraction,"stun":defender.stun})
+	audio.cue(kind,strength)
+	if not event.blocked and (event.zone==0 or defender.hp<=0):
+		fx.impact(event.point,impulse,"ko" if defender.hp<=0 else kind)
