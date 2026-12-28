@@ -52,6 +52,10 @@ export const FightArena: React.FC<FightArenaProps> = ({
           e.preventDefault();
           return;
         }
+        if (engine.requestPlayerSlip()) {
+          e.preventDefault();
+          return;
+        }
       }
 
       engine.keysDown.add(e.code);

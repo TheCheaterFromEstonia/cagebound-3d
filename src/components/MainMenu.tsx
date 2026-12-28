@@ -26,12 +26,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenSettings,
 }) => {
   const [selectedOpp, setSelectedOpp] = useState(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const currentPromo = PROMOTIONS[career.selectedPromotion] ?? PROMOTIONS[0];
 
+  const handleMobileNav = (action: () => void) => {
+    setMobileMenuOpen(false);
+    action();
+  };
+
   return (
-    <div className="min-h-full w-full bg-[#08090c] text-[#f5f4f5] flex flex-col justify-between px-6 py-4 md:px-12 lg:px-16">
-      {/* Top Broadcast Bar (3 zones) */}
-      <header className="mx-auto w-full max-w-[1160px] flex items-center justify-between gap-8 border-b border-white/10 pb-3.5">
+    <div className="min-h-full w-full bg-[#08090c] text-[#f5f4f5] flex flex-col justify-between px-4 sm:px-6 py-4 md:px-12 lg:px-16">
+      {/* Top Broadcast Bar (3 zones + compact mobile menu) */}
+      <header className="relative mx-auto w-full max-w-[1160px] flex items-center justify-between gap-4 sm:gap-8 border-b border-white/10 pb-3.5">
         <span className="font-display text-2xl font-extrabold tracking-wider text-[#f5f4f5] whitespace-nowrap shrink-0">
           CAGEBOUND
         </span>
@@ -72,13 +78,78 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             Settings
           </button>
         </nav>
-        <button
-          type="button"
-          onClick={onOpenCareer}
-          className="px-4 py-1.5 text-sm font-semibold bg-[#e52d3a] text-white hover:bg-[#f42e3e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          Enter Career
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            aria-expanded={mobileMenuOpen}
+            aria-label="Toggle navigation menu"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="sm:hidden px-3 py-1.5 text-xs font-mono font-bold bg-[#1f2027] border border-white/15 text-[#f5f4f5] hover:bg-[#2a2b34] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            {mobileMenuOpen ? 'CLOSE' : 'MENU'}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCareer}
+            className="px-3.5 sm:px-4 py-1.5 text-sm font-semibold bg-[#e52d3a] text-white hover:bg-[#f42e3e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Enter Career
+          </button>
+        </div>
+
+        {mobileMenuOpen && (
+          <div className="sm:hidden absolute left-0 right-0 top-full mt-2 z-30 bg-[#14151a] border border-white/15 p-2 grid grid-cols-2 gap-1.5 shadow-xl">
+            <button
+              type="button"
+              onClick={() => handleMobileNav(onOpenCareer)}
+              className="px-3 py-2 text-left text-xs font-semibold bg-[#1f2027] text-[#f5f4f5] hover:bg-[#2a2b34] cursor-pointer"
+            >
+              Career Desk
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMobileNav(() => onStartExhibition(selectedOpp))}
+              className="px-3 py-2 text-left text-xs font-semibold bg-[#1f2027] text-[#f5f4f5] hover:bg-[#2a2b34] cursor-pointer"
+            >
+              Quick Fight
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMobileNav(onStartHeavyBag)}
+              className="px-3 py-2 text-left text-xs font-semibold bg-[#1f2027] text-[#e8c34a] hover:bg-[#2a2b34] cursor-pointer"
+            >
+              Heavy Bag
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMobileNav(onStartAiShowcase)}
+              className="px-3 py-2 text-left text-xs font-semibold bg-[#1f2027] text-[#f5f4f5] hover:bg-[#2a2b34] cursor-pointer"
+            >
+              AI Showcase
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMobileNav(onOpenBalanceLab)}
+              className="px-3 py-2 text-left text-xs font-semibold bg-[#1f2027] text-[#d4d2d8] hover:bg-[#2a2b34] cursor-pointer"
+            >
+              Balance Lab
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMobileNav(onOpenBenchmark)}
+              className="px-3 py-2 text-left text-xs font-semibold bg-[#1f2027] text-[#d4d2d8] hover:bg-[#2a2b34] cursor-pointer"
+            >
+              Benchmark
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMobileNav(onOpenSettings)}
+              className="col-span-2 px-3 py-2 text-center text-xs font-semibold bg-[#101116] border border-white/10 text-[#f5f4f5] hover:bg-[#1f2027] cursor-pointer"
+            >
+              Settings & Display
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Main Fight-Night Hero Grid */}

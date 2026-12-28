@@ -65,25 +65,25 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     {
       key: 'shadowsEnabled',
       title: 'Dynamic Arena Shadows',
-      desc: 'Overhead spot shadow mapping across fighters, heavy bag rig, and octagon mat.',
+      desc: 'Spot shadow mapping across fighters, bag rig, and mat.',
       value: settings.shadowsEnabled,
     },
     {
       key: 'antialiasEnabled',
-      title: 'Multisample Antialiasing (MSAA)',
-      desc: 'Smooth diagonal cage wires and silhouette edges on WebGL2 hardware renderers.',
+      title: 'Multisample Antialiasing',
+      desc: 'Smooth diagonal cage wires and silhouettes on WebGL2.',
       value: settings.antialiasEnabled,
     },
     {
       key: 'showPerformanceMetrics',
-      title: 'Detailed Performance Telemetry HUD',
-      desc: 'Live FPS, 1% Low, frame-time sparkline, simulation ms, draw calls, triangles, and GPU info.',
+      title: 'Performance Telemetry HUD',
+      desc: 'FPS, 1% low, frame sparkline, draw calls, triangles, GPU.',
       value: settings.showPerformanceMetrics,
     },
     {
       key: 'showFps',
       title: 'Compact FPS Readout',
-      desc: 'Show lightweight FPS counter beneath the center range indicator.',
+      desc: 'Lightweight FPS counter beneath the range readout.',
       value: settings.showFps,
     },
   ];
@@ -97,66 +97,56 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     {
       key: 'soundEnabled',
       title: 'Synthesized Audio & Crowd',
-      desc: 'Procedural Web Audio strikes, heavy bag thuds, blocks, bells, and crowd cheers.',
+      desc: 'Web Audio strikes, heavy bag thuds, bells, and cheers.',
       value: settings.soundEnabled,
     },
     {
       key: 'screenShakeEnabled',
       title: 'Impact Screen Shake',
-      desc: 'Camera jolt on heavy hits, counters, rocked moments, and knockouts.',
+      desc: 'Camera jolt on heavy hits, counters, and knockouts.',
       value: settings.screenShakeEnabled,
     },
     {
       key: 'keyboardOnly',
       title: 'Keyboard-Only Strike Mode',
-      desc: 'Use J (Jab) and K (Cross) exclusively without mouse clicks (helpful on trackpads).',
+      desc: 'Use J (Jab) and K (Cross) without mouse clicks.',
       value: settings.keyboardOnly,
     },
     {
       key: 'showHitboxes',
       title: 'Show 3D Hitboxes Overlay',
-      desc: 'Visualize 3D hurtboxes, heavy bag collision capsule, and active strike contact spheres.',
+      desc: 'Visualize hurtboxes, bag capsule, and strike spheres.',
       value: settings.showHitboxes,
     },
   ];
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-[#08090c] text-[#f5f4f5] px-6 py-8">
-      <div className="mx-auto w-full max-w-[780px] bg-[#14151a] border border-white/10 p-8">
-        <div className="flex items-baseline justify-between border-b border-white/10 pb-4">
+    <div className="h-full w-full overflow-y-auto bg-[#08090c] text-[#f5f4f5] px-4 py-3 md:px-8 flex items-start md:items-center justify-center">
+      <div className="mx-auto w-full max-w-[960px] bg-[#14151a] border border-white/10 p-5 md:p-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/10 pb-3">
           <div>
-            <h1 className="font-display text-3xl font-extrabold tracking-wide">
+            <h1 className="font-display text-2xl md:text-3xl font-extrabold tracking-wide leading-none">
               SETTINGS & DISPLAY
             </h1>
             <p className="mt-1 text-xs text-[#9e9ba3]">
               Adjust 3D render scale, graphics fidelity, telemetry, and combat controls.
             </p>
           </div>
-          <span className="text-xs font-mono text-[#9e9ba3]">Saved automatically</span>
+          <span className="text-[11px] font-mono text-[#9e9ba3]">Saved automatically</span>
         </div>
 
-        {/* Graphics & Resolution Section */}
-        <div className="mt-6">
-          <div className="text-xs font-mono uppercase tracking-wider text-[#e8c34a]">
-            Graphics & Resolution
-          </div>
-
-          <div className="mt-3 py-4 border-y border-white/10">
+        {/* Resolution Scale & Crowd Row */}
+        <div className="mt-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 pb-3.5 border-b border-white/10">
+          <div className="md:col-span-8">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <div className="text-sm font-semibold text-[#f5f4f5]">
-                  Internal 3D Resolution Scale
-                </div>
-                <div className="mt-0.5 text-xs text-[#9e9ba3]">
-                  Scales WebGL framebuffer pixel density. Lower for higher FPS; raise for crisp supersampling.
-                </div>
+              <div className="text-xs font-mono uppercase tracking-wider text-[#e8c34a]">
+                Internal 3D Resolution Scale
               </div>
-              <span className="font-mono text-xs tabular-nums text-[#e8c34a]">
+              <span className="font-mono text-[11px] tabular-nums text-[#e8c34a]">
                 {estWidth} × {estHeight} px ({effectiveDpr.toFixed(2)} DPR)
               </span>
             </div>
-
-            <div className="mt-3 grid grid-cols-5 gap-2">
+            <div className="mt-2 grid grid-cols-5 gap-1.5">
               {RESOLUTION_SCALES.map((opt) => {
                 const active = Math.abs(settings.resolutionScale - opt.value) < 0.01;
                 return (
@@ -164,7 +154,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     key={opt.value}
                     type="button"
                     onClick={() => onUpdate({ ...settings, resolutionScale: opt.value })}
-                    className={`py-2 px-2 font-mono text-xs font-bold transition-colors cursor-pointer ${
+                    className={`py-1.5 px-1.5 font-mono text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-[#e52d3a] text-white'
                         : 'bg-[#1f2027] text-[#aaa7ac] border border-white/10 hover:text-white'
@@ -177,133 +167,128 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </div>
           </div>
 
-          <div className="divide-y divide-white/10">
-            {graphicsRows.map((row) => (
-              <div
-                key={row.key}
-                className="py-3.5 flex items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="text-sm font-semibold text-[#f5f4f5]">
-                    {row.title}
-                  </div>
-                  <div className="mt-0.5 text-xs text-[#9e9ba3]">{row.desc}</div>
-                </div>
+          <div className="md:col-span-4 md:border-l md:border-white/10 md:pl-3">
+            <div className="text-xs font-mono uppercase tracking-wider text-[#e8c34a]">
+              Arena Crowd Density
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {(['HIGH', 'LOW'] as const).map((tier) => (
                 <button
+                  key={tier}
                   type="button"
-                  onClick={() => toggleSetting(row.key)}
-                  className={`px-4 py-1.5 font-mono text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    row.value
+                  onClick={() => onUpdate({ ...settings, crowdDetail: tier })}
+                  className={`py-1.5 px-2 font-mono text-xs font-bold transition-colors cursor-pointer ${
+                    settings.crowdDetail === tier
                       ? 'bg-[#e52d3a] text-white'
                       : 'bg-[#1f2027] text-[#9e9ba3] border border-white/10 hover:text-white'
                   }`}
                 >
-                  {row.value ? 'ON' : 'OFF'}
+                  {tier === 'HIGH' ? 'HIGH (220)' : 'LOW (84)'}
                 </button>
-              </div>
-            ))}
+              ))}
+            </div>
+          </div>
+        </div>
 
-            {/* Crowd Density Selector */}
-            <div className="py-3.5 flex items-center justify-between gap-4">
-              <div>
-                <div className="text-sm font-semibold text-[#f5f4f5]">
-                  Arena Crowd Density
-                </div>
-                <div className="mt-0.5 text-xs text-[#9e9ba3]">
-                  High renders all 220 spectators across two tiers; Low renders 84 ringside fans.
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {(['HIGH', 'LOW'] as const).map((tier) => (
+        {/* Two-column Toggles */}
+        <div className="mt-3.5 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+          <div>
+            <div className="text-[11px] font-mono uppercase tracking-wider text-[#e8c34a] mb-1.5">
+              Graphics & Telemetry
+            </div>
+            <div className="divide-y divide-white/10 border-t border-white/10">
+              {graphicsRows.map((row) => (
+                <div
+                  key={row.key}
+                  className="py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#f5f4f5] leading-tight">
+                      {row.title}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#9e9ba3] leading-snug">
+                      {row.desc}
+                    </div>
+                  </div>
                   <button
-                    key={tier}
                     type="button"
-                    onClick={() => onUpdate({ ...settings, crowdDetail: tier })}
-                    className={`px-3.5 py-1.5 font-mono text-xs font-bold transition-colors cursor-pointer ${
-                      settings.crowdDetail === tier
+                    onClick={() => toggleSetting(row.key)}
+                    className={`px-3.5 py-1 font-mono text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      row.value
                         ? 'bg-[#e52d3a] text-white'
                         : 'bg-[#1f2027] text-[#9e9ba3] border border-white/10 hover:text-white'
                     }`}
                   >
-                    {tier}
+                    {row.value ? 'ON' : 'OFF'}
                   </button>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
 
-        {/* Combat & Audio Section */}
-        <div className="mt-6">
-          <div className="text-xs font-mono uppercase tracking-wider text-[#9e9ba3]">
-            Combat, Audio & Display
-          </div>
-          <div className="mt-2 divide-y divide-white/10 border-t border-white/10">
-            {gameplayRows.map((row) => (
-              <div
-                key={row.key}
-                className="py-3.5 flex items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="text-sm font-semibold text-[#f5f4f5]">
-                    {row.title}
-                  </div>
-                  <div className="mt-0.5 text-xs text-[#9e9ba3]">{row.desc}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => toggleSetting(row.key)}
-                  className={`px-4 py-1.5 font-mono text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    row.value
-                      ? 'bg-[#e52d3a] text-white'
-                      : 'bg-[#1f2027] text-[#9e9ba3] border border-white/10 hover:text-white'
-                  }`}
+          <div>
+            <div className="text-[11px] font-mono uppercase tracking-wider text-[#9e9ba3] mb-1.5">
+              Combat, Audio & Display
+            </div>
+            <div className="divide-y divide-white/10 border-t border-white/10">
+              {gameplayRows.map((row) => (
+                <div
+                  key={row.key}
+                  className="py-2.5 flex items-center justify-between gap-3"
                 >
-                  {row.value ? 'ON' : 'OFF'}
-                </button>
-              </div>
-            ))}
-
-            <div className="py-3.5 flex items-center justify-between gap-4">
-              <div>
-                <div className="text-sm font-semibold text-[#f5f4f5]">
-                  Fullscreen Display
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#f5f4f5] leading-tight">
+                      {row.title}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#9e9ba3] leading-snug">
+                      {row.desc}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleSetting(row.key)}
+                    className={`px-3.5 py-1 font-mono text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      row.value
+                        ? 'bg-[#e52d3a] text-white'
+                        : 'bg-[#1f2027] text-[#9e9ba3] border border-white/10 hover:text-white'
+                    }`}
+                  >
+                    {row.value ? 'ON' : 'OFF'}
+                  </button>
                 </div>
-                <div className="mt-0.5 text-xs text-[#9e9ba3]">
-                  Expand the fight broadcast to fill your monitor.
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                className={`px-4 py-1.5 font-mono text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  isFullscreen
-                    ? 'bg-[#e52d3a] text-white'
-                    : 'bg-[#1f2027] text-[#9e9ba3] border border-white/10 hover:text-white'
-                }`}
-              >
-                {isFullscreen ? 'ON' : 'OFF'}
-              </button>
+              ))}
             </div>
           </div>
         </div>
 
-        <div className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
-          {onOpenBenchmark ? (
+        {/* Fullscreen + Footer actions */}
+        <div className="mt-3.5 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onOpenBenchmark}
-              className="px-4 py-2.5 text-sm font-semibold bg-[#1f2027] hover:bg-[#2a2b34] border border-white/15 text-[#e8c34a] transition-colors cursor-pointer"
+              onClick={toggleFullscreen}
+              className={`px-3.5 py-2 text-xs font-mono font-bold transition-colors cursor-pointer ${
+                isFullscreen
+                  ? 'bg-[#e52d3a] text-white'
+                  : 'bg-[#1f2027] text-[#d4d2d8] border border-white/10 hover:text-white'
+              }`}
             >
-              Run 3D GPU Benchmark
+              Fullscreen: {isFullscreen ? 'ON' : 'OFF'}
             </button>
-          ) : (
-            <span />
-          )}
+            {onOpenBenchmark && (
+              <button
+                type="button"
+                onClick={onOpenBenchmark}
+                className="px-3.5 py-2 text-xs font-semibold bg-[#1f2027] hover:bg-[#2a2b34] border border-white/15 text-[#e8c34a] transition-colors cursor-pointer"
+              >
+                Run 3D GPU Benchmark
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-6 py-2.5 text-sm font-semibold bg-[#f5f4f5] hover:bg-white text-[#08090c] transition-colors cursor-pointer"
+            className="px-6 py-2 text-sm font-semibold bg-[#f5f4f5] hover:bg-white text-[#08090c] transition-colors cursor-pointer"
           >
             Back
           </button>

@@ -18,6 +18,9 @@ const MAX_TRAILS = 48;
 const CROWD_COUNT = 220;
 const FRAME_HISTORY_MAX = 64;
 
+// Cached once per session so the 9,200 canvas fibre strokes never rebuild on scene remount
+let cachedMatTexture: THREE.CanvasTexture | null = null;
+
 interface CrowdData {
   baseX: number;
   baseY: number;
@@ -55,6 +58,10 @@ export class CageboundScene3D {
 
   private cagePanelMats: THREE.MeshStandardMaterial[] = [];
   private cagePanelAngles: number[] = [];
+  private cageTopRailMats: THREE.MeshStandardMaterial[] = [];
+  private cagePostMats: THREE.MeshStandardMaterial[] = [];
+  private cagePadMats: THREE.MeshStandardMaterial[] = [];
+  private cagePostAngles: number[] = [];
 
   private bloodMesh!: THREE.InstancedMesh;
   private particleMesh!: THREE.InstancedMesh;
@@ -296,6 +303,10 @@ export class CageboundScene3D {
   }
 
   private createMatTexture(): THREE.CanvasTexture {
+    if (cachedMatTexture) {
+      cachedMatTexture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      return cachedMatTexture;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
     canvas.height = 1024;
@@ -359,7 +370,7 @@ export class CageboundScene3D {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    this.disposables.push(tex);
+    cachedMatTexture = tex;
     return tex;
   }
 
@@ -506,16 +517,27 @@ export class CageboundScene3D {
       const vA = vertices[i];
       const vB = vertices[(i + 1) % 8];
 
-      // Post
-      const post = new THREE.Mesh(postGeo, steelMat);
+      // Post (per-corner material so foreground posts fade cleanly without blocking camera)
+      const postMat = steelMat.clone();
+      postMat.transparent = true;
+      postMat.opacity = 1;
+      const padBaseMat = vA.x < -2.8 ? whitePadMat : vA.x > 2.8 ? redPadMat : blackPadMat;
+      const padMat = padBaseMat.clone();
+      padMat.transparent = true;
+      padMat.opacity = 1;
+      this.disposables.push(postMat, padMat);
+
+      const post = new THREE.Mesh(postGeo, postMat);
       post.position.set(vA.x, (cageHeight + 0.12) * 0.5, vA.z);
       this.scene.add(post);
 
       // Corner Pad (White on -X side, Red on +X side)
-      const padMat = vA.x < -2.8 ? whitePadMat : vA.x > 2.8 ? redPadMat : blackPadMat;
       const pad = new THREE.Mesh(padGeo, padMat);
       pad.position.set(vA.x * 0.985, cageHeight * 0.5, vA.z * 0.985);
       this.scene.add(pad);
+      this.cagePostMats.push(postMat);
+      this.cagePadMats.push(padMat);
+      this.cagePostAngles.push(Math.atan2(vA.x, vA.z));
 
       // Segment vector & length
       const segVec = new THREE.Vector3().subVectors(vB, vA);
@@ -523,11 +545,14 @@ export class CageboundScene3D {
       const mid = new THREE.Vector3().addVectors(vA, vB).multiplyScalar(0.5);
       const segYaw = Math.atan2(segVec.x, segVec.z);
 
-      // Top & Bottom Padded Rails
+      // Top & Bottom Padded Rails (top rail fades when between camera & fighters)
       const railGeo = new THREE.CylinderGeometry(0.052, 0.052, segLen, 10);
-      this.disposables.push(railGeo);
+      const topRailMat = railMat.clone();
+      topRailMat.transparent = true;
+      topRailMat.opacity = 1;
+      this.disposables.push(railGeo, topRailMat);
 
-      const topRail = new THREE.Mesh(railGeo, railMat);
+      const topRail = new THREE.Mesh(railGeo, topRailMat);
       topRail.position.set(mid.x, cageHeight, mid.z);
       topRail.rotation.z = Math.PI / 2;
       topRail.rotation.y = segYaw - Math.PI / 2;
@@ -558,6 +583,7 @@ export class CageboundScene3D {
       this.scene.add(panel);
 
       this.cagePanelMats.push(panelMat);
+      this.cageTopRailMats.push(topRailMat);
       this.cagePanelAngles.push(Math.atan2(mid.x, mid.z));
     }
 
@@ -1119,13 +1145,23 @@ export class CageboundScene3D {
     // Dynamic Broadcast Camera Tracking
     this.updateBroadcastCamera(state, timeSec, dt);
 
-    // Ghost foreground cage panels facing camera so sightlines remain crystal clear
+    // Ghost foreground cage panels, top rails, posts, and corner pads facing camera
     const camAngle = Math.atan2(this.camera.position.x, this.camera.position.z);
     for (let i = 0; i < this.cagePanelMats.length; i++) {
       let diff = Math.abs(this.cagePanelAngles[i] - camAngle);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
       const targetOpacity = diff < 0.72 ? 0.16 : diff < 1.2 ? 0.45 : 0.88;
       this.cagePanelMats[i].opacity = lerp(this.cagePanelMats[i].opacity, targetOpacity, 0.2);
+
+      const railTarget = diff < 0.78 ? 0.18 : diff < 1.18 ? 0.55 : 1.0;
+      this.cageTopRailMats[i].opacity = lerp(this.cageTopRailMats[i].opacity, railTarget, 0.2);
+    }
+    for (let i = 0; i < this.cagePostMats.length; i++) {
+      let diff = Math.abs(this.cagePostAngles[i] - camAngle);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      const postTarget = diff < 0.62 ? 0.18 : diff < 1.0 ? 0.58 : 1.0;
+      this.cagePostMats[i].opacity = lerp(this.cagePostMats[i].opacity, postTarget, 0.2);
+      this.cagePadMats[i].opacity = lerp(this.cagePadMats[i].opacity, postTarget, 0.2);
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -1160,7 +1196,7 @@ export class CageboundScene3D {
     let desiredPosY: number;
     let desiredPosZ: number;
     let desiredLookX = midX;
-    let desiredLookY = state.groundPosition !== 'STANDING' ? 0.46 : state.heavyBagMode ? 1.22 : 1.12;
+    let desiredLookY = state.groundPosition !== 'STANDING' ? 0.36 : state.heavyBagMode ? 1.22 : 1.12;
     let desiredLookZ = midZ;
 
     if (
@@ -1184,11 +1220,12 @@ export class CageboundScene3D {
       const camDist = state.heavyBagMode
         ? clamp(3.75 + (fighterDist - 1.2) * 0.65, 3.45, 4.85)
         : isSub
-          ? 2.85
+          ? 2.95
           : isGround
-            ? 3.1
+            ? 3.15
             : clamp(4.15 + (fighterDist - 1.5) * 0.72, 3.85, 5.45);
-      const camHeight = isSub ? 1.45 : isGround ? 1.68 : state.heavyBagMode ? 2.12 : 2.35;
+      // Higher ground/submission elevation keeps tangled limbs readable above the mat
+      const camHeight = isSub ? 1.88 : isGround ? 2.08 : state.heavyBagMode ? 2.12 : 2.35;
       desiredPosX = midX + Math.sin(state.cameraAzimuth) * camDist;
       desiredPosY = camHeight;
       desiredPosZ = midZ + Math.cos(state.cameraAzimuth) * camDist;

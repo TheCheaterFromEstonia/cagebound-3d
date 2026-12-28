@@ -250,3 +250,47 @@ export function checkStrikeHitsTarget3D(
 
   return { hit: false, headHit: false, contactPoint: contact };
 }
+
+/**
+ * Sweeps strike contact detection across active frames between prevExtension and
+ * currExtension so fast jabs, crosses, and roundhouse kicks cannot tunnel past
+ * a hurtbox between simulation steps.
+ */
+export function checkSweptStrikeHitsTarget3D(
+  attackerPos: Vec3,
+  attackerYaw: number,
+  attackName: AttackName,
+  prevExtension: number,
+  currExtension: number,
+  targetPos: Vec3,
+  targetYaw = 0,
+  targetPose?: Partial<PoseEvalInput>,
+  samples = 4
+): { hit: boolean; headHit: boolean; contactPoint: Vec3 } {
+  const startExt = Math.max(0.32, Math.min(prevExtension, currExtension));
+  const endExt = Math.max(prevExtension, currExtension);
+  const count = Math.max(1, samples);
+  let lastResult = { hit: false, headHit: false, contactPoint: { x: 0, y: 0, z: 0 } };
+
+  for (let i = 0; i < count; i++) {
+    const t = count === 1 ? 1 : i / (count - 1);
+    const ext = lerp(startExt, endExt, t);
+    const lean = ext > 0 ? 0.14 * ext : 0;
+    const res = checkStrikeHitsTarget3D(
+      attackerPos,
+      attackerYaw,
+      attackName,
+      ext,
+      targetPos,
+      0,
+      lean,
+      targetYaw,
+      targetPose
+    );
+    lastResult = res;
+    if (res.hit) return res;
+  }
+
+  return lastResult;
+}
+

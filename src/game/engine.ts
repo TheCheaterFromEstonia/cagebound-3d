@@ -1,6 +1,8 @@
 import { audioEngine } from './audio';
-import { calculateStrikeDamage } from './engine/combat';
-import { chooseTacticalStrike, getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
+import { createFighterAiState, stepStandingFighterAi, type FighterAiControllerState } from './engine/ai';
+import { getStyleWeights, mapStyleNameToMode } from './engine/aiStyles';
+import { stepHeavyBagSession } from './engine/heavyBag';
+import { resolveOpponentStrikeHit, resolvePlayerStrikeHit } from './engine/strikes';
 import { emptyStats } from './engine/stats';
 import { effectiveRoundScore } from './engine/scoring';
 import { countDecisionVotes } from './engine/judging';
@@ -48,7 +50,7 @@ import {
 } from './constants';
 import {
   attackMotion,
-  checkStrikeHitsTarget3D,
+  checkSweptStrikeHitsTarget3D,
   clamp,
   clampToOctagon,
   crossMotion,
@@ -61,19 +63,12 @@ import {
   randRange,
   windupEase,
 } from './math';
-import {
-  applyStrikeToHeavyBag,
-  BAG_CONSTANTS,
-  createDefaultHeavyBagState,
-  getHeavyBagCapsuleWorld,
-  stepHeavyBagPhysics,
-} from './bagPhysics3d';
+import { createDefaultHeavyBagState } from './bagPhysics3d';
 import { initializeKoRagdoll3D, updateKoRagdoll3D } from './ragdoll';
 import { PoseEvalInput } from './kinematics3d';
 import type { TakedownAnimRole } from './kinematics3d';
 import { getHighestUnlockedPromotion, saveCareer } from './storage';
 import {
-  AIState,
   AttackName,
   BloodStain3D,
   BotStyleMode,
@@ -92,6 +87,7 @@ import {
   RagdollState3D,
   ScreenState,
   StrikeTrail3D,
+  SubmissionType,
   Vec3,
 } from './types';
 
@@ -152,6 +148,12 @@ export class CageboundEngine {
   public playerTakedownDuration = 0.5;
   public playerTakedownCooldown = 0;
   public playerSprawlTimer = 0;
+  public playerSlipTimer = 0;
+  public playerSlipCooldown = 0;
+  private playerSlipDirX = 0;
+  private playerSlipDirZ = 0;
+  private prevPlayerStrikeExt = 0;
+  private prevOpponentStrikeExt = 0;
   public playerAppearance: FighterAppearance = {
     shortsColor: '#24262d',
     skinColor: '#d99a76',
@@ -212,10 +214,13 @@ export class CageboundEngine {
   // Ground Game, Animated Transitions, Skill-Check & Submission State
   public groundPosition: GroundPosition = 'STANDING';
   public groundTopIsPlayer = true;
+  public groundTopPostured = false;
   public groundProgress = 50;
   public groundStallTimer = 0;
   public groundActionCooldown = 0;
-  public groundAiActionTimer = 0;
+  private oppGroundCooldown = 0;
+  private playerGroundCooldown = 0;
+  private groundTurnFlip = false;
   public groundTransitionFrom: GroundPosition = 'STANDING';
   public groundTransitionTo: GroundPosition = 'STANDING';
   public groundTransitionName: GroundTransitionName = 'NONE';
@@ -227,26 +232,11 @@ export class CageboundEngine {
   public groundSkillZoneWidth = 26;
   public submissionProgress = 0;
   public submissionAttackerIsPlayer = true;
+  public submissionType: SubmissionType = 'ARMBAR_MOUNT';
 
   // Symmetrical AI State Machines
-  private oppAiState: AIState = 'FOOTSIES';
-  private oppAiTimer = 0;
-  private oppCircleDir = 1;
-  private oppQueuedCombo: AttackName | null = null;
-  private oppBlitzTimer = 0;
-  private oppBlitzCooldown = 26;
-
-  private playerAiState: AIState = 'FOOTSIES';
-  private playerAiTimer = 0;
-  private playerAiCircleDir = -1;
-  private playerAiQueuedCombo: AttackName | null = null;
-  private playerAiGuardTimer = 0;
-  private playerAiGuardReactionTimer = 0;
-  private playerAiGuardTracking = false;
-  private playerAiGuardAttempted = false;
-  private playerAiGuardCooldown = 0;
-  private playerAiBlitzTimer = 0;
-  private playerAiBlitzCooldown = 26;
+  private oppAi: FighterAiControllerState = createFighterAiState(1);
+  private playerAi: FighterAiControllerState = createFighterAiState(-1);
 
   // Camera & Bout Clocks
   public cameraAzimuth = 0;
@@ -461,15 +451,18 @@ export class CageboundEngine {
 
     this.groundPosition = 'STANDING';
     this.groundTopIsPlayer = true;
+    this.groundTopPostured = false;
     this.groundProgress = 50;
     this.groundStallTimer = 0;
     this.groundActionCooldown = 0;
-    this.groundAiActionTimer = 0.5;
+    this.oppGroundCooldown = 0;
+    this.playerGroundCooldown = 0;
     this.groundTransitionFrom = 'STANDING';
     this.groundTransitionTo = 'STANDING';
     this.groundTransitionName = 'NONE';
     this.groundTransitionTimer = 0;
     this.submissionProgress = 0;
+    this.submissionType = 'ARMBAR_MOUNT';
     this.randomizeSkillZone(true);
 
     this.playerStaminaDelay = 0;
@@ -501,6 +494,10 @@ export class CageboundEngine {
     this.playerTakedownTimer = 0;
     this.playerTakedownCooldown = 0;
     this.playerSprawlTimer = 0;
+    this.playerSlipTimer = 0;
+    this.playerSlipCooldown = 0;
+    this.prevPlayerStrikeExt = 0;
+    this.prevOpponentStrikeExt = 0;
 
     this.opponentCooldown = 0.55;
     this.opponentRecovery = 0;
@@ -520,24 +517,9 @@ export class CageboundEngine {
     this.takedownDefenseAttempted = false;
     this.takedownDefenseMissed = false;
 
-    this.oppAiState = 'FOOTSIES';
-    this.oppAiTimer = 0.45;
-    this.oppCircleDir = Math.random() < 0.5 ? 1 : -1;
-    this.oppQueuedCombo = null;
-    this.oppBlitzTimer = 0;
-    this.oppBlitzCooldown = randRange(18, 34);
-
-    this.playerAiState = 'FOOTSIES';
-    this.playerAiTimer = 0.45;
-    this.playerAiCircleDir = -this.oppCircleDir;
-    this.playerAiQueuedCombo = null;
-    this.playerAiGuardTimer = 0;
-    this.playerAiGuardReactionTimer = 0;
-    this.playerAiGuardTracking = false;
-    this.playerAiGuardAttempted = false;
-    this.playerAiGuardCooldown = 0;
-    this.playerAiBlitzTimer = 0;
-    this.playerAiBlitzCooldown = randRange(18, 34);
+    const firstCircle = Math.random() < 0.5 ? 1 : -1;
+    this.oppAi = createFighterAiState(firstCircle);
+    this.playerAi = createFighterAiState(-firstCircle);
 
     this.hitstopTimer = 0;
     this.shakeTimer = 0;
@@ -659,6 +641,62 @@ export class CageboundEngine {
       return true;
     }
     return false;
+  }
+
+  public requestPlayerSlip(): boolean {
+    if (
+      this.screen !== 'FIGHT' ||
+      this.aiVsAiMode ||
+      this.koPhase !== 'NONE' ||
+      this.groundPosition !== 'STANDING' ||
+      this.roundBreakTimer > 0
+    ) {
+      return false;
+    }
+    if (
+      this.playerSlipCooldown > 0 ||
+      this.playerHitstun > 0 ||
+      this.playerGuardBreakTimer > 0 ||
+      this.playerWindup > 0 ||
+      this.playerStrikeTimer > 0 ||
+      this.playerTakedownTimer > 0 ||
+      this.playerStamina < 11
+    ) {
+      return false;
+    }
+
+    let inputFwd = 0;
+    let inputRight = 0;
+    if (this.keysDown.has('KeyW')) inputFwd += 1;
+    if (this.keysDown.has('KeyS')) inputFwd -= 1;
+    if (this.keysDown.has('KeyD')) inputRight += 1;
+    if (this.keysDown.has('KeyA')) inputRight -= 1;
+
+    const camForwardX = -Math.sin(this.cameraAzimuth);
+    const camForwardZ = -Math.cos(this.cameraAzimuth);
+    const camRightX = Math.cos(this.cameraAzimuth);
+    const camRightZ = -Math.sin(this.cameraAzimuth);
+    let rawX = camForwardX * inputFwd + camRightX * inputRight;
+    let rawZ = camForwardZ * inputFwd + camRightZ * inputRight;
+    if (inputFwd === 0 && inputRight === 0) {
+      // Neutral Space performs a quick lateral slip off-line
+      rawX = camRightX;
+      rawZ = camRightZ;
+    }
+    const dir = normalizeXZ(rawX, rawZ);
+    this.playerSlipDirX = dir.x;
+    this.playerSlipDirZ = dir.z;
+    this.playerSlipTimer = 0.22;
+    this.playerSlipCooldown = 0.62;
+    this.playerStamina -= 11;
+    this.playerStaminaDelay = 0.5;
+    this.playerGuarding = false;
+    if (this.playerPendingIsKick && this.playerStrikeTimer <= 0) {
+      this.playerRecovery = 0;
+    }
+    this.playSfx('jab', 1.38);
+    this.fightMessage = 'SLIP!';
+    return true;
   }
 
   public pause(): void {
@@ -911,6 +949,7 @@ export class CageboundEngine {
       this.playerVel = { x: 0, y: 0, z: 0 };
       this.opponentVel = { x: 0, y: 0, z: 0 };
 
+      this.groundTopPostured = false;
       this.startGroundTransition('STANDING', 'CLOSED_GUARD', 'DOUBLE_LEG_SLAM', 0.44);
       this.playSfx('matSlam', randRange(0.94, 1.06));
       this.playCrowd(0.68);
@@ -1031,6 +1070,14 @@ export class CageboundEngine {
     }
 
     const prevPos = this.groundPosition;
+    const isTopAtk = this.groundTopIsPlayer === attackerIsPlayer;
+    this.submissionType = isTopAtk
+      ? prevPos === 'SIDE_CONTROL'
+        ? 'KIMURA_SIDE'
+        : 'ARMBAR_MOUNT'
+      : Math.random() < 0.68
+        ? 'TRIANGLE_GUARD'
+        : 'ARMBAR_BOTTOM';
     this.submissionAttackerIsPlayer = attackerIsPlayer;
     this.submissionProgress = 42;
     this.groundStallTimer = 0;
@@ -1042,10 +1089,13 @@ export class CageboundEngine {
     this.fightMessage = attackerIsPlayer
       ? 'SUBMISSION LOCKED!  /  HIT T IN ZONE TO TAP HIM!'
       : 'CAUGHT IN SUBMISSION!  /  TIME T IN ZONE TO ESCAPE!';
-    this.showCallout(
-      this.groundTopIsPlayer === attackerIsPlayer ? 'ARMBAR LOCK!' : 'TRIANGLE CHOKE!',
-      PALETTE.gold
-    );
+    const callout =
+      this.submissionType === 'TRIANGLE_GUARD'
+        ? 'TRIANGLE CHOKE!'
+        : this.submissionType === 'KIMURA_SIDE'
+          ? 'KIMURA LOCK!'
+          : 'ARMBAR LOCK!';
+    this.showCallout(callout, PALETTE.gold);
   }
 
   private breakSubmission(escaperIsPlayer: boolean): void {
@@ -1155,6 +1205,7 @@ export class CageboundEngine {
       const spec = GROUND_ADVANCE_TRANSITIONS[this.groundPosition];
       if (spec) {
         this.groundProgress = spec.resetProgress;
+        this.groundTopPostured = spec.to !== 'CLOSED_GUARD';
         this.startGroundTransition(spec.from, spec.to, spec.name, spec.duration);
         this.fightMessage = spec.message;
         this.showCallout(spec.callout, spec.calloutColor);
@@ -1186,6 +1237,7 @@ export class CageboundEngine {
       const spec = GROUND_ESCAPE_TRANSITIONS[this.groundPosition];
       if (spec) {
         this.groundProgress = spec.resetProgress;
+        this.groundTopPostured = spec.to !== 'CLOSED_GUARD';
         this.startGroundTransition(spec.from, spec.to, spec.name, spec.duration);
         this.fightMessage = spec.message;
         this.showCallout(spec.callout, spec.calloutColor);
@@ -1254,7 +1306,7 @@ export class CageboundEngine {
     }
 
     if (this.heavyBagMode) {
-      this.stepHeavyBagSession(dt);
+      this.stepHeavyBag(dt);
       return;
     }
 
@@ -1313,6 +1365,8 @@ export class CageboundEngine {
     this.playerTakedownTimer = Math.max(0, this.playerTakedownTimer - dt);
     this.playerTakedownCooldown = Math.max(0, this.playerTakedownCooldown - dt);
     this.playerSprawlTimer = Math.max(0, this.playerSprawlTimer - dt);
+    this.playerSlipTimer = Math.max(0, this.playerSlipTimer - dt);
+    this.playerSlipCooldown = Math.max(0, this.playerSlipCooldown - dt);
 
     this.opponentCooldown = Math.max(0, this.opponentCooldown - dt);
     this.opponentRecovery = Math.max(0, this.opponentRecovery - dt);
@@ -1374,11 +1428,23 @@ export class CageboundEngine {
     let pMoveZ = 0;
     const whiteMaxSpeed = this.aiVsAiMode ? 2.45 : MAX_PLAYER_MOVE_SPEED;
     if (this.aiVsAiMode) {
-      const aiMove = this.updateSymmetricalWhiteAi(dt);
+      const aiMove = this.runWhiteCornerAi(dt);
       pMoveX = aiMove.x;
       pMoveZ = aiMove.z;
     } else {
       const wantsGuard = this.isPlayerHoldingBlock();
+      // Allow holding Shift during kick recovery to transition straight into BLOCK
+      if (
+        wantsGuard &&
+        this.playerPendingIsKick &&
+        this.playerStrikeTimer <= 0 &&
+        this.playerRecovery > 0 &&
+        !this.playerGuardBroken &&
+        this.playerGuardBreakTimer <= 0
+      ) {
+        this.playerRecovery = 0;
+      }
+
       this.playerGuarding =
         wantsGuard &&
         this.playerStamina > 0 &&
@@ -1386,7 +1452,8 @@ export class CageboundEngine {
         this.playerRecovery <= 0 &&
         this.playerHitstun <= 0 &&
         this.playerRockedTimer <= 0 &&
-        this.playerGuardBreakTimer <= 0;
+        this.playerGuardBreakTimer <= 0 &&
+        this.playerSlipTimer <= 0;
 
       let inputFwd = 0;
       let inputRight = 0;
@@ -1422,18 +1489,24 @@ export class CageboundEngine {
               ? 0.65
               : 1.0;
 
-    const pTargetVx = pMoveX * whiteMaxSpeed * pMoveScale;
-    const pTargetVz = pMoveZ * whiteMaxSpeed * pMoveScale;
-    const pAccel = Math.hypot(pTargetVx, pTargetVz) > 0.01 ? 11.5 : 10.5;
-    this.playerVel.x = moveToward(this.playerVel.x, pTargetVx, pAccel * dt);
-    this.playerVel.z = moveToward(this.playerVel.z, pTargetVz, pAccel * dt);
+    if (this.playerSlipTimer > 0) {
+      const burst = 5.4 * (this.playerSlipTimer / 0.22);
+      this.playerVel.x = this.playerSlipDirX * burst;
+      this.playerVel.z = this.playerSlipDirZ * burst;
+    } else {
+      const pTargetVx = pMoveX * whiteMaxSpeed * pMoveScale;
+      const pTargetVz = pMoveZ * whiteMaxSpeed * pMoveScale;
+      const pAccel = Math.hypot(pTargetVx, pTargetVz) > 0.01 ? 11.5 : 10.5;
+      this.playerVel.x = moveToward(this.playerVel.x, pTargetVx, pAccel * dt);
+      this.playerVel.z = moveToward(this.playerVel.z, pTargetVz, pAccel * dt);
+    }
     this.playerPos.x += this.playerVel.x * dt;
     this.playerPos.z += this.playerVel.z * dt;
     clampToOctagon(this.playerPos);
     this.playerMotionPhase += dt * (2.5 + Math.hypot(this.playerVel.x, this.playerVel.z) * 1.4);
 
     // Symmetrical Tactical Opponent AI
-    this.updateTacticalOpponentAi(dt, oppWasWindingUp);
+    this.runBlueCornerAi(dt, oppWasWindingUp);
 
     this.resolveFighterSpacing3D();
     this.updateFighterFacingAndCamera(dt);
@@ -1445,11 +1518,12 @@ export class CageboundEngine {
       this.playerStaminaDelay = 0.65;
       this.recordStrikeAttempt(true);
       this.playerAttackHitChecked = false;
+      this.prevPlayerStrikeExt = 0.32;
       if (this.aiVsAiMode) {
         this.playerCooldown =
-          this.playerAiBlitzTimer > 0
+          this.playerAi.blitzTimer > 0
             ? 0.28
-            : this.playerAiQueuedCombo
+            : this.playerAi.queuedCombo
               ? 0.22
               : spec.isKick
                 ? 0.85
@@ -1457,9 +1531,7 @@ export class CageboundEngine {
       }
     }
 
-    this.updateOpponentGuard(dt);
-
-    // Resolve Active Strike Hitboxes using exact shared kinematics!
+    // Resolve Active Strike Hitboxes using swept multi-sample shared kinematics!
     const pExt = this.getPlayerStrikeExtension();
     const pLean = pExt > 0 ? 0.14 * pExt : 0;
     if (this.playerStrikeTimer > 0 && pExt > 0.22 && !this.headless) {
@@ -1482,28 +1554,28 @@ export class CageboundEngine {
     }
 
     if (this.playerStrikeTimer > 0 && !this.playerAttackHitChecked && pExt >= 0.36) {
-      const check = checkStrikeHitsTarget3D(
+      const check = checkSweptStrikeHitsTarget3D(
         this.playerPos,
         this.playerYaw,
         this.playerPendingAttack,
+        this.prevPlayerStrikeExt,
         pExt,
         this.opponentPos,
-        0,
-        pLean,
         this.opponentYaw,
         this.getFighterPoseSlice(false)
       );
       if (check.hit) {
-        this.resolvePlayerStrikeHit(check.headHit, check.contactPoint);
+        resolvePlayerStrikeHit(this.strikeHost(), check.headHit, check.contactPoint);
         if (this.screen !== 'FIGHT' || this.koPhase !== 'NONE') return;
       }
     }
+    this.prevPlayerStrikeExt = this.playerStrikeTimer > 0 ? pExt : 0;
 
     if (playerWasStriking && this.playerStrikeTimer <= 0 && !this.playerAttackHitChecked) {
       this.playerAttackHitChecked = true;
       if (this.aiVsAiMode) {
-        this.playerAiState = 'RESET';
-        this.playerAiTimer = 0.36;
+        this.playerAi.state = 'RESET';
+        this.playerAi.timer = 0.36;
       } else {
         this.fightMessage = `${this.playerPendingAttack} WHIFF`;
         this.showCallout('WHIFF', PALETTE.muted);
@@ -1532,27 +1604,34 @@ export class CageboundEngine {
     }
 
     if (this.opponentStrikeTimer > 0 && !this.opponentAttackHitChecked && oExt >= 0.36) {
-      const check = checkStrikeHitsTarget3D(
+      const check = checkSweptStrikeHitsTarget3D(
         this.opponentPos,
         this.opponentYaw,
         this.opponentAttackName,
+        this.prevOpponentStrikeExt,
         oExt,
         this.playerPos,
-        0,
-        oLean,
         this.playerYaw,
         this.getFighterPoseSlice(true)
       );
       if (check.hit) {
-        this.resolveOpponentStrikeHit(check.headHit, check.contactPoint);
-        if (this.screen !== 'FIGHT' || this.koPhase !== 'NONE') return;
+        if (this.playerSlipTimer > 0.04) {
+          this.opponentAttackHitChecked = true;
+          this.fightMessage = `SLIPPED ${this.opponentAttackName}!`;
+          this.showCallout('SLIPPED!', '#4ade80');
+          this.playSfx('jab', 1.48);
+        } else {
+          resolveOpponentStrikeHit(this.strikeHost(), check.headHit, check.contactPoint);
+          if (this.screen !== 'FIGHT' || this.koPhase !== 'NONE') return;
+        }
       }
     }
+    this.prevOpponentStrikeExt = this.opponentStrikeTimer > 0 ? oExt : 0;
 
     if (oppWasStriking && this.opponentStrikeTimer <= 0 && !this.opponentAttackHitChecked) {
       this.opponentAttackHitChecked = true;
-      this.oppAiState = 'RESET';
-      this.oppAiTimer = 0.36;
+      this.oppAi.state = 'RESET';
+      this.oppAi.timer = 0.36;
       if (!this.aiVsAiMode) this.fightMessage = `${this.opponentAttackName} WHIFF`;
     }
 
@@ -1563,178 +1642,82 @@ export class CageboundEngine {
     }
   }
 
-  private stepHeavyBagSession(dt: number): void {
-    this.boutElapsedTotal += dt;
-    this.boutTime = this.boutElapsedTotal;
-    this.playerHp = MAX_HEALTH;
-
-    if (this.bufferedTimer > 0) {
-      this.bufferedTimer = Math.max(0, this.bufferedTimer - dt);
-      if (this.bufferedAction && this.bufferedAction.type === 'STRIKE') {
-        if (this.tryExecutePlayerAttack(this.bufferedAction.attack)) {
-          this.bufferedAction = null;
-        }
-      }
-      if (this.bufferedTimer <= 0) this.bufferedAction = null;
-    }
-
-    const playerWasWindingUp = this.playerWindup > 0;
-    this.playerCooldown = Math.max(0, this.playerCooldown - dt);
-    this.playerRecovery = Math.max(0, this.playerRecovery - dt);
-    this.playerWindup = Math.max(0, this.playerWindup - dt);
-    this.playerStrikeTimer = Math.max(0, this.playerStrikeTimer - dt);
-    this.playerHitstun = Math.max(0, this.playerHitstun - dt);
-    this.playerRockedTimer = Math.max(0, this.playerRockedTimer - dt);
-    this.playerHitFlash = Math.max(0, this.playerHitFlash - dt);
-    this.playerStaminaDelay = Math.max(0, this.playerStaminaDelay - dt);
-    this.playerGuardBreakTimer = Math.max(0, this.playerGuardBreakTimer - dt);
-
-    this.updateParticles(dt);
-    stepHeavyBagPhysics(this.bagState, dt);
-
-    const wantsGuard = this.isPlayerHoldingBlock();
-    this.playerGuarding =
-      wantsGuard &&
-      this.playerStamina > 0 &&
-      !this.playerGuardBroken &&
-      this.playerRecovery <= 0 &&
-      this.playerGuardBreakTimer <= 0;
-
-    let inputFwd = 0;
-    let inputRight = 0;
-    if (this.keysDown.has('KeyW')) inputFwd += 1;
-    if (this.keysDown.has('KeyS')) inputFwd -= 1;
-    if (this.keysDown.has('KeyD')) inputRight += 1;
-    if (this.keysDown.has('KeyA')) inputRight -= 1;
-
-    let pMoveX = 0;
-    let pMoveZ = 0;
-    if (inputFwd !== 0 || inputRight !== 0) {
-      const camForwardX = -Math.sin(this.cameraAzimuth);
-      const camForwardZ = -Math.cos(this.cameraAzimuth);
-      const camRightX = Math.cos(this.cameraAzimuth);
-      const camRightZ = -Math.sin(this.cameraAzimuth);
-      const rawX = camForwardX * inputFwd + camRightX * inputRight;
-      const rawZ = camForwardZ * inputFwd + camRightZ * inputRight;
-      const n = normalizeXZ(rawX, rawZ);
-      pMoveX = n.x;
-      pMoveZ = n.z;
-    }
-
-    this.updateFighterStaminaAndPosture(true, dt);
-    const pMoveScale = this.playerRecovery > 0 ? 0.55 : this.playerGuarding ? 0.65 : 1.0;
-    const pTargetVx = pMoveX * MAX_PLAYER_MOVE_SPEED * pMoveScale;
-    const pTargetVz = pMoveZ * MAX_PLAYER_MOVE_SPEED * pMoveScale;
-    const pAccel = Math.hypot(pTargetVx, pTargetVz) > 0.01 ? 11.5 : 10.5;
-    this.playerVel.x = moveToward(this.playerVel.x, pTargetVx, pAccel * dt);
-    this.playerVel.z = moveToward(this.playerVel.z, pTargetVz, pAccel * dt);
-    this.playerPos.x += this.playerVel.x * dt;
-    this.playerPos.z += this.playerVel.z * dt;
-    clampToOctagon(this.playerPos);
-
-    // Keep player from clipping into the swinging heavy bag
-    const bagCap = getHeavyBagCapsuleWorld(this.bagState);
-    const dxBag = this.playerPos.x - bagCap.center.x;
-    const dzBag = this.playerPos.z - bagCap.center.z;
-    const distBag = Math.hypot(dxBag, dzBag);
-    if (distBag < BAG_CONSTANTS.minPlayerSpacing) {
-      const nx = distBag > 0.001 ? dxBag / distBag : -1;
-      const nz = distBag > 0.001 ? dzBag / distBag : 0;
-      this.playerPos.x = bagCap.center.x + nx * BAG_CONSTANTS.minPlayerSpacing;
-      this.playerPos.z = bagCap.center.z + nz * BAG_CONSTANTS.minPlayerSpacing;
-      clampToOctagon(this.playerPos);
-    }
-
-    this.playerMotionPhase += dt * (2.5 + Math.hypot(this.playerVel.x, this.playerVel.z) * 1.4);
-
-    // Face the heavy bag anchor & orbit camera smoothly
-    const toAnchorX = this.bagState.anchorX - this.playerPos.x;
-    const toAnchorZ = this.bagState.anchorZ - this.playerPos.z;
-    if (Math.hypot(toAnchorX, toAnchorZ) > 0.02) {
-      this.playerYaw = Math.atan2(toAnchorX, toAnchorZ);
-      const targetAz = Math.atan2(-toAnchorZ, toAnchorX);
-      let diff = targetAz - this.cameraAzimuth;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      this.cameraAzimuth += diff * (1 - Math.exp(-4.2 * dt));
-    }
-
-    if (playerWasWindingUp && this.playerWindup <= 0) {
-      const spec = PLAYER_ATTACKS[this.playerPendingAttack];
-      this.playerStrikeTimer = spec.strikeDuration;
-      this.playerStaminaDelay = 0.65;
-      this.playerAttackHitChecked = false;
-    }
-
-    const pExt = this.getPlayerStrikeExtension();
-    const pLean = pExt > 0 ? 0.14 * pExt : 0;
-    if (this.playerStrikeTimer > 0 && pExt > 0.22 && !this.headless) {
-      const contact = getStrikeWorldContact3D(
-        this.playerPos,
-        this.playerYaw,
-        this.playerPendingAttack,
-        pExt,
-        0,
-        pLean
-      );
-      this.strikeTrails.push({
-        x: contact.x,
-        y: contact.y,
-        z: contact.z,
-        alpha: 0.42,
-        color: this.playerPendingHeavy ? '#f5f4f5' : '#cbd5e1',
-        radius: this.playerPendingHeavy ? 0.08 : 0.055,
-      });
-    }
-
-    if (this.playerStrikeTimer > 0 && !this.playerAttackHitChecked && pExt >= 0.34) {
-      const contact = getStrikeWorldContact3D(
-        this.playerPos,
-        this.playerYaw,
-        this.playerPendingAttack,
-        pExt,
-        0,
-        pLean
-      );
-      const res = applyStrikeToHeavyBag(
-        this.bagState,
-        contact,
-        this.playerPos,
-        this.playerYaw,
-        this.playerPendingAttack,
-        this.playerPendingHeavy,
-        this.playerPendingIsKick
-      );
-      if (res.hit) {
-        this.playerAttackHitChecked = true;
-        this.hitstopTimer = this.playerPendingHeavy ? 0.045 : 0.024;
-        this.triggerScreenShake(this.playerPendingHeavy ? 0.095 : 0.045);
-        this.playSfx(
-          this.playerPendingHeavy || this.playerPendingIsKick ? 'heavyImpact' : 'impact',
-          randRange(0.9, 1.06)
-        );
-        const pushDir = normalizeXZ(
-          bagCap.center.x - this.playerPos.x,
-          bagCap.center.z - this.playerPos.z
-        );
-        this.spawnParticles3D(
-          res.closestPoint,
-          pushDir,
-          this.playerPendingHeavy ? '#ffd166' : '#f5f4f5',
-          this.playerPendingHeavy ? 10 : 6,
-          this.playerPendingHeavy ? 1.15 : 0.85
-        );
-        this.fightMessage = `${this.playerPendingAttack} · ${res.forceNewtons} N  /  COMBO x${this.bagState.comboHits}`;
-        this.showCallout(
-          `${res.forceNewtons} N`,
-          this.playerPendingHeavy ? PALETTE.gold : '#f5f4f5'
-        );
-      }
-    }
+  private stepHeavyBag(dt: number): void {
+    const engine = this;
+    stepHeavyBagSession(
+      {
+        get boutElapsedTotal() { return engine.boutElapsedTotal; },
+        set boutElapsedTotal(v) { engine.boutElapsedTotal = v; },
+        get boutTime() { return engine.boutTime; },
+        set boutTime(v) { engine.boutTime = v; },
+        get playerHp() { return engine.playerHp; },
+        set playerHp(v) { engine.playerHp = v; },
+        get playerPos() { return engine.playerPos; },
+        get playerVel() { return engine.playerVel; },
+        get playerYaw() { return engine.playerYaw; },
+        set playerYaw(v) { engine.playerYaw = v; },
+        get playerStamina() { return engine.playerStamina; },
+        set playerStamina(v) { engine.playerStamina = v; },
+        get playerStaminaDelay() { return engine.playerStaminaDelay; },
+        set playerStaminaDelay(v) { engine.playerStaminaDelay = v; },
+        get playerGuarding() { return engine.playerGuarding; },
+        set playerGuarding(v) { engine.playerGuarding = v; },
+        get playerGuardBroken() { return engine.playerGuardBroken; },
+        get playerGuardBreakTimer() { return engine.playerGuardBreakTimer; },
+        set playerGuardBreakTimer(v) { engine.playerGuardBreakTimer = v; },
+        get playerCooldown() { return engine.playerCooldown; },
+        set playerCooldown(v) { engine.playerCooldown = v; },
+        get playerRecovery() { return engine.playerRecovery; },
+        set playerRecovery(v) { engine.playerRecovery = v; },
+        get playerWindup() { return engine.playerWindup; },
+        set playerWindup(v) { engine.playerWindup = v; },
+        get playerStrikeTimer() { return engine.playerStrikeTimer; },
+        set playerStrikeTimer(v) { engine.playerStrikeTimer = v; },
+        get playerPendingAttack() { return engine.playerPendingAttack; },
+        get playerPendingHeavy() { return engine.playerPendingHeavy; },
+        get playerPendingIsKick() { return engine.playerPendingIsKick; },
+        get playerAttackHitChecked() { return engine.playerAttackHitChecked; },
+        set playerAttackHitChecked(v) { engine.playerAttackHitChecked = v; },
+        get playerHitstun() { return engine.playerHitstun; },
+        set playerHitstun(v) { engine.playerHitstun = v; },
+        get playerRockedTimer() { return engine.playerRockedTimer; },
+        set playerRockedTimer(v) { engine.playerRockedTimer = v; },
+        get playerHitFlash() { return engine.playerHitFlash; },
+        set playerHitFlash(v) { engine.playerHitFlash = v; },
+        get playerMotionPhase() { return engine.playerMotionPhase; },
+        set playerMotionPhase(v) { engine.playerMotionPhase = v; },
+        get cameraAzimuth() { return engine.cameraAzimuth; },
+        set cameraAzimuth(v) { engine.cameraAzimuth = v; },
+        get bagState() { return engine.bagState; },
+        get keysDown() { return engine.keysDown; },
+        get headless() { return engine.headless; },
+        get strikeTrails() { return engine.strikeTrails; },
+        get fightMessage() { return engine.fightMessage; },
+        set fightMessage(v) { engine.fightMessage = v; },
+        get bufferedTimer() { return engine.bufferedTimer; },
+        set bufferedTimer(v) { engine.bufferedTimer = v; },
+        get bufferedAction() { return engine.bufferedAction; },
+        set bufferedAction(v) { engine.bufferedAction = v; },
+        tryExecutePlayerAttack: (a) => engine.tryExecutePlayerAttack(a),
+        isPlayerHoldingBlock: () => engine.isPlayerHoldingBlock(),
+        updateFighterStaminaAndPosture: (isP, d) => engine.updateFighterStaminaAndPosture(isP, d),
+        updateParticles: (d) => engine.updateParticles(d),
+        getPlayerStrikeExtension: () => engine.getPlayerStrikeExtension(),
+        triggerHitstop: (t) => { engine.hitstopTimer = t; },
+        triggerScreenShake: (s) => engine.triggerScreenShake(s),
+        playSfx: (type, pitch) => engine.playSfx(type, pitch),
+        spawnParticles: (origin, dir, color, amount, speedScale) =>
+          engine.spawnParticles3D(origin, dir, color, amount, speedScale),
+        showCallout: (text, color) => engine.showCallout(text, color),
+      },
+      dt
+    );
   }
 
   private stepGroundExchange(dt: number): void {
     this.groundActionCooldown = Math.max(0, this.groundActionCooldown - dt);
+    this.oppGroundCooldown = Math.max(0, this.oppGroundCooldown - dt);
+    this.playerGroundCooldown = Math.max(0, this.playerGroundCooldown - dt);
     this.groundStallTimer += dt;
     this.playerStrikeTimer = Math.max(0, this.playerStrikeTimer - dt);
     this.opponentStrikeTimer = Math.max(0, this.opponentStrikeTimer - dt);
@@ -1764,9 +1747,17 @@ export class CageboundEngine {
     if (!this.aiVsAiMode) {
       if (this.groundTopIsPlayer) {
         this.playerGuarding = false;
-        this.opponentGuarding = this.opponentStamina > 12 && Math.random() < 0.7;
+        this.opponentGuarding =
+          this.opponentStamina > 12 &&
+          !this.opponentGuardBroken &&
+          this.opponentGuardBreakTimer <= 0 &&
+          Math.random() < 0.7;
       } else {
-        this.playerGuarding = this.isPlayerHoldingBlock() && this.playerStamina > 0;
+        this.playerGuarding =
+          this.isPlayerHoldingBlock() &&
+          this.playerStamina > 0 &&
+          !this.playerGuardBroken &&
+          this.playerGuardBreakTimer <= 0;
         this.opponentGuarding = false;
       }
     }
@@ -1791,45 +1782,28 @@ export class CageboundEngine {
       }
     }
 
-    // AI ground actions (pause new transitions while a transition animation is actively playing)
+    // Independent per-fighter ground AI timers with fair alternating turn order
     if (this.groundTransitionTimer <= 0) {
-      this.groundAiActionTimer -= dt;
-    }
-    if (
-      this.groundTransitionTimer <= 0 &&
-      this.groundAiActionTimer <= 0 &&
-      this.groundActionCooldown <= 0
-    ) {
-      this.groundAiActionTimer = randRange(0.45, 0.85);
+      this.oppAi.groundTimer -= dt;
+      this.playerAi.groundTimer -= dt;
 
-      if (this.groundPosition === 'SUBMISSION') {
-        const blueWeight = getStyleWeights(this.blueBotMode);
-        const redWeight = getStyleWeights(this.redBotMode);
-        const redIsTurtle = this.aiVsAiMode && this.redBotMode === 'TURTLE_CHEESE';
-        if (!this.submissionAttackerIsPlayer) {
-          if (Math.random() < 0.46 + blueWeight.grappleBias * 0.45) {
-            this.submissionProgress = Math.min(100, this.submissionProgress + 16);
-          }
-          if (this.aiVsAiMode && !redIsTurtle && Math.random() < 0.46 + redWeight.guardChance * 0.3) {
+      const executeOppGroundAi = () => {
+        if (this.groundPosition === 'SUBMISSION') {
+          const blueWeight = getStyleWeights(this.blueBotMode);
+          if (!this.submissionAttackerIsPlayer) {
+            if (Math.random() < 0.46 + blueWeight.grappleBias * 0.45) {
+              this.submissionProgress = Math.min(100, this.submissionProgress + 16);
+            }
+          } else if (Math.random() < 0.46 + blueWeight.guardChance * 0.32) {
             this.submissionProgress = Math.max(0, this.submissionProgress - 18);
           }
-        } else {
-          if (Math.random() < 0.46 + blueWeight.guardChance * 0.32) {
-            this.submissionProgress = Math.max(0, this.submissionProgress - 18);
+          if (this.submissionProgress >= 100) {
+            this.finishBySubmission(this.submissionAttackerIsPlayer);
+          } else if (this.submissionProgress <= 0) {
+            this.breakSubmission(!this.submissionAttackerIsPlayer);
           }
-          if (this.aiVsAiMode && !redIsTurtle && Math.random() < 0.46 + redWeight.grappleBias * 0.45) {
-            this.submissionProgress = Math.min(100, this.submissionProgress + 16);
-          }
-        }
-        if (this.submissionProgress >= 100) {
-          this.finishBySubmission(this.submissionAttackerIsPlayer);
           return;
         }
-        if (this.submissionProgress <= 0) {
-          this.breakSubmission(!this.submissionAttackerIsPlayer);
-          return;
-        }
-      } else {
         const oppAction = chooseGroundAiAction({
           position: this.groundPosition,
           isTop: !this.groundTopIsPlayer,
@@ -1844,23 +1818,59 @@ export class CageboundEngine {
         else if (oppAction === 'STRIKE_HEAVY') this.executeGroundStrike(false, true);
         else if (oppAction === 'STRIKE_LIGHT') this.executeGroundStrike(false, false);
         else if (oppAction === 'ESCAPE') this.attemptGroundEscape(false);
+      };
 
-        if (this.aiVsAiMode && this.redBotMode !== 'TURTLE_CHEESE') {
-          const rWeights = getStyleWeights(this.redBotMode);
-          const redAction = chooseGroundAiAction({
-            position: this.groundPosition,
-            isTop: this.groundTopIsPlayer,
-            stamina: this.playerStamina,
-            selfHpRatio: this.playerHp / MAX_HEALTH,
-            opponentHpRatio: this.opponentHp / MAX_HEALTH,
-            opponentRocked: this.opponentRockedTimer > 0,
-            grappleChance: rWeights.grappleBias,
-          });
-          if (redAction === 'SUBMISSION') this.initiateSubmission(true);
-          else if (redAction === 'ADVANCE') this.attemptGroundAdvance(true);
-          else if (redAction === 'STRIKE_HEAVY') this.executeGroundStrike(true, true);
-          else if (redAction === 'STRIKE_LIGHT') this.executeGroundStrike(true, false);
-          else if (redAction === 'ESCAPE') this.attemptGroundEscape(true);
+      const executeRedGroundAi = () => {
+        if (!this.aiVsAiMode || this.redBotMode === 'TURTLE_CHEESE') return;
+        if (this.groundPosition === 'SUBMISSION') {
+          const redWeight = getStyleWeights(this.redBotMode);
+          if (!this.submissionAttackerIsPlayer) {
+            if (Math.random() < 0.46 + redWeight.guardChance * 0.3) {
+              this.submissionProgress = Math.max(0, this.submissionProgress - 18);
+            }
+          } else if (Math.random() < 0.46 + redWeight.grappleBias * 0.45) {
+            this.submissionProgress = Math.min(100, this.submissionProgress + 16);
+          }
+          if (this.submissionProgress >= 100) {
+            this.finishBySubmission(this.submissionAttackerIsPlayer);
+          } else if (this.submissionProgress <= 0) {
+            this.breakSubmission(!this.submissionAttackerIsPlayer);
+          }
+          return;
+        }
+        const rWeights = getStyleWeights(this.redBotMode);
+        const redAction = chooseGroundAiAction({
+          position: this.groundPosition,
+          isTop: this.groundTopIsPlayer,
+          stamina: this.playerStamina,
+          selfHpRatio: this.playerHp / MAX_HEALTH,
+          opponentHpRatio: this.opponentHp / MAX_HEALTH,
+          opponentRocked: this.opponentRockedTimer > 0,
+          grappleChance: rWeights.grappleBias,
+        });
+        if (redAction === 'SUBMISSION') this.initiateSubmission(true);
+        else if (redAction === 'ADVANCE') this.attemptGroundAdvance(true);
+        else if (redAction === 'STRIKE_HEAVY') this.executeGroundStrike(true, true);
+        else if (redAction === 'STRIKE_LIGHT') this.executeGroundStrike(true, false);
+        else if (redAction === 'ESCAPE') this.attemptGroundEscape(true);
+      };
+
+      const oppReady = this.oppAi.groundTimer <= 0 && this.oppGroundCooldown <= 0;
+      const redReady =
+        this.aiVsAiMode && this.playerAi.groundTimer <= 0 && this.playerGroundCooldown <= 0;
+
+      const order: Array<'OPP' | 'RED'> = this.groundTurnFlip ? ['RED', 'OPP'] : ['OPP', 'RED'];
+      this.groundTurnFlip = !this.groundTurnFlip;
+      for (const actor of order) {
+        if (this.screen !== 'FIGHT' || this.groundTransitionTimer > 0) break;
+        if (actor === 'OPP' && oppReady) {
+          this.oppAi.groundTimer = randRange(0.45, 0.85);
+          this.oppGroundCooldown = 0.42;
+          executeOppGroundAi();
+        } else if (actor === 'RED' && redReady) {
+          this.playerAi.groundTimer = randRange(0.45, 0.85);
+          this.playerGroundCooldown = 0.42;
+          executeRedGroundAi();
         }
       }
     }
@@ -1949,7 +1959,7 @@ export class CageboundEngine {
     this.triggerScreenShake(0.11);
   }
 
-  private updateTacticalOpponentAi(dt: number, oppWasWindingUp: boolean): void {
+  private runBlueCornerAi(dt: number, oppWasWindingUp: boolean): void {
     const weights = this.aiVsAiMode
       ? getStyleWeights(this.blueBotMode)
       : {
@@ -1962,135 +1972,95 @@ export class CageboundEngine {
           comboChance: 0.45,
         };
 
-    const dx = this.playerPos.x - this.opponentPos.x;
-    const dz = this.playerPos.z - this.opponentPos.z;
-    const dist = Math.hypot(dx, dz);
-    const toward = normalizeXZ(dx, dz);
-    const tangent = { x: -toward.z * this.oppCircleDir, z: toward.x * this.oppCircleDir };
+    if (
+      this.opponentHitstun <= 0 &&
+      this.opponentRockedTimer <= 0 &&
+      this.opponentGuardBreakTimer <= 0 &&
+      oppWasWindingUp &&
+      this.opponentWindup <= 0
+    ) {
+      const spec = OPPONENT_ATTACKS[this.opponentAttackName];
+      this.opponentStrikeTimer = spec.strikeDuration;
+      this.opponentStaminaDelay = 0.65;
+      this.recordStrikeAttempt(false);
+      this.opponentAttackHitChecked = false;
+      this.prevOpponentStrikeExt = 0.32;
+      this.opponentCooldown =
+        this.oppAi.blitzTimer > 0
+          ? 0.28
+          : this.oppAi.queuedCombo
+            ? 0.22
+            : spec.isKick
+              ? 0.85
+              : 0.62;
+    }
 
-    if (this.oppBlitzTimer > 0) {
-      this.oppBlitzTimer = Math.max(0, this.oppBlitzTimer - dt);
-      if (this.opponentStamina < 24 || this.opponentRockedTimer > 0 || this.opponentHitstun > 0) {
-        this.oppBlitzTimer = 0;
-      }
-      if (this.oppBlitzTimer <= 0) this.oppBlitzCooldown = randRange(20, 34);
-    } else {
-      this.oppBlitzCooldown = Math.max(0, this.oppBlitzCooldown - dt);
-      if (
-        this.oppBlitzCooldown <= 0 &&
-        this.opponentHitstun <= 0 &&
-        this.opponentRockedTimer <= 0 &&
-        this.opponentStamina >= 68
-      ) {
-        this.oppBlitzTimer = 3.5;
-        this.oppAiState = 'POCKET';
+    const move = stepStandingFighterAi({
+      ai: this.oppAi,
+      botMode: this.blueBotMode,
+      weights,
+      dt,
+      isWhiteCorner: false,
+      selfPos: this.opponentPos,
+      selfStamina: this.opponentStamina,
+      selfHitstun: this.opponentHitstun,
+      selfRockedTimer: this.opponentRockedTimer,
+      selfGuardBreakTimer: this.opponentGuardBreakTimer,
+      selfGuardBroken: this.opponentGuardBroken,
+      selfGuarding: this.opponentGuarding,
+      selfWindup: this.opponentWindup,
+      selfStrikeTimer: this.opponentStrikeTimer,
+      selfCooldown: this.opponentCooldown,
+      selfTakedownCooldown: this.opponentTakedownCooldown,
+      otherPos: this.playerPos,
+      otherGuarding: this.playerGuarding,
+      otherGuardHoldDuration: this.playerGuardHoldDuration,
+      otherGuardBroken: this.playerGuardBroken,
+      otherRockedTimer: this.playerRockedTimer,
+      otherWindup: this.playerWindup,
+      otherStrikeTimer: this.playerStrikeTimer,
+      otherTakedownTimer: this.playerTakedownTimer,
+      takedownResolvePending: this.takedownResolvePending,
+      useOpponentAttackTable: true,
+      setGuarding: (v) => {
+        this.opponentGuarding = v;
+      },
+      setCooldown: (v) => {
+        this.opponentCooldown = v;
+      },
+      onAttemptTakedown: () => this.tryExecuteOpponentTakedown(),
+      onAttemptAttack: (chosen) => {
+        const spec = OPPONENT_ATTACKS[chosen];
+        if (this.opponentStamina < spec.staminaCost) return false;
+        this.opponentAttackName = chosen;
+        this.opponentAttackIsKick = spec.isKick;
+        this.opponentStamina -= spec.staminaCost;
+        this.opponentAttackStartup = spec.startup;
+        this.opponentWindup = spec.startup;
+        const sfx = spec.isKick ? 'kick' : chosen === 'JAB' ? 'jab' : 'cross';
+        this.playSfx(sfx, randRange(0.9, 1.08));
+        return true;
+      },
+      onBlitzStart: () => {
         if (!this.aiVsAiMode) {
           this.fightMessage = 'OPPONENT BLITZ!  /  CIRCLE OR COUNTER';
           this.showCallout('BLITZ!', PALETTE.red);
         }
-      }
-    }
-
-    if (this.opponentHitstun <= 0 && this.opponentRockedTimer <= 0 && this.opponentGuardBreakTimer <= 0) {
-      if (oppWasWindingUp && this.opponentWindup <= 0) {
-        const spec = OPPONENT_ATTACKS[this.opponentAttackName];
-        this.opponentStrikeTimer = spec.strikeDuration;
-        this.opponentStaminaDelay = 0.65;
-        this.recordStrikeAttempt(false);
-        this.opponentAttackHitChecked = false;
-        this.opponentCooldown =
-          this.oppBlitzTimer > 0
-            ? 0.28
-            : this.oppQueuedCombo
-              ? 0.22
-              : spec.isKick
-                ? 0.85
-                : 0.62;
-      }
-    }
-
-    this.oppAiTimer -= dt;
-    if (this.opponentRockedTimer > 0 || this.opponentStamina < 24) {
-      this.oppAiState = 'SHELL';
-    } else if (this.oppBlitzTimer > 0) {
-      this.oppAiState = 'POCKET';
-      this.oppAiTimer = 0.2;
-    } else if (this.oppAiTimer <= 0) {
-      if (Math.random() < 0.35) this.oppCircleDir *= -1;
-      if (dist > weights.idealRange + 0.45) {
-        this.oppAiState = 'FOOTSIES';
-        this.oppAiTimer = randRange(0.4, 0.72);
-      } else if (dist < 0.92) {
-        this.oppAiState = Math.random() < 0.58 ? 'RESET' : 'POCKET';
-        this.oppAiTimer = randRange(0.32, 0.58);
-      } else if (this.oppAiState === 'RESET') {
-        this.oppAiState = 'ANGLE';
-        this.oppAiTimer = randRange(0.38, 0.75);
-      } else {
-        this.oppAiState = Math.random() < 0.6 ? 'POCKET' : 'ANGLE';
-        this.oppAiTimer = randRange(0.36, 0.75);
-      }
-    }
-
-    let targetVx = 0;
-    let targetVz = 0;
-    const isBusy =
-      this.opponentHitstun > 0 ||
-      this.opponentWindup > 0 ||
-      this.opponentStrikeTimer > 0 ||
-      this.opponentGuardBreakTimer > 0;
-
-    if (
-      !isBusy ||
-      (this.oppBlitzTimer > 0 &&
-        this.opponentHitstun <= 0 &&
-        this.opponentGuardBreakTimer <= 0)
-    ) {
-      if (this.oppBlitzTimer > 0) {
-        targetVx = toward.x * 2.8;
-        targetVz = toward.z * 2.8;
-      } else if (this.oppAiState === 'FOOTSIES') {
-        const approach = dist > weights.idealRange + 0.15 ? 1.65 : dist < weights.idealRange - 0.15 ? -0.85 : 0.2;
-        targetVx = toward.x * approach + tangent.x * 1.1;
-        targetVz = toward.z * approach + tangent.z * 1.1;
-      } else if (this.oppAiState === 'ANGLE') {
-        const rangeAdjust = dist > weights.idealRange + 0.1 ? 0.9 : dist < 1.05 ? -0.9 : 0;
-        targetVx = toward.x * rangeAdjust + tangent.x * 1.85;
-        targetVz = toward.z * rangeAdjust + tangent.z * 1.85;
-      } else if (this.oppAiState === 'POCKET') {
-        const ideal = this.oppBlitzTimer > 0 ? 1.15 : weights.idealRange;
-        const push = clamp((dist - ideal) * 2.4, -1.2, 1.65);
-        targetVx = toward.x * push + tangent.x * 0.75;
-        targetVz = toward.z * push + tangent.z * 0.75;
-      } else if (this.oppAiState === 'RESET') {
-        targetVx = -toward.x * 1.55 + tangent.x * 1.25;
-        targetVz = -toward.z * 1.55 + tangent.z * 1.25;
-      } else if (this.oppAiState === 'SHELL') {
-        targetVx = -toward.x * 1.2 + tangent.x * 1.35;
-        targetVz = -toward.z * 1.2 + tangent.z * 1.35;
-      }
-
-      if (this.playerWindup > 0 && dist < 1.75 && this.oppAiState !== 'SHELL') {
-        targetVx += tangent.x * 0.85 - toward.x * 0.65;
-        targetVz += tangent.z * 0.85 - toward.z * 0.65;
-      }
-
-      const rad = Math.hypot(this.opponentPos.x, this.opponentPos.z);
-      if (rad > 3.1) {
-        const centerPull = (rad - 3.1) * 1.35;
-        targetVx -= (this.opponentPos.x / rad) * centerPull;
-        targetVz -= (this.opponentPos.z / rad) * centerPull;
-      }
-    }
+      },
+    });
 
     const maxSpd =
-      this.oppBlitzTimer > 0 ? 2.55 : this.opponentRockedTimer > 0 ? 1.15 : 2.45;
-    const mag = Math.hypot(targetVx, targetVz);
-    if (mag > maxSpd && mag > 0.001) {
-      targetVx = (targetVx / mag) * maxSpd;
-      targetVz = (targetVz / mag) * maxSpd;
-    }
-
+      this.oppAi.blitzTimer > 0 ? 2.55 : this.opponentRockedTimer > 0 ? 1.15 : 2.45;
+    const oppMoveScale =
+      this.opponentHitstun > 0 || this.opponentGuardBreakTimer > 0
+        ? 0.25
+        : this.opponentRecovery > 0
+          ? 0.52
+          : this.opponentGuarding
+            ? 0.65
+            : 1.0;
+    const targetVx = move.x * maxSpd * oppMoveScale;
+    const targetVz = move.z * maxSpd * oppMoveScale;
     this.opponentVel.x = moveToward(this.opponentVel.x, targetVx, 10.5 * dt);
     this.opponentVel.z = moveToward(this.opponentVel.z, targetVz, 10.5 * dt);
     this.opponentPos.x += this.opponentVel.x * dt;
@@ -2098,376 +2068,47 @@ export class CageboundEngine {
     clampToOctagon(this.opponentPos);
     this.opponentMotionPhase +=
       dt * (2.5 + Math.hypot(this.opponentVel.x, this.opponentVel.z) * 1.4);
-
-    if (
-      this.opponentHitstun <= 0 &&
-      this.opponentRockedTimer <= 0 &&
-      this.opponentGuardBreakTimer <= 0 &&
-      this.opponentWindup <= 0 &&
-      this.opponentStrikeTimer <= 0 &&
-      this.opponentCooldown <= 0 &&
-      !this.opponentGuarding &&
-      this.oppAiState !== 'RESET' &&
-      this.oppAiState !== 'SHELL'
-    ) {
-      const wantsLevelChange =
-        this.oppBlitzTimer <= 0 &&
-        dist <= 1.62 &&
-        this.opponentTakedownCooldown <= 0 &&
-        this.opponentStamina >= 32 &&
-        ((this.playerGuarding &&
-          this.playerGuardHoldDuration > 0.65 &&
-          Math.random() < weights.grappleBias * 1.8) ||
-          (this.oppAiState === 'POCKET' && Math.random() < weights.grappleBias * 0.42));
-
-      if (wantsLevelChange && this.playerTakedownTimer <= 0 && !this.takedownResolvePending) {
-        this.tryExecuteOpponentTakedown();
-        return;
-      }
-
-      let chosen: AttackName | null = null;
-      if (this.oppQueuedCombo) {
-        const comboSpec = OPPONENT_ATTACKS[this.oppQueuedCombo];
-        if (dist <= comboSpec.maxReach && this.opponentStamina >= comboSpec.staminaCost) {
-          chosen = this.oppQueuedCombo;
-        }
-        this.oppQueuedCombo = null;
-      } else if (dist <= 1.72) {
-        let atkChance = weights.aggression;
-        if (this.oppBlitzTimer > 0) atkChance = 1.0;
-        if (this.playerGuardBroken || this.playerRockedTimer > 0) atkChance = 0.92;
-        if (this.blueBotMode === 'COUNTER_STRIKER' && this.playerStrikeTimer > 0) {
-          atkChance = Math.max(atkChance, 0.82);
-        }
-
-        if (Math.random() < atkChance) {
-          chosen = chooseTacticalStrike(
-            dist,
-            this.oppBlitzTimer > 0,
-            weights,
-            this.playerGuarding
-          );
-          if (chosen === 'JAB' && Math.random() < weights.comboChance) {
-            this.oppQueuedCombo = Math.random() < 0.58 ? 'CROSS' : 'REAR KICK';
-          } else if (chosen === 'CROSS' && Math.random() < weights.comboChance * 0.8) {
-            this.oppQueuedCombo = 'LEFT HOOK';
-          }
-        } else {
-          this.opponentCooldown = randRange(0.24, 0.48);
-        }
-      }
-
-      if (chosen) {
-        const spec = OPPONENT_ATTACKS[chosen];
-        if (dist <= spec.maxReach && this.opponentStamina >= spec.staminaCost) {
-          this.opponentAttackName = chosen;
-          this.opponentAttackIsKick = spec.isKick;
-          this.opponentStamina -= spec.staminaCost;
-          this.opponentAttackStartup = spec.startup;
-          this.opponentWindup = spec.startup;
-          const sfx = spec.isKick ? 'kick' : chosen === 'JAB' ? 'jab' : 'cross';
-          this.playSfx(sfx, randRange(0.9, 1.08));
-        } else {
-          this.opponentCooldown = 0.22;
-        }
-      }
-    }
   }
 
-  private updateSymmetricalWhiteAi(dt: number): { x: number; z: number } {
-    const weights = getStyleWeights(this.redBotMode);
-    const dx = this.opponentPos.x - this.playerPos.x;
-    const dz = this.opponentPos.z - this.playerPos.z;
-    const dist = Math.hypot(dx, dz);
-    const toward = normalizeXZ(dx, dz);
-    const tangent = { x: -toward.z * this.playerAiCircleDir, z: toward.x * this.playerAiCircleDir };
-
-    // Passive Turtle Exploit Audit (holds block infinitely without throwing strikes)
-    if (this.redBotMode === 'TURTLE_CHEESE') {
-      this.playerGuarding =
-        this.playerStamina > 0 &&
-        !this.playerGuardBroken &&
-        this.playerGuardBreakTimer <= 0 &&
-        this.playerRockedTimer <= 0;
-      if (dist > 1.55) return { x: toward.x * 0.55, z: toward.z * 0.55 };
-      return { x: tangent.x * 0.35, z: tangent.z * 0.35 };
-    }
-
-    // Symmetrical Reaction Guard (110ms delay just like opponent!)
-    this.playerAiGuardCooldown = Math.max(0, this.playerAiGuardCooldown - dt);
-    const threatActive = this.opponentWindup > 0 || this.opponentStrikeTimer > 0;
-    const attackWindow = this.opponentWindup + this.opponentStrikeTimer;
-    if (this.playerGuarding) {
-      if (threatActive) {
-        this.playerAiGuardTimer = Math.max(this.playerAiGuardTimer, attackWindow + 0.08);
-      }
-      this.playerAiGuardTimer = Math.max(0, this.playerAiGuardTimer - dt);
-      if (
-        this.playerAiGuardTimer <= 0 ||
-        this.playerHitstun > 0 ||
-        this.playerRockedTimer > 0 ||
-        this.playerGuardBreakTimer > 0 ||
-        this.playerStamina <= 0
-      ) {
-        this.playerGuarding = false;
-      }
-      if (!threatActive) {
-        this.playerAiGuardTracking = false;
-        this.playerAiGuardAttempted = false;
-        this.playerAiGuardReactionTimer = 0;
-      }
-    } else {
-      const canReact =
-        threatActive &&
-        dist <= 1.85 &&
-        this.playerStamina >= 10 &&
-        !this.playerGuardBroken &&
-        this.playerAiGuardCooldown <= 0 &&
-        this.playerHitstun <= 0 &&
-        this.playerRockedTimer <= 0 &&
-        this.playerGuardBreakTimer <= 0 &&
-        this.playerWindup <= 0 &&
-        this.playerStrikeTimer <= 0 &&
-        this.playerAiBlitzTimer <= 0;
-
-      if (!canReact) {
-        this.playerAiGuardTracking = false;
-        this.playerAiGuardAttempted = false;
-        this.playerAiGuardReactionTimer = 0;
-      } else {
-        if (!this.playerAiGuardTracking) {
-          this.playerAiGuardTracking = true;
-          this.playerAiGuardAttempted = false;
-          this.playerAiGuardReactionTimer = 0.11;
-        }
-        this.playerAiGuardReactionTimer = Math.max(0, this.playerAiGuardReactionTimer - dt);
-        if (this.playerAiGuardReactionTimer <= 0 && !this.playerAiGuardAttempted) {
-          this.playerAiGuardAttempted = true;
-          if (Math.random() < weights.guardChance) {
-            this.playerGuarding = true;
-            this.playerAiGuardTimer = Math.max(0.2, attackWindow + 0.08);
-          }
-        }
-      }
-    }
-
-    if (this.playerAiBlitzTimer > 0) {
-      this.playerAiBlitzTimer = Math.max(0, this.playerAiBlitzTimer - dt);
-      if (this.playerStamina < 24 || this.playerRockedTimer > 0 || this.playerHitstun > 0) {
-        this.playerAiBlitzTimer = 0;
-      }
-      if (this.playerAiBlitzTimer <= 0) this.playerAiBlitzCooldown = randRange(20, 34);
-    } else {
-      this.playerAiBlitzCooldown = Math.max(0, this.playerAiBlitzCooldown - dt);
-      if (
-        this.playerAiBlitzCooldown <= 0 &&
-        this.playerHitstun <= 0 &&
-        this.playerRockedTimer <= 0 &&
-        this.playerStamina >= 68
-      ) {
-        this.playerAiBlitzTimer = 3.5;
-        this.playerAiState = 'POCKET';
-      }
-    }
-
-    this.playerAiTimer -= dt;
-    if (this.playerRockedTimer > 0 || this.playerStamina < 24) {
-      this.playerAiState = 'SHELL';
-    } else if (this.playerAiBlitzTimer > 0) {
-      this.playerAiState = 'POCKET';
-      this.playerAiTimer = 0.2;
-    } else if (this.playerAiTimer <= 0) {
-      if (Math.random() < 0.35) this.playerAiCircleDir *= -1;
-      if (dist > weights.idealRange + 0.45) {
-        this.playerAiState = 'FOOTSIES';
-        this.playerAiTimer = randRange(0.4, 0.72);
-      } else if (dist < 0.92) {
-        this.playerAiState = Math.random() < 0.58 ? 'RESET' : 'POCKET';
-        this.playerAiTimer = randRange(0.32, 0.58);
-      } else if (this.playerAiState === 'RESET') {
-        this.playerAiState = 'ANGLE';
-        this.playerAiTimer = randRange(0.38, 0.75);
-      } else {
-        this.playerAiState = Math.random() < 0.6 ? 'POCKET' : 'ANGLE';
-        this.playerAiTimer = randRange(0.36, 0.75);
-      }
-    }
-
-    if (
-      this.playerCooldown <= 0 &&
-      this.playerHitstun <= 0 &&
-      this.playerRockedTimer <= 0 &&
-      this.playerGuardBreakTimer <= 0 &&
-      this.playerWindup <= 0 &&
-      this.playerStrikeTimer <= 0 &&
-      !this.playerGuarding &&
-      this.playerAiState !== 'RESET' &&
-      this.playerAiState !== 'SHELL'
-    ) {
-      const wantsTd =
-        this.playerAiBlitzTimer <= 0 &&
-        dist <= 1.62 &&
-        this.playerTakedownCooldown <= 0 &&
-        this.playerStamina >= 32 &&
-        ((this.opponentGuarding &&
-          this.opponentGuardHoldDuration > 0.65 &&
-          Math.random() < weights.grappleBias * 1.8) ||
-          (this.playerAiState === 'POCKET' && Math.random() < weights.grappleBias * 0.42));
-
-      if (wantsTd) {
+  private runWhiteCornerAi(dt: number): { x: number; z: number } {
+    return stepStandingFighterAi({
+      ai: this.playerAi,
+      botMode: this.redBotMode,
+      weights: getStyleWeights(this.redBotMode),
+      dt,
+      isWhiteCorner: true,
+      selfPos: this.playerPos,
+      selfStamina: this.playerStamina,
+      selfHitstun: this.playerHitstun,
+      selfRockedTimer: this.playerRockedTimer,
+      selfGuardBreakTimer: this.playerGuardBreakTimer,
+      selfGuardBroken: this.playerGuardBroken,
+      selfGuarding: this.playerGuarding,
+      selfWindup: this.playerWindup,
+      selfStrikeTimer: this.playerStrikeTimer,
+      selfCooldown: this.playerCooldown,
+      selfTakedownCooldown: this.playerTakedownCooldown,
+      otherPos: this.opponentPos,
+      otherGuarding: this.opponentGuarding,
+      otherGuardHoldDuration: this.opponentGuardHoldDuration,
+      otherGuardBroken: this.opponentGuardBroken,
+      otherRockedTimer: this.opponentRockedTimer,
+      otherWindup: this.opponentWindup,
+      otherStrikeTimer: this.opponentStrikeTimer,
+      otherTakedownTimer: this.opponentTakedownTimer,
+      takedownResolvePending: this.takedownResolvePending,
+      useOpponentAttackTable: false,
+      setGuarding: (v) => {
+        this.playerGuarding = v;
+      },
+      setCooldown: (v) => {
+        this.playerCooldown = v;
+      },
+      onAttemptTakedown: () => {
         this.tryExecutePlayerTakedown();
-      } else if (this.playerAiQueuedCombo) {
-        const spec = PLAYER_ATTACKS[this.playerAiQueuedCombo];
-        if (dist <= spec.maxReach) this.tryExecutePlayerAttack(this.playerAiQueuedCombo);
-        this.playerAiQueuedCombo = null;
-      } else if (dist <= 1.72) {
-        let atkChance = weights.aggression;
-        if (this.playerAiBlitzTimer > 0) atkChance = 1.0;
-        if (this.opponentGuardBroken || this.opponentRockedTimer > 0) atkChance = 0.92;
-        if (this.redBotMode === 'COUNTER_STRIKER' && this.opponentStrikeTimer > 0) {
-          atkChance = Math.max(atkChance, 0.82);
-        }
-
-        if (Math.random() < atkChance) {
-          const atk = chooseTacticalStrike(
-            dist,
-            this.playerAiBlitzTimer > 0,
-            weights,
-            this.opponentGuarding
-          );
-          if (dist <= PLAYER_ATTACKS[atk].maxReach) {
-            if (this.tryExecutePlayerAttack(atk)) {
-              if (atk === 'JAB' && Math.random() < weights.comboChance) {
-                this.playerAiQueuedCombo =
-                  this.redBotMode === 'JAB_HEAVY'
-                    ? Math.random() < 0.6
-                      ? 'CROSS'
-                      : 'LEFT HOOK'
-                    : Math.random() < 0.58
-                      ? 'CROSS'
-                      : 'REAR KICK';
-              } else if (atk === 'CROSS' && Math.random() < weights.comboChance * 0.8) {
-                this.playerAiQueuedCombo = 'LEFT HOOK';
-              }
-            }
-          }
-        } else {
-          this.playerCooldown = randRange(0.24, 0.48);
-        }
-      }
-    }
-
-    if (
-      this.playerHitstun > 0 ||
-      this.playerGuardBreakTimer > 0 ||
-      (this.playerAiBlitzTimer <= 0 &&
-        (this.playerWindup > 0 || this.playerStrikeTimer > 0))
-    ) {
-      return { x: 0, z: 0 };
-    }
-
-    let vx = 0;
-    let vz = 0;
-    if (this.playerAiBlitzTimer > 0) {
-      vx = toward.x * 2.8;
-      vz = toward.z * 2.8;
-    } else if (this.playerAiState === 'FOOTSIES') {
-      const appr = dist > weights.idealRange + 0.15 ? 1.65 : dist < weights.idealRange - 0.15 ? -0.85 : 0.2;
-      vx = toward.x * appr + tangent.x * 1.1;
-      vz = toward.z * appr + tangent.z * 1.1;
-    } else if (this.playerAiState === 'ANGLE') {
-      const adj = dist > weights.idealRange + 0.1 ? 0.9 : dist < 1.05 ? -0.9 : 0;
-      vx = toward.x * adj + tangent.x * 1.85;
-      vz = toward.z * adj + tangent.z * 1.85;
-    } else if (this.playerAiState === 'POCKET') {
-      const ideal = this.playerAiBlitzTimer > 0 ? 1.15 : weights.idealRange;
-      const push = clamp((dist - ideal) * 2.4, -1.2, 1.65);
-      vx = toward.x * push + tangent.x * 0.75;
-      vz = toward.z * push + tangent.z * 0.75;
-    } else if (this.playerAiState === 'RESET') {
-      vx = -toward.x * 1.55 + tangent.x * 1.25;
-      vz = -toward.z * 1.55 + tangent.z * 1.25;
-    } else {
-      vx = -toward.x * 1.2 + tangent.x * 1.35;
-      vz = -toward.z * 1.2 + tangent.z * 1.35;
-    }
-
-    if (this.opponentWindup > 0 && dist < 1.75 && this.playerAiState !== 'SHELL') {
-      vx += tangent.x * 0.85 - toward.x * 0.65;
-      vz += tangent.z * 0.85 - toward.z * 0.65;
-    }
-
-    const rad = Math.hypot(this.playerPos.x, this.playerPos.z);
-    if (rad > 3.1) {
-      const centerPull = (rad - 3.1) * 1.35;
-      vx -= (this.playerPos.x / rad) * centerPull;
-      vz -= (this.playerPos.z / rad) * centerPull;
-    }
-
-    return normalizeXZ(vx, vz);
-  }
-
-  private updateOpponentGuard(dt: number): void {
-    const guardChance = this.aiVsAiMode ? getStyleWeights(this.blueBotMode).guardChance : 0.48;
-    const threatActive = this.playerWindup > 0 || this.playerStrikeTimer > 0;
-    const attackWindow = this.playerWindup + this.playerStrikeTimer;
-
-    if (this.opponentGuarding) {
-      if (threatActive) {
-        this.opponentGuardTimer = Math.max(this.opponentGuardTimer, attackWindow + 0.08);
-      }
-      this.opponentGuardTimer = Math.max(0, this.opponentGuardTimer - dt);
-      if (
-        this.opponentGuardTimer <= 0 ||
-        this.opponentHitstun > 0 ||
-        this.opponentRockedTimer > 0 ||
-        this.opponentGuardBreakTimer > 0 ||
-        this.opponentStamina <= 0
-      ) {
-        this.opponentGuarding = false;
-      }
-      if (!threatActive) {
-        this.opponentGuardTracking = false;
-        this.opponentGuardAttempted = false;
-        this.opponentGuardReactionTimer = 0;
-      }
-      return;
-    }
-
-    const dist = distXZ(this.playerPos, this.opponentPos);
-    const canReact =
-      threatActive &&
-      dist <= 1.85 &&
-      this.opponentStamina >= 10 &&
-      !this.opponentGuardBroken &&
-      this.opponentGuardCooldown <= 0 &&
-      this.opponentHitstun <= 0 &&
-      this.opponentRockedTimer <= 0 &&
-      this.opponentGuardBreakTimer <= 0 &&
-      this.opponentWindup <= 0 &&
-      this.opponentStrikeTimer <= 0 &&
-      this.oppBlitzTimer <= 0;
-
-    if (!canReact) {
-      this.opponentGuardTracking = false;
-      this.opponentGuardAttempted = false;
-      this.opponentGuardReactionTimer = 0;
-      return;
-    }
-
-    if (!this.opponentGuardTracking) {
-      this.opponentGuardTracking = true;
-      this.opponentGuardAttempted = false;
-      this.opponentGuardReactionTimer = 0.11;
-    }
-    this.opponentGuardReactionTimer = Math.max(0, this.opponentGuardReactionTimer - dt);
-    if (this.opponentGuardReactionTimer > 0 || this.opponentGuardAttempted) return;
-
-    this.opponentGuardAttempted = true;
-    if (Math.random() < guardChance) {
-      this.opponentGuarding = true;
-      this.opponentGuardTimer = Math.max(0.2, attackWindow + 0.08);
-    }
+      },
+      onAttemptAttack: (atk) => this.tryExecutePlayerAttack(atk),
+    });
   }
 
   private resolveFighterSpacing3D(): void {
@@ -2631,272 +2272,106 @@ export class CageboundEngine {
     };
   }
 
-  private resolvePlayerStrikeHit(headHit: boolean, contactPoint: Vec3): void {
-    this.playerAttackHitChecked = true;
-    const spec = PLAYER_ATTACKS[this.playerPendingAttack];
-    const alreadyCut = this.opponentCutCount > 0;
+  private strikeHost(): Parameters<typeof resolvePlayerStrikeHit>[0] {
+    const engine = this;
+    return {
+      aiVsAiMode: engine.aiVsAiMode,
+      career: engine.career,
+      opponentDamageBonus: engine.opponentDamageBonus,
+      get playerPos() { return engine.playerPos; },
+      get playerVel() { return engine.playerVel; },
+      get playerHp() { return engine.playerHp; },
+      set playerHp(v) { engine.playerHp = v; },
+      get playerStamina() { return engine.playerStamina; },
+      set playerStamina(v) { engine.playerStamina = v; },
+      get playerStaminaDelay() { return engine.playerStaminaDelay; },
+      set playerStaminaDelay(v) { engine.playerStaminaDelay = v; },
+      get playerGuardPosture() { return engine.playerGuardPosture; },
+      set playerGuardPosture(v) { engine.playerGuardPosture = v; },
+      get playerGuarding() { return engine.playerGuarding; },
+      set playerGuarding(v) { engine.playerGuarding = v; },
+      get playerGuardBroken() { return engine.playerGuardBroken; },
+      get playerWindup() { return engine.playerWindup; },
+      set playerWindup(v) { engine.playerWindup = v; },
+      get playerStrikeTimer() { return engine.playerStrikeTimer; },
+      set playerStrikeTimer(v) { engine.playerStrikeTimer = v; },
+      get playerPendingAttack() { return engine.playerPendingAttack; },
+      get playerPendingDamage() { return engine.playerPendingDamage; },
+      get playerPendingHeavy() { return engine.playerPendingHeavy; },
+      get playerPendingIsKick() { return engine.playerPendingIsKick; },
+      get playerPendingCanRock() { return engine.playerPendingCanRock; },
+      get playerPendingPostureDmg() { return engine.playerPendingPostureDmg; },
+      get playerAttackHitChecked() { return engine.playerAttackHitChecked; },
+      set playerAttackHitChecked(v) { engine.playerAttackHitChecked = v; },
+      get playerCooldown() { return engine.playerCooldown; },
+      set playerCooldown(v) { engine.playerCooldown = v; },
+      get playerHitstun() { return engine.playerHitstun; },
+      set playerHitstun(v) { engine.playerHitstun = v; },
+      get playerRockedTimer() { return engine.playerRockedTimer; },
+      set playerRockedTimer(v) { engine.playerRockedTimer = v; },
+      get playerHitFlash() { return engine.playerHitFlash; },
+      set playerHitFlash(v) { engine.playerHitFlash = v; },
+      get playerFlashColor() { return engine.playerFlashColor; },
+      set playerFlashColor(v) { engine.playerFlashColor = v; },
+      get playerCutCount() { return engine.playerCutCount; },
 
-    const baseDamage =
-      this.playerPendingDamage +
-      (this.aiVsAiMode ? 0 : this.career.stats.technique * 0.16 + this.career.stats.power * 0.14);
+      get opponentPos() { return engine.opponentPos; },
+      get opponentVel() { return engine.opponentVel; },
+      get opponentHp() { return engine.opponentHp; },
+      set opponentHp(v) { engine.opponentHp = v; },
+      get opponentStamina() { return engine.opponentStamina; },
+      set opponentStamina(v) { engine.opponentStamina = v; },
+      get opponentStaminaDelay() { return engine.opponentStaminaDelay; },
+      set opponentStaminaDelay(v) { engine.opponentStaminaDelay = v; },
+      get opponentGuardPosture() { return engine.opponentGuardPosture; },
+      set opponentGuardPosture(v) { engine.opponentGuardPosture = v; },
+      get opponentGuarding() { return engine.opponentGuarding; },
+      set opponentGuarding(v) { engine.opponentGuarding = v; },
+      get opponentGuardBroken() { return engine.opponentGuardBroken; },
+      get opponentGuardCooldown() { return engine.opponentGuardCooldown; },
+      set opponentGuardCooldown(v) { engine.opponentGuardCooldown = v; },
+      get opponentWindup() { return engine.opponentWindup; },
+      set opponentWindup(v) { engine.opponentWindup = v; },
+      get opponentStrikeTimer() { return engine.opponentStrikeTimer; },
+      set opponentStrikeTimer(v) { engine.opponentStrikeTimer = v; },
+      get opponentAttackName() { return engine.opponentAttackName; },
+      get opponentAttackHitChecked() { return engine.opponentAttackHitChecked; },
+      set opponentAttackHitChecked(v) { engine.opponentAttackHitChecked = v; },
+      get opponentCooldown() { return engine.opponentCooldown; },
+      set opponentCooldown(v) { engine.opponentCooldown = v; },
+      get opponentHitstun() { return engine.opponentHitstun; },
+      set opponentHitstun(v) { engine.opponentHitstun = v; },
+      get opponentRockedTimer() { return engine.opponentRockedTimer; },
+      set opponentRockedTimer(v) { engine.opponentRockedTimer = v; },
+      get opponentHitFlash() { return engine.opponentHitFlash; },
+      set opponentHitFlash(v) { engine.opponentHitFlash = v; },
+      get opponentFlashColor() { return engine.opponentFlashColor; },
+      set opponentFlashColor(v) { engine.opponentFlashColor = v; },
+      get opponentCutCount() { return engine.opponentCutCount; },
 
-    const wasBlocked =
-      this.opponentGuarding &&
-      this.opponentStamina > 0 &&
-      this.opponentGuardPosture > 0 &&
-      !this.opponentGuardBroken;
+      get fightMessage() { return engine.fightMessage; },
+      set fightMessage(v) { engine.fightMessage = v; },
+      get crowdEnergy() { return engine.crowdEnergy; },
+      set crowdEnergy(v) { engine.crowdEnergy = v; },
 
-    const wasCounter =
-      !wasBlocked &&
-      (this.opponentWindup > 0 ||
-        (this.opponentStrikeTimer > 0 && !this.opponentAttackHitChecked));
-
-    const chipRatio =
-      this.playerPendingIsKick || this.playerPendingAttack.includes('HOOK') ? 0.32 : 0.22;
-    const damage = calculateStrikeDamage(baseDamage, wasCounter, wasBlocked, chipRatio);
-
-    const causedRock =
-      !wasBlocked &&
-      !this.playerPendingIsKick &&
-      this.playerPendingCanRock &&
-      (wasCounter || (this.playerPendingHeavy && this.opponentHp < 58 && Math.random() < 0.34));
-
-    if (wasCounter) {
-      this.opponentWindup = 0;
-      this.opponentStrikeTimer = 0;
-      this.opponentAttackHitChecked = true;
-      this.opponentCooldown = 0.62;
-    }
-
-    if (wasBlocked) {
-      this.opponentStamina = Math.max(0, this.opponentStamina - 5);
-      this.opponentStaminaDelay = 0.65;
-      this.opponentGuardPosture = Math.max(
-        0,
-        this.opponentGuardPosture - this.playerPendingPostureDmg
-      );
-      this.opponentGuardCooldown = 0.9;
-      this.recordBlock(false);
-      if (this.opponentGuardPosture <= 0 || this.opponentStamina <= 0) {
-        this.triggerGuardBreak(false);
-      }
-    } else {
-      this.recordCleanStrike(
-        true,
-        damage,
-        this.playerPendingHeavy,
-        wasCounter,
-        causedRock,
-        this.playerPendingAttack === 'JAB'
-      );
-    }
-
-    // Jabs are setup strikes and cannot KO an un-rocked opponent (0 jab-KO cheese!)
-    const isJab = spec.name === 'JAB';
-    if (isJab && this.opponentRockedTimer <= 0) {
-      this.opponentHp = Math.max(1.0, this.opponentHp - damage);
-    } else {
-      this.opponentHp = Math.max(0, this.opponentHp - damage);
-    }
-
-    this.opponentHitstun = wasBlocked ? 0.08 : this.playerPendingHeavy ? 0.25 : 0.16;
-    if (causedRock) {
-      this.opponentRockedTimer = randRange(2.2, 3.2);
-    }
-    this.opponentHitFlash = 0.14;
-    this.opponentFlashColor = wasBlocked ? '#c9c6cf' : wasCounter ? '#ffd166' : '#ffffff';
-
-    const pushDir = normalizeXZ(
-      this.opponentPos.x - this.playerPos.x,
-      this.opponentPos.z - this.playerPos.z
-    );
-    const knock = wasBlocked
-      ? 1.1
-      : this.playerPendingAttack === 'FRONT KICK'
-        ? 3.2
-        : this.playerPendingHeavy
-          ? 2.2
-          : 1.4;
-    this.opponentVel.x += pushDir.x * knock;
-    this.opponentVel.z += pushDir.z * knock;
-
-    if (wasBlocked) {
-      this.hitstopTimer = 0.024;
-      this.triggerScreenShake(0.045);
-      this.playSfx('block', randRange(0.95, 1.06));
-      this.spawnParticles3D(contactPoint, pushDir, '#b8bac4', 5, 0.7);
-      this.fightMessage = `${spec.name} BLOCKED`;
-      this.showCallout('BLOCKED', '#d1d5db');
-    } else {
-      this.hitstopTimer = causedRock ? 0.095 : wasCounter ? 0.075 : spec.isHeavy ? 0.055 : 0.032;
-      this.triggerScreenShake(causedRock ? 0.16 : spec.isHeavy ? 0.1 : 0.05);
-      this.impactFlashAlpha = causedRock ? 0.22 : 0.09;
-      this.playSfx(spec.isHeavy || causedRock ? 'heavyImpact' : 'impact', randRange(0.92, 1.08));
-      const crowdBoost = causedRock ? 0.92 : spec.isHeavy ? 0.65 : 0.32;
-      this.crowdEnergy = Math.min(1, this.crowdEnergy + crowdBoost * 0.45);
-      if (spec.isHeavy || wasCounter) this.playCrowd(crowdBoost);
-
-      if (headHit) {
-        const cutChance = (spec.isHeavy ? 0.34 : 0.14) + (wasCounter ? 0.16 : 0);
-        this.applyFaceDamage(false, damage, cutChance);
-        if (alreadyCut && !spec.isKick) {
-          this.spawnBloodBurst3D(contactPoint, pushDir, this.opponentPos);
-        }
-      }
-
-      this.spawnParticles3D(
-        contactPoint,
-        pushDir,
-        wasCounter ? '#ffd166' : PALETTE.red,
-        spec.isHeavy ? 12 : 7,
-        spec.isHeavy ? 1.25 : 0.9
-      );
-
-      if (causedRock) {
-        this.fightMessage = `ROCKED!  /  ${spec.name} COUNTER`;
-        this.showCallout('ROCKED!', PALETTE.gold);
-      } else if (wasCounter) {
-        this.fightMessage = `COUNTER!  /  ${spec.name}`;
-        this.showCallout('COUNTER!', PALETTE.gold);
-      } else {
-        this.fightMessage = `CLEAN ${spec.name}`;
-        this.showCallout('CLEAN', '#f5f4f5');
-      }
-    }
-
-    if (this.opponentHp <= 0) {
-      this.startKoPresentation(
-        false,
-        { x: pushDir.x, y: 0.1, z: pushDir.z },
-        headHit && !spec.isKick,
-        isJab
-      );
-    }
-  }
-
-  private resolveOpponentStrikeHit(headHit: boolean, contactPoint: Vec3): void {
-    this.opponentAttackHitChecked = true;
-    const spec = OPPONENT_ATTACKS[this.opponentAttackName];
-    const alreadyCut = this.playerCutCount > 0;
-
-    const baseDamage = spec.baseDamage + this.opponentDamageBonus;
-
-    const wasBlocked =
-      this.playerGuarding &&
-      this.playerStamina > 0 &&
-      this.playerGuardPosture > 0 &&
-      !this.playerGuardBroken;
-
-    const wasCounter =
-      !wasBlocked &&
-      (this.playerWindup > 0 || (this.playerStrikeTimer > 0 && !this.playerAttackHitChecked));
-
-    const chipRatio = spec.isKick || spec.name.includes('HOOK') ? 0.32 : 0.22;
-    const damage = calculateStrikeDamage(baseDamage, wasCounter, wasBlocked, chipRatio);
-
-    const causedRock =
-      !wasBlocked &&
-      !spec.isKick &&
-      spec.canRock &&
-      (wasCounter || (spec.isHeavy && this.playerHp < 58 && Math.random() < 0.34));
-
-    if (wasCounter) {
-      this.playerWindup = 0;
-      this.playerStrikeTimer = 0;
-      this.playerAttackHitChecked = true;
-      this.playerCooldown = 0.62;
-    }
-
-    if (wasBlocked) {
-      this.playerStamina = Math.max(0, this.playerStamina - 5.5);
-      this.playerStaminaDelay = 0.65;
-      this.playerGuardPosture = Math.max(0, this.playerGuardPosture - spec.postureDamage);
-      this.recordBlock(true);
-      if (this.playerGuardPosture <= 0 || this.playerStamina <= 0) {
-        this.triggerGuardBreak(true);
-      }
-    } else {
-      this.recordCleanStrike(false, damage, spec.isHeavy, wasCounter, causedRock, spec.name === 'JAB');
-    }
-
-    const isJab = spec.name === 'JAB';
-    if (isJab && this.playerRockedTimer <= 0) {
-      this.playerHp = Math.max(1.0, this.playerHp - damage);
-    } else {
-      this.playerHp = Math.max(0, this.playerHp - damage);
-    }
-
-    this.playerHitstun = wasBlocked ? 0.08 : spec.isHeavy ? 0.25 : 0.15;
-    if (causedRock) {
-      this.playerRockedTimer = randRange(2.2, 3.2);
-      this.playerGuarding = false;
-    }
-    this.playerHitFlash = 0.14;
-    this.playerFlashColor = wasBlocked ? '#c9c6cf' : wasCounter ? '#ffd166' : PALETTE.red;
-
-    const pushDir = normalizeXZ(
-      this.playerPos.x - this.opponentPos.x,
-      this.playerPos.z - this.opponentPos.z
-    );
-    const knock = wasBlocked
-      ? 1.1
-      : spec.name === 'FRONT KICK'
-        ? 3.2
-        : spec.isHeavy
-          ? 2.2
-          : 1.4;
-    this.playerVel.x += pushDir.x * knock;
-    this.playerVel.z += pushDir.z * knock;
-
-    if (wasBlocked) {
-      this.hitstopTimer = 0.024;
-      this.triggerScreenShake(0.04);
-      this.playSfx('block', randRange(0.95, 1.06));
-      this.spawnParticles3D(contactPoint, pushDir, '#b8bac4', 5, 0.7);
-      this.fightMessage = `BLOCKED ${spec.name}`;
-      this.showCallout('BLOCKED', '#d1d5db');
-    } else {
-      this.hitstopTimer = causedRock ? 0.095 : wasCounter ? 0.075 : spec.isHeavy ? 0.055 : 0.032;
-      this.triggerScreenShake(causedRock ? 0.16 : spec.isHeavy ? 0.1 : 0.05);
-      this.impactFlashAlpha = causedRock ? 0.24 : 0.1;
-      this.playSfx(spec.isHeavy || causedRock ? 'heavyImpact' : 'impact', randRange(0.92, 1.08));
-      const crowdBoost = causedRock ? 0.92 : spec.isHeavy ? 0.65 : 0.32;
-      this.crowdEnergy = Math.min(1, this.crowdEnergy + crowdBoost * 0.45);
-      if (spec.isHeavy || wasCounter) this.playCrowd(crowdBoost);
-
-      if (headHit) {
-        const cutChance = (spec.isHeavy ? 0.32 : 0.14) + (wasCounter ? 0.14 : 0);
-        this.applyFaceDamage(true, damage, cutChance);
-        if (alreadyCut && !spec.isKick) {
-          this.spawnBloodBurst3D(contactPoint, pushDir, this.playerPos);
-        }
-      }
-
-      this.spawnParticles3D(
-        contactPoint,
-        pushDir,
-        PALETTE.red,
-        spec.isHeavy ? 12 : 7,
-        spec.isHeavy ? 1.2 : 0.9
-      );
-
-      if (causedRock) {
-        this.fightMessage = `ROCKED!  /  ${spec.name} COUNTER`;
-        this.showCallout('ROCKED!', PALETTE.red);
-      } else {
-        this.fightMessage = `TAGGED BY ${spec.name}`;
-        this.showCallout(wasCounter ? 'COUNTER!' : 'HIT', PALETTE.red);
-      }
-    }
-
-    if (this.playerHp <= 0) {
-      this.startKoPresentation(
-        true,
-        { x: pushDir.x, y: 0.1, z: pushDir.z },
-        headHit && !spec.isKick,
-        isJab
-      );
-    }
+      recordBlock: (isP) => engine.recordBlock(isP),
+      recordCleanStrike: (isP, dmg, heavy, counter, rocked, isJab) =>
+        engine.recordCleanStrike(isP, dmg, heavy, counter, rocked, isJab),
+      triggerGuardBreak: (v) => engine.triggerGuardBreak(v),
+      applyFaceDamage: (v, d, c) => engine.applyFaceDamage(v, d, c),
+      triggerHitstop: (t) => { engine.hitstopTimer = t; },
+      triggerScreenShake: (s) => engine.triggerScreenShake(s),
+      triggerImpactFlash: (a) => { engine.impactFlashAlpha = a; },
+      playSfx: (type, pitch) => engine.playSfx(type, pitch),
+      playCrowd: (intensity) => engine.playCrowd(intensity),
+      spawnParticles: (origin, dir, color, amount, speedScale) =>
+        engine.spawnParticles3D(origin, dir, color, amount, speedScale),
+      spawnBloodBurst: (origin, dir, targetPos) =>
+        engine.spawnBloodBurst3D(origin, dir, targetPos),
+      showCallout: (text, color) => engine.showCallout(text, color),
+      startKoPresentation: (v, dir, faceHit, byJab) =>
+        engine.startKoPresentation(v, dir, faceHit, byJab),
+    };
   }
 
   private startKoPresentation(
@@ -2926,7 +2401,8 @@ export class CageboundEngine {
     this.opponentStrikeTimer = 0;
     this.playerAttackHitChecked = true;
     this.opponentAttackHitChecked = true;
-    this.oppBlitzTimer = 0;
+    this.oppAi.blitzTimer = 0;
+    this.playerAi.blitzTimer = 0;
     this.playerGuarding = false;
     this.opponentGuarding = false;
     this.hitstopTimer = 0;
@@ -3334,14 +2810,14 @@ export class CageboundEngine {
       ragdoll: this.ragdoll,
       groundPosition: this.groundPosition,
       groundTopIsPlayer: this.groundTopIsPlayer,
-      groundTopPostured: false,
+      groundTopPostured: this.groundTopPostured,
       groundTransitionFrom: this.groundTransitionFrom,
       groundTransitionTo: this.groundTransitionTo,
       groundTransitionProgress: transitionProgress,
       groundTransitionName: this.groundTransitionName,
       submissionAttackerIsPlayer: this.submissionAttackerIsPlayer,
       submissionProgress: this.submissionProgress,
-      submissionType: 'ARMBAR_MOUNT',
+      submissionType: this.submissionType,
       heavyBagMode: this.heavyBagMode,
       bagState: { ...this.bagState },
       player: {
@@ -3431,10 +2907,10 @@ export class CageboundEngine {
       opponentGuardBroken: this.opponentGuardBroken,
       playerRocked: this.playerRockedTimer > 0,
       opponentRocked: this.opponentRockedTimer > 0,
-      opponentBlitzing: this.oppBlitzTimer > 0,
+      opponentBlitzing: this.oppAi.blitzTimer > 0,
       groundPosition: this.groundPosition,
       groundTopIsPlayer: this.groundTopIsPlayer,
-      groundTopPostured: false,
+      groundTopPostured: this.groundTopPostured,
       groundProgress: this.groundProgress,
       groundTransitionName: this.groundTransitionName,
       groundTransitionProgress: transitionProgress,

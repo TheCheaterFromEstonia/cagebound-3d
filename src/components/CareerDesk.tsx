@@ -42,7 +42,7 @@ export const CareerDesk: React.FC<CareerDeskProps> = ({
     {
       key: 'technique',
       label: 'Technique',
-      detail: 'Improves strike accuracy and clean-hit scaling.',
+      detail: 'Adds strike damage (+0.16/pt) and boosts counter/clean-hit scaling.',
     },
     {
       key: 'power',
