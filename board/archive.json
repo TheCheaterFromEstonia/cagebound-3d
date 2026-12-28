@@ -1,0 +1,27 @@
+{
+  "strike3": {
+    "stage": "Rear hook",
+    "at": "2026-12-28T16:59:44.446013+00:00",
+    "digest": "ff205ef119458c628730e9ab0b0414c3a0c6f55c9eedf058489053a381053687"
+  },
+  "strike5": {
+    "stage": "Body kick",
+    "at": "2026-12-28T16:59:44.799200+00:00",
+    "digest": "423018b1ab1f22a2903c407d48cc7ae42c0113291ee9d243dd84df9805980da4"
+  },
+  "intro": {
+    "stage": "Walk-in",
+    "at": "2026-12-28T16:59:46.733978+00:00",
+    "digest": "67595ff6c6f26d47a6dd3d9a7c9849b39102ea5ae116070df9d8edd77bc453ec"
+  },
+  "fight": {
+    "stage": "Opening guard",
+    "at": "2026-12-28T16:59:46.905779+00:00",
+    "digest": "ff7deb7419bc353bd1f52ef604cbbbf0283982561d9e0756c65ed802ca5a23eb"
+  },
+  "ko": {
+    "stage": "KO landing",
+    "at": "2026-12-28T16:59:47.269838+00:00",
+    "digest": "44a249741c1a1cd6e16970e11683f463c86a9fdcd04ee7766d049dcb3a29c4f8"
+  }
+}

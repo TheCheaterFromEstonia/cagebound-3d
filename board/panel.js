@@ -1,0 +1,108 @@
+const $=id=>document.getElementById(id)
+let current,selected,signature='',latest=''
+function el(tag,txt,cls=''){
+  const node=document.createElement(tag)
+  node.className=cls
+  node.textContent=txt
+  return node
+}
+const date=t=>new Date(t).toLocaleString()
+const age=t=>Date.now()-Date.parse(t)>3600000?' · stale (>1h)':''
+function show(frame){
+  if(!frame)return
+  $('full').href='/'+frame.id+'.png'
+  if($('hero').src!==$('full').href) $('hero').src=$('full').href
+  $('meta').textContent=frame.stage+' · '+frame.build+' · '+date(frame.at)+age(frame.at)
+}
+function renderCard(c){
+  const events=current.events.filter(e=>e.card===c.id)
+  const last=events.at(-1)
+  const article=el('article','')
+  article.append(el('small',c.area+'   /   '+(last?last.action+' · '+last.option:'Awaiting decision')),el('h3',c.title))
+  const grid=el('div','','options')
+  c.options.forEach(([name,desc],i)=>{
+    const label=el('label','')
+    const radio=el('input','')
+    radio.type='radio';radio.name=c.id;radio.value=name
+    radio.checked=last?.option===name
+    label.append(radio,el('b',name))
+    const sample=el('div','','mock '+c.id+' v'+i)
+    if(c.id==='guard-1')sample.append(el('b',i?'−2% chip':'0 HP lost'),el('span','Posture ↓'))
+    if(c.id==='hud-1'||c.id==='type-1'){
+      const source=current.frames.find(f=>f.stage==='Opening guard')
+      if(source){
+        const img=el('img','');img.src='/'+source.id+'.png';img.alt=''
+        sample.append(img)
+      }
+      sample.append(el('strong',c.id==='hud-1'?'PLAYER   1:00   VARGA':'VARGA'))
+    }
+    if(c.id==='crowd-1')for(let j=0;j<33;j++)sample.append(el('i','',i||[3,4,8,13,14,15,27,28].includes(j)?'up':''))
+    label.append(sample,el('small','Mockup '+(i?'B':'A')),el('div',desc))
+    grid.append(label)
+  })
+  const note=el('textarea','')
+  note.placeholder='Feedback for Astra · required for revisions'
+  note.maxLength=1500;note.setAttribute('aria-label',c.title+' feedback')
+  const row=el('div','','actions'),msg=el('small','')
+  for(const action of ['Approve','Reject','Revise']){
+    const button=el('button',action)
+    button.onclick=async()=>{
+      const option=grid.querySelector(':checked')?.value
+      if(!option||action==='Revise'&&!note.value.trim()){msg.textContent='Choose an option and include a note for revisions.';return}
+      button.disabled=true
+      try{
+        const r=await fetch('/decision',{method:'POST',headers:{'X-Panel':current.token,'Content-Type':'application/json'},
+          body:JSON.stringify({card:c.id,option,action,note:note.value,revision:events.length})})
+        if(!r.ok)throw Error('Refresh to check the latest decision.')
+        note.value=''
+        await refresh()
+      }catch(e){msg.textContent='Save unconfirmed. '+e.message}
+      finally{button.disabled=false}
+    }
+    row.append(button)
+  }
+  article.append(grid,el('p','Astra recommends '+c.options[0][0]+' · '+c.why),note,row,msg)
+  article.dataset.version=events.length
+  article.id=c.id
+  return article
+}
+async function refresh(){
+  try{
+    current=await (await fetch('/state')).json()
+    $('error').textContent=''
+    $('git').textContent='cagebound-godot / local '+current.head
+    $('task').textContent=current.report.task
+    $('status').textContent='Reported '+date(current.report.at)+age(current.report.at)
+    const frames=current.frames
+    if(frames[0]?.id!==latest){
+      latest=frames[0]?.id;selected=null
+      $('film').replaceChildren(...frames.map(f=>{
+        const b=el('button',''),img=el('img','')
+        img.src='/'+f.id+'.png';img.loading='lazy';img.alt=f.stage
+        b.append(img,el('small',f.stage));b.onclick=()=>{selected=f;show(f)}
+        return b
+      }))
+    }
+    show(selected||frames[0])
+    const key=JSON.stringify([current.events,current.cards])
+    if(key===signature)return
+    signature=key
+    const history=current.events.slice().reverse()
+    $('log').replaceChildren(...history.map(e=>{
+      const item=el('article','')
+      item.append(el('small',date(e.at)+' · '+e.build),el('h3',e.action+' / '+e.option),el('div',e.title),el('p',e.note))
+      return item
+    }))
+    if(!history.length)$('log').append(el('p','No decisions recorded yet. Approvals and revisions stay here.'))
+    let open=0
+    current.cards.forEach(c=>{
+      const prev=$(c.id),events=current.events.filter(e=>e.card===c.id)
+      if(events.at(-1)?.action!=='Approve')open++
+      if(!prev)$('cards').append(renderCard(c))
+      else if(+prev.dataset.version!==events.length)prev.replaceWith(renderCard(c))
+    })
+    $('count').textContent='Design choices · '+open+' open'
+  }catch(e){$('error').textContent='Offline · launch Swarm Board.cmd to reconnect. Displayed data may be stale.'}
+}
+refresh()
+setInterval(refresh,8000)

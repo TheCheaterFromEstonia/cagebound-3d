@@ -1,0 +1,66 @@
+[
+  {
+    "id": "crowd-1",
+    "title": "How should the stands react?",
+    "area": "Arena art",
+    "options": [
+      [
+        "Pockets",
+        "Small sections stand, clap and settle independently."
+      ],
+      [
+        "Full bowl",
+        "Everyone rises on big hits. Clearer at a distance, busier behind the fighters."
+      ]
+    ],
+    "why": "Pockets keep the fighters readable and leave the full roar for a finish."
+  },
+  {
+    "id": "guard-1",
+    "title": "What should a timed guard cost?",
+    "area": "Defense",
+    "options": [
+      [
+        "Posture only",
+        "Perfect timing protects health. Repeated blocks still break guard."
+      ],
+      [
+        "Light chip",
+        "Keep 2% damage on timed blocks. Rewards sustained pressure."
+      ]
+    ],
+    "why": "Posture only makes timing easier to feel. Needs a live balance test."
+  },
+  {
+    "id": "hud-1",
+    "title": "Where should the clock sit?",
+    "area": "Fight HUD",
+    "options": [
+      [
+        "Lower strip",
+        "Names and clock together. Less room near grounded fighters."
+      ],
+      [
+        "High center",
+        "Keeps the canvas clear. More information near the health bars."
+      ]
+    ],
+    "why": "Lower strip keeps names and time in one glance during stand-up."
+  },
+  {
+    "id": "type-1",
+    "title": "How should names read?",
+    "area": "Typography",
+    "options": [
+      [
+        "Condensed italic",
+        "Energetic and compact for long surnames."
+      ],
+      [
+        "Upright bold",
+        "Clearer at small sizes, takes more width."
+      ]
+    ],
+    "why": "Condensed italic leaves room for longer names. Keep the numbers upright."
+  }
+]

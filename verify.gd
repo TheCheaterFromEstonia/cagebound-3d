@@ -11,7 +11,7 @@ func run():
 	if DisplayServer.get_name() != "headless":
 		for i in 5:
 			await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("res://board/intro.png")
+		preload("res://capture_frame.gd").save(root.get_texture().get_image(),"intro",scene.hud.build_tag.text)
 	var key = InputEventKey.new()
 	key.pressed = true
 	key.keycode = KEY_ENTER
@@ -20,7 +20,7 @@ func run():
 	scene.frame(1)
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("res://board/fight.png")
+		preload("res://capture_frame.gd").save(root.get_texture().get_image(),"fight",scene.hud.build_tag.text)
 	for i in 600:
 		scene._physics_process(1.0/60)
 	print("Player health after 10s: ",scene.player.hp)
@@ -45,7 +45,7 @@ func run():
 	ok=ok and scene.cpu.body.head.global_position.y<.24
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("res://board/ko.png")
+		preload("res://capture_frame.gd").save(root.get_texture().get_image(),"ko",scene.hud.build_tag.text)
 	scene._input(key)
 	ok=ok and scene.cpu.hp==100 and scene.cpu.body.head.global_position.y>1.4 and scene.banner==""
 	print("KO, floor and rematch: ",ok)

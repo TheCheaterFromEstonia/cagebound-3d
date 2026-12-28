@@ -2,16 +2,18 @@ extends SceneTree
 func _initialize():
 	run.call_deferred()
 
+var capture_build = ""
 func capture(label):
 	if DisplayServer.get_name()!="headless":
 		for i in 2:
 			await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("res://board/"+label+".png")
+		preload("res://capture_frame.gd").save(root.get_texture().get_image(),label,capture_build)
 
 func run():
 	physics_interpolation=false
 	var scene = load("res://Arena.tscn").instantiate()
 	root.add_child(scene)
+	capture_build = scene.hud.build_tag.text
 	scene.set_physics_process(false)
 	var f=scene.player
 	var b=f.body
