@@ -1,6 +1,7 @@
-﻿extends CanvasLayer
+extends CanvasLayer
 
 var overlay := Overlay.new()
+var build_tag = preload("res://build_tag.gd").new()
 var career = null
 var career_enabled := false
 var _career_cash := -1
@@ -10,6 +11,7 @@ var _career_was_enabled := false
 
 func _ready():
 	add_child(overlay)
+	add_child(build_tag)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -19,6 +21,7 @@ func refresh(player,cpu,round_no,seconds,message,banner):
 	overlay.seconds=ceili(seconds)
 	overlay.message=message
 	overlay.banner=banner
+	build_tag.visible = banner.is_empty()
 	for side in 2:
 		var f = overlay.fighters[side]
 		overlay.note_health(side, f.hp)
