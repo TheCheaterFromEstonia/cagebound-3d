@@ -149,36 +149,64 @@ function renderCard(c){
   return article
 }
 function formatAnswers(events){
-  if(!events.length)return ''
-  const groups=new Map()
-  for(const entry of events){
-    if(!groups.has(entry.card))groups.set(entry.card,[])
-    groups.get(entry.card).push(entry)
-  }
+  const latest=new Map()
+  for(const entry of events)latest.set(entry.card,entry)
+  if(!latest.size)return ''
   const sections=['CAGEBOUND — Design decisions']
-  for(const entries of groups.values()){
-    const lines=[entries.at(-1).title]
-    entries.forEach((entry,index)=>{
-      const state=entries.length===1?'':index===entries.length-1?'Latest · ':'Earlier · '
-      lines.push('- '+state+entry.action+' — '+entry.option)
-      if(entry.note)lines.push('  '+entry.note.replaceAll('\n','\n  '))
-    })
+  for(const entry of latest.values()){
+    const lines=[entry.title,'- '+entry.action+' — '+entry.option]
+    if(entry.note)lines.push('  '+entry.note.replaceAll('\n','\n  '))
     sections.push(lines.join('\n'))
   }
   return sections.join('\n\n')
 }
-$('copy-answers').onclick=async()=>{
-  const field=$('answer-text')
-  if(!field.value)return
+let batch=null
+function showBatch(){
+  const ready=Number.isInteger(current.copied)
+  const pending=ready?current.events.slice(current.copied):[]
+  const count=new Set(pending.map(e=>e.card)).size
+  batch=count?{end:current.events.length,at:pending.at(-1).at,text:formatAnswers(pending)}:null
+  $('answer-text').value=batch?.text||''
+  $('answer-preview').hidden=!batch
+  $('copy-answers').disabled=!batch
+  $('copy-answers').textContent=count?'Copy new answers ('+count+')':'Copy new answers'
+  $('copy-message').textContent=!ready?'Waiting for the updated panel server.':
+    count?'Only the latest answer per changed choice will be copied.':'No new answers. Previous decisions are saved below.'
+}
+async function rememberCopy(snapshot){
   try{
-    await navigator.clipboard.writeText(field.value)
-    $('copy-message').textContent='Copied all saved answers. Paste them into chat.'
+    const result=await fetch('/copied',{method:'POST',headers:{'X-Panel':current.token,'Content-Type':'application/json'},
+      body:JSON.stringify({end:snapshot.end,at:snapshot.at})})
+    if(!result.ok)throw Error()
+    await refresh()
+    if(!batch)$('copy-message').textContent='Copied. Paste into chat. No new answers left.'
   }catch{
-    $('answer-preview').open=true
-    field.focus()
-    field.select()
-    $('copy-message').textContent='Clipboard unavailable. Press Ctrl+C to copy the selected text.'
+    $('copy-message').textContent='Copied, but the panel could not save your place. The same answers may reappear.'
+    $('copy-answers').disabled=!batch
   }
+}
+$('copy-answers').onclick=async()=>{
+  const snapshot=batch
+  if(!snapshot)return
+  $('copy-answers').disabled=true
+  try{
+    await navigator.clipboard.writeText(snapshot.text)
+  }catch{
+    $('copy-answers').disabled=!batch
+    $('answer-preview').open=true
+    $('answer-text').focus()
+    $('answer-text').select()
+    $('copy-message').textContent='Press Ctrl+C to copy the selected answers.'
+    return
+  }
+  await rememberCopy(snapshot)
+}
+$('answer-text').oncopy=e=>{
+  const field=e.target
+  if(!batch||field.selectionStart!==0||field.selectionEnd!==field.value.length||!e.clipboardData)return
+  e.clipboardData.setData('text/plain',batch.text)
+  e.preventDefault()
+  rememberCopy(batch)
 }
 async function refresh(){
   try{
@@ -211,14 +239,10 @@ async function refresh(){
     show(selected||frames[0])
     const approved=new Map(current.events.map(e=>[e.card,e.action==='Approve']))
     current.cards=current.cards.filter(card=>!approved.get(card.id))
-    const key=JSON.stringify([current.events,current.cards])
+    const key=JSON.stringify([current.events,current.cards,current.copied])
     if(key===signature)return
     signature=key
-    $('answer-text').value=formatAnswers(current.events)
-    $('copy-answers').disabled=!current.events.length
-    $('copy-message').textContent=current.events.length
-      ? current.events.length+' saved · Includes comments and earlier decisions. Unsaved drafts stay here.'
-      : 'Save a decision to enable copying.'
+    showBatch()
     const history=current.events.slice().reverse()
     $('log').replaceChildren(...history.map(e=>{
       const item=el('article','')

@@ -79,6 +79,25 @@ def scan():
         (DATA/(digest+'.png')).write_bytes(buf)
         append('frames',dict(id=digest,stage=meta['stage'],at=at,build='pre-Git' if old else sha))
 
+def copied_count(events):
+    marker=DATA/'copied.txt'
+    if not marker.exists():
+        return 0
+    last=marker.read_text('utf8').strip()
+    return next((i for i,e in enumerate(events,1) if e['at']==last),0)
+
+def mark_copied(payload):
+    # A decision saved during a clipboard write belongs to the next batch.
+    events=records('decisions')
+    end=payload['end']
+    if type(end)!=int or not 0<end<=len(events) or events[end-1]['at']!=payload['at']:
+        return False
+    if end>copied_count(events):
+        temp=DATA/'copied.tmp'
+        temp.write_text(events[end-1]['at'],encoding='utf8')
+        temp.replace(DATA/'copied.txt')
+    return True
+
 def state():
     with lock:
         scan()
@@ -91,8 +110,9 @@ def state():
             append('updates',report)
             updates.append(report)
         shots=[json.loads(p.read_text('utf8')) for p in DATA.glob('proof-*.json')]
+        events=records('decisions')
         return dict(token=TOKEN, frames=sorted(records('frames'),key=lambda x:x['at'],reverse=True),
-                    events=records('decisions'), cards=choices(), head=build(), report=report,
+                    events=events, copied=copied_count(events), cards=choices(), head=build(), report=report,
                     updates=updates+shots)
 
 @lru_cache(maxsize=4)
@@ -193,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
             if p.exists():return self.reply(p.read_bytes(),200,'image/png')
         return self.reply({},404)
     def do_POST(self):
-        if not (self.valid() and self.path=='/decision' and self.headers.get('Origin')==URL
+        if not (self.valid() and self.path in ('/decision','/copied') and self.headers.get('Origin')==URL
                 and self.headers.get('X-Panel')==TOKEN):
             return self.reply({},403)
         try:
@@ -201,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<n<=10000:raise ValueError()
             payload=json.loads(self.rfile.read(n))
             with lock:
-                ok=decide(payload)
+                ok=mark_copied(payload) if self.path=='/copied' else decide(payload)
             return self.reply({'saved':ok},200 if ok else 409)
         except (ValueError,TypeError,KeyError,StopIteration,AttributeError):
             return self.reply({},400)
@@ -253,6 +273,22 @@ def test():
                 assert json.loads(urlopen(req).read())['saved']
             assert json.loads(get())['events']==records('decisions') and records('decisions')[0]['note']=='QA only'
             print('Decision saved, reloaded and read from isolated log')
+            batch=json.loads(get())
+            assert batch['copied']==0
+            def acknowledge(snapshot):
+                data={'end':len(snapshot['events']),'at':snapshot['events'][-1]['at']}
+                request=Request(URL+'/copied',json.dumps(data).encode(),{'Origin':URL,'X-Panel':first['token']})
+                assert json.loads(urlopen(request).read())['saved']
+            with lock:
+                append('decisions',dict(batch['events'][0],at=stamp(),note='Later edit'))
+            acknowledge(batch)
+            newer=json.loads(get())
+            assert [e['note'] for e in newer['events'][newer['copied']:]]==['Later edit']
+            acknowledge(newer)
+            acknowledge(batch)
+            final=json.loads(get())
+            assert final['copied']==len(final['events'])==2
+            print('Copy boundary survived reload and stale acknowledgement, kept later edit and history')
             latest=first['frames'][0]
             assert hashlib.sha256(get('/'+latest['id']+'.png')).hexdigest()==latest['id']
             assert len(json.loads(get())['frames'])==len(first['frames'])
