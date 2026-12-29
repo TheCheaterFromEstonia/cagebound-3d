@@ -207,7 +207,7 @@ class Overlay extends Control:
 
 	func draw_controls() -> void:
 		if show_controls:
-			txt("WASD MOVE   SPACE + STRIKE / BODY   SHIFT GUARD   SHIFT + SPACE / BODY GUARD   J/K STRAIGHTS   Q/E HOOKS   R/F KICKS   SHIFT + F HEAD KICK   T SHOOT / SPRAWL",640,713,13,GRAY)
+			txt("WASD MOVE   SPACE + STRIKE / BODY   SHIFT GUARD   SHIFT + SPACE / BODY GUARD   LMB JAB   RMB CROSS   Q/E HOOKS   R/F KICKS   SHIFT + F HEAD KICK   T SHOOT / SPRAWL",640,713,13,GRAY)
 		else:
 			txt("TAB / CONTROLS      ESC / PAUSE      M / MENU",640,713,12,GRAY)
 
@@ -263,7 +263,7 @@ class Overlay extends Control:
 		slash(522,623,224,43,9,RED)
 		txt(("ESC" if banner.begins_with("PAUSED") else "ENTER")+"    "+action,640,652,22,PEARL,0,true,.08)
 		if show_controls:
-			txt("WASD   Move      SHIFT   Guard      J / K   Straights      Q / E   Hooks      R / F   Kicks      SHIFT + F   Head kick      T   Shoot / sprawl      F3   Debug      ESC   Pause",640,701,17)
+			txt("WASD   Move      SHIFT   Guard      LMB Jab    RMB Cross      Q / E   Hooks      R / F   Kicks      SHIFT + F   Head kick      T   Shoot / sprawl      F3   Debug      ESC   Pause",640,701,15)
 		elif intro and career_enabled:
 			txt("C   /   EXHIBITION      T   /   TRAIN      LEFT / RIGHT   SHORTS   < %s >      TAB   /   CONTROLS" % career.SHORTS[career.shorts_index][0].to_upper(),640,699,15,GRAY)
 		elif intro:

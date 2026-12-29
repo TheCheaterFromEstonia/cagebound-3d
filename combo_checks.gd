@@ -24,6 +24,18 @@ func joints(b):
 			for part in chain: points.append(part.position)
 	return points
 
+func press(id):
+	if id==2:
+		var key=InputEventKey.new()
+		key.keycode=KEY_Q
+		key.pressed=true
+		scene._input(key)
+	else:
+		var click=InputEventMouseButton.new()
+		click.button_index=MOUSE_BUTTON_LEFT if id==0 else MOUSE_BUTTON_RIGHT
+		click.pressed=true
+		scene._input(click)
+
 func trial(rate,mode,seq):
 	scene.corners()
 	scene.cpu.hp=100
@@ -56,10 +68,12 @@ func trial(rate,mode,seq):
 	var cost=0.
 	for id in seq: cost+=f.MOVES[id][2]
 	var tag="%d %s %s"%[rate,mode,seq]
-	f.start(0)
+	press(0)
+	f.tick(0.,false)
+	check(f.attack==0,"Left click jab")
 	for frame in rate*3:
 		if index+1<seq.size() and f.pending<0:
-			f.request(seq[index+1])
+			press(seq[index+1])
 		var elapsed=f.elapsed
 		f.tick(dt,false)
 		if f.attack<0:
@@ -154,6 +168,16 @@ func run():
 	scene.set_physics_process(false)
 	scene.audio=CueLog.new()
 	scene.add_child(scene.audio)
+	scene.banner=""
+	for code in [KEY_J,KEY_K]:
+		var key=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=true
+		scene._input(key)
+		check(scene.player.pending==-1,"Standing keyboard straight")
+	press(1)
+	check(scene.player.pending==1,"Right click cross")
 	for rate in [30,60,120]:
 		for mode in ["hit","block","miss"]:
 			for seq in [[0,1,2],[0,0]]:

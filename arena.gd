@@ -225,9 +225,8 @@ func _input(e):
 	if e is InputEventMouseButton:
 		move_id=[MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT].find(e.button_index)
 	elif e is InputEventKey:
-		move_id=[KEY_J,KEY_K,KEY_Q,KEY_E,KEY_R,KEY_F].find(e.physical_keycode)
-		if move_id<0:
-			move_id=[KEY_J,KEY_K,KEY_Q,KEY_E,KEY_R,KEY_F].find(e.keycode)
+		var strikes={KEY_Q:2,KEY_E:3,KEY_R:4,KEY_F:5}
+		move_id=strikes.get(e.physical_keycode,strikes.get(e.keycode,-1))
 	if move_id==5 and e is InputEventKey and (e.shift_pressed or Input.is_key_pressed(KEY_SHIFT)):
 		move_id=Fighter.HEAD_KICK
 	player.request(move_id,Input.is_key_pressed(KEY_SPACE))
