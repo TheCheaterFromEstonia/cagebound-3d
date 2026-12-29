@@ -10,5 +10,7 @@ window/stretch/mode="canvas_items"
 [physics]
 common/physics_interpolation=true
 [rendering]
+; Keep enough spot shadow depth precision to avoid stripes on curved skin.
+lights_and_shadows/positional_shadow/atlas_16_bits=false
 renderer/rendering_method="gl_compatibility"
 anti_aliasing/quality/msaa_3d=2
