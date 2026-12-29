@@ -298,6 +298,10 @@ func _limb_samples(chain):
 static func surface_push(start: Vector3, end: Vector3, radius: float) -> Vector3:
 	var d=end-start
 	var outside=start.length_squared()-radius*radius
+	# A touching or slightly embedded sample can still cross the entire target.
+	if outside<=0 and start.length_squared()>.000001 and start.dot(d)<0:
+		var entry=start.normalized()
+		return entry*maxf(0,radius-end.dot(entry))
 	if outside>0 and d.length_squared()>.0000001:
 		var dot=start.dot(d)
 		var disc=dot*dot-d.length_squared()*outside

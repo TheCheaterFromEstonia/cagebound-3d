@@ -457,11 +457,18 @@ func _apply_pose(body) -> void:
 		leg[1].basis = _segment_basis(knee, ankle, leg_bend, true)
 		leg[2].position = ankle
 		var up_local: Vector3 = body.global_basis.inverse() * Vector3.UP
-		var toe: Vector3 = _reference_front.slide(up_local).normalized()
-		if toe.length_squared() < 0.5:
-			toe = Vector3.FORWARD
-		var foot_right := toe.cross(up_local).normalized()
-		leg[2].basis = Basis(foot_right, toe, up_local)
+		# Roll the toes off the canvas with the shin as the legs settle.
+		var shin: Vector3 = (ankle-knee).normalized()
+		var relax := smoothstep(.08,.72,_elapsed)*smoothstep(.2,.88,1.0-absf(shin.dot(up_local)))
+		var forward := _reference_front.slide(up_local).normalized()
+		var resting := (up_local*.8+right*side*.56+forward*.25).slide(shin).normalized()
+		var toe := forward.lerp(resting,relax)
+		toe+=up_local*maxf(0,-toe.dot(up_local))
+		toe=toe.normalized()
+		var heel := up_local.lerp(-shin,relax)
+		var foot_right := toe.cross(heel).normalized()
+		if foot_right.length_squared()>.9:
+			leg[2].basis = Basis(foot_right, toe, foot_right.cross(toe))
 
 	body.hand_pos = (_points["wrist_L"] + _points["wrist_R"]) * 0.5
 	body.kick_pos = (_points["ankle_L"] + _points["ankle_R"]) * 0.5
