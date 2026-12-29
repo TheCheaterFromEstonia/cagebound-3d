@@ -31,6 +31,7 @@ func run():
 			a.start(id)
 			var zone=-1
 			var overlap=0.
+			var shaft=0.
 			for i in 90:
 				a.tick(dt,false)
 				if a.attack<0: break
@@ -46,9 +47,14 @@ func run():
 				if not e.is_empty():
 					a.landed=true
 					zone=e.zone
+				var surface=a.previous_surface
+				for point in surface[0]:
+					for j in 4:
+						shaft=maxf(shaft,[.121,.186,.157,.15][j]+.062-point.distance_to(surface[1][j]))
 				for k in a.probes():
 					for j in 3:
 						overlap=maxf(overlap,a.HURT_RADII[j]+a.probe_radius()-k.distance_to(b.targets()[j]))
+			check(shaft<.009,"Limb penetration %s m, case %d at %s" % [shaft,case,dist])
 			check(overlap<.009,"Penetration %s m, case %d at %s" % [overlap,case,dist])
 			if case==6:
 				check(zone==(1 if dist==.82 else (-1 if dist>1.55 else 0)),"Kick at %s m hit zone %d"%[dist,zone])
