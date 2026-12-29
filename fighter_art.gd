@@ -27,16 +27,21 @@ var last_u := 0.0
 var shell := 0.0
 var anchors := []
 var swing_leg := -1
+var last_step := -1
 var step_time := 0.0
 var step_duration := 0.0
 var step_from := Vector3.ZERO
 var last_root := Vector3.ZERO
+const BALL=Vector3(0,.178,-.044)
+var kick_anchor:=Vector3.ZERO
+var kick_anchor_set:=false
 var foot_offsets := [Vector3.ZERO,Vector3.ZERO]
 const BASE_FEET = [Vector3(-.174,.044,-.218),Vector3(.174,.044,.208)]
 const TOE_YAW = [.07,-.53]
 var _pose_state_initialized := false
 var _pose_attack_state := -2
 var _pose_guard_state := false
+var _blend_plants := false
 var _pose_low_guard_state := false
 var _pose_interrupt_state := false
 var _pose_transition_elapsed := 1.0
@@ -92,7 +97,9 @@ func reset_motion():
 	_pose_transition_from.clear()
 	_pose_transition_elapsed=1.0
 	anchors.clear()
+	kick_anchor_set=false
 	swing_leg=-1
+	last_step=-1
 	phase=0
 	foot_offsets=[Vector3.ZERO,Vector3.ZERO]
 	head_speed=Vector3.ZERO
@@ -127,7 +134,31 @@ func paint(col,rough=.7):
 	m.roughness=rough
 	return m
 
+# Blender-authored additive motion on the existing Striker skeleton. Only the
+# hip and spine tracks are sampled. Wrists and ankles remain live IK targets.
+static var transfer: Animation
+static var hip_track := -1
+static var spine_track := -1
+
+func load_transfer():
+	var doc=GLTFDocument.new()
+	var state=GLTFState.new()
+	if doc.append_from_file("res://strike_transfer.glb",state)!=OK:
+		return false
+	var rig=doc.generate_scene(state,60)
+	if not rig: return false
+	var player=rig.get_node_or_null("AnimationPlayer")
+	if player and player.has_animation("StrikeTransfer"):
+		transfer=player.get_animation("StrikeTransfer")
+		hip_track=transfer.find_track("Striker/Skeleton3D:hips",Animation.TYPE_POSITION_3D)
+		spine_track=transfer.find_track("Striker/Skeleton3D:spine",Animation.TYPE_ROTATION_3D)
+	rig.free()
+	return hip_track>=0 and spine_track>=0
+
 func load_shapes():
+	if not load_transfer():
+		push_error("Missing Striker transfer tracks")
+		return false
 	var doc=GLTFDocument.new()
 	var state=GLTFState.new()
 	var err=doc.append_from_file("res://mma_glove.glb",state)
@@ -276,16 +307,21 @@ func solve(nodes,a,goal,pole,l1,l2,is_leg=false):
 
 func step_feet(f,dt,speed):
 	var stance=BASE_FEET.duplicate()
-	var feet=[f.to_global(stance[0]),f.to_global(stance[1])]
+	var feet=[]
+	var tips=[]
+	for i in 2:
+		tips.append(Basis(Vector3.UP,TOE_YAW[i])*Vector3.FORWARD*.178)
+		feet.append(f.to_global(stance[i]+tips[i]))
 	if anchors.is_empty() or dt==0:
 		anchors=feet.duplicate()
 		last_root=f.position
 		return stance
 	var travel=(f.position-last_root)/dt
 	last_root=f.position
-	if f.attack>=4 or (f.attack>=0 and speed<.08):
+	if f.attack>=4 or (f.attack in [2,3] and f.hook_stride>0):
 		# Ease the trailing shuffle into the strike's authored setup step.
 		swing_leg=-1
+		last_step=-1
 		for i in 2:
 			foot_offsets[i]=foot_offsets[i].move_toward(Vector3.ZERO,dt*1.6)
 			stance[i]+=foot_offsets[i]
@@ -294,25 +330,34 @@ func step_feet(f,dt,speed):
 	if swing_leg<0:
 		var error0=feet[0].distance_to(anchors[0])
 		var error1=feet[1].distance_to(anchors[1])
-		if maxf(error0,error1)>.038:
+		# Anticipate one tick of travel so the trailing foot has time to
+		# lift before its reach limit, especially on the first step.
+		if maxf(error0,error1)+travel.length()*dt>.038:
 			swing_leg=0 if error0>error1 else 1
 			if absf(error0-error1)<.01:
 				swing_leg=0 if travel.dot(feet[0]-feet[1])>=0 else 1
+			# A foot that just landed ahead of the moving root can have
+			# the larger absolute error. Let the trailing leg catch up first.
+			if last_step>=0 and travel.dot(anchors[last_step]-feet[last_step])>0 and travel.dot(feet[1-last_step]-anchors[1-last_step])>0:
+				swing_leg=1-last_step
 			step_from=anchors[swing_leg]
-			step_duration=clampf(.23/(speed+.45),.10,.19)
+			step_duration=clampf(.165/(speed+.55),.08,.17)
 			step_time=0
 	if swing_leg>=0:
 		step_time+=dt
 		var t=minf(1,step_time/step_duration)
-		var lead=(travel*step_duration*.48).limit_length(.112)
+		var lead=(travel*step_duration*.63).limit_length(.135)
 		var landing=feet[swing_leg]+lead
 		anchors[swing_leg]=step_from.lerp(landing,smoothstep(0,1,t))
 		anchors[swing_leg].y+=sin(t*PI)*.043
 		if t>=1:
+			last_step=swing_leg
 			swing_leg=-1
 	for i in 2:
 		# Maintain two tracks even when a lateral step reverses halfway through.
-		var local=f.to_local(anchors[i])
+		# Preserve the ball in world space while facing changes. The ankle
+		# follows the new toe heading rather than spinning the toe about it.
+		var local=f.to_local(anchors[i])-tips[i]
 		var sign_side=i*2-1
 		local.x=sign_side*clampf(sign_side*local.x,.102,.325)
 		local.z=sign_side*clampf(sign_side*local.z,.09,.364)
@@ -329,7 +374,12 @@ func animate(f,dt,speed):
 		# Teleports and explicit pose samples must not inherit a previous blend.
 		_pose_transition_from.clear()
 		_pose_transition_elapsed=1.0
-	elif outgoing.is_empty() and _pose_state_initialized and (f.attack != _pose_attack_state or f.guard != _pose_guard_state or f.low_guard != _pose_low_guard_state or f.interrupt != _pose_interrupt_state):
+	elif outgoing.is_empty() and _pose_state_initialized and (
+			f.attack != _pose_attack_state or f.interrupt != _pose_interrupt_state or
+			(f.attack<4 and (f.guard != _pose_guard_state or f.low_guard != _pose_low_guard_state))):
+		# Kick recovery already ramps the hands via cover. Restarting a
+		# full-body blend there would also pull the supporting leg off line.
+		_blend_plants=f.attack<4 and _pose_attack_state<4
 		_pose_transition_from = _capture_pose()
 		_pose_transition_elapsed = 0.0
 		if f.interrupt and not _pose_interrupt_state:
@@ -413,9 +463,33 @@ func animate(f,dt,speed):
 		center.x-=side*.143*chamber
 		center.z-=(.182 if rear else .015)*chamber
 		center.y+=(.078 if high else .045)*chamber
+	# The action contains four one-second sections. Advance monotonically
+	# even when a blocked limb is rewinding from its contact pose.
+	var layer_time=-1.
+	var replant=0.
+	if f.link_from>=0 and not cancelled:
+		var section=2 if repeat else (1 if hook else 0)
+		layer_time=section+clampf(f.elapsed/f.MOVES[id][1],0,1)
+	elif leg and not missed_high and not cancelled:
+		var start=f.stopped_at if f.stopped_at>=0 else f.MOVES[id][3]*f.ACTIVE_END
+		var end=start+(.42 if high else .34) if f.stopped_at>=0 else f.MOVES[id][1]
+		replant=clampf((f.elapsed-start)/(end-start),0,1)
+		layer_time=3.+replant
+	var rotation_offset=Vector3.ZERO
+	if layer_time>=0.:
+		var shift=transfer.position_track_interpolate(hip_track,layer_time)-transfer.position_track_interpolate(hip_track,0.)
+		rotation_offset=transfer.rotation_track_interpolate(spine_track,layer_time).get_euler()
+		if leg and not rear:
+			shift.x*=-1
+			rotation_offset.y*=-1
+			rotation_offset.z*=-1
+		center+=shift
+		yaw+=rotation_offset.y*.52
 	var tilt=.28*chamber if high else 0.0
 	var pelvis_basis=Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,tilt)
 	var stance=step_feet(f,dt,speed)
+	if not leg or dt<=0 or id!=_pose_attack_state:
+		kick_anchor_set=false
 	transform=Transform3D.IDENTITY
 	if missed_high:
 		# Continue the existing hip rotation around the lead foot. The second
@@ -423,27 +497,49 @@ func animate(f,dt,speed):
 		var through=smoothstep(f.ACTIVE_END,2.29,u)
 		var peak=1.0-smoothstep(1.03,1.96,f.ACTIVE_END)
 		rotation.y=(TAU-1.63*peak)*through+1.63*(peak-drive)
-		var anchor=BASE_FEET[0]+Vector3(.07,0,-.07)
+		var anchor=f.to_local(kick_anchor) if kick_anchor_set else BASE_FEET[0]+Vector3(-.055,0,-.20)
 		position=anchor-basis*anchor
 	for i in 2:
 		var s=i*2-1
 		var plant=stance[i]
+		var lift_height=maxf(0,plant.y-BASE_FEET[i].y)
 		if hook and f.hook_stride>0:
 			# Lift the lead foot with the step and keep the rear foot planted until recovery.
-			var follow=smoothstep(.94,1.94,u)
+			var follow=smoothstep(.55,1.18,f.elapsed/f.MOVES[id][3])
 			if i==0:
-				plant.y+=.037*sin(PI*f.hook_progress)*cancel
+				lift_height+=.037*sin(PI*f.hook_progress)*cancel
 			else:
 				plant.z+=f.hook_stride*f.hook_progress*(1.0-follow)*cancel
-				plant.y+=.035*sin(PI*follow)*cancel
+				lift_height+=.035*sin(PI*follow)*cancel
+		plant.y=BASE_FEET[i].y+lift_height
 		if i==1 and not leg:
 			plant.y+=(.056 if rear else .026)*drive
 		if leg and s!=side:
-			# Short setup step onto the ball of the foot before turning the pelvis.
 			var step=smoothstep(.0,.37,u)*(1-smoothstep(1.68,2.28,u))*cancel
-			plant.z-=(.07 if rear else .17)*step
-			plant.y+=.034*chamber
-			plant.x+=.070*chamber if rear else 0.0
+			plant.z-=(.018 if rear else .145)*step
+			plant.x-=.042*step if rear else 0.
+			# Place the forefoot before hip rotation. Hold it in world space
+			# through impact, including facing updates during the recoil.
+			var tip=Basis(Vector3.UP,TOE_YAW[i])*Vector3.FORWARD*.178
+			if not kick_anchor_set and u>=.5 and dt>0:
+				kick_anchor=f.to_global(plant+tip)
+				kick_anchor_set=true
+			if kick_anchor_set:
+				var release=smoothstep(.62,1.,replant)
+				if missed_high: release=smoothstep(1.82,2.29,u)
+				plant=plant.lerp(f.to_local(kick_anchor)-tip,(1.-release)*cancel)
+			plant.y=BASE_FEET[i].y+.034*chamber
+		if not leg or s!=side:
+			var heading=TOE_YAW[i]
+			if leg: heading+=(1.42 if high else (1.22 if rear else -.16))*chamber
+			elif rear and s==1: heading+=drive*.61
+			elif hook and s==-1: heading-=drive*.32
+			var height=plant.y-lift_height if not leg else plant.y
+			var pitch=-PI*.5-asin(clampf(height/BALL.length(),0,1))+atan2(.044,.178)
+			var flat=Basis(Vector3.UP,TOE_YAW[i])*Basis(Vector3.RIGHT,-PI*.5)
+			var turned=Basis(Vector3.UP,heading)*Basis(Vector3.RIGHT,pitch)
+			plant+=(flat*BALL-turned*BALL).slide(Vector3.UP)
+			legs[i][2].basis=turned
 		stance[i]=plant
 		if not leg or s!=side:
 			var delta=center+pelvis_basis*Vector3(s*.098,0,0)-plant
@@ -463,7 +559,7 @@ func animate(f,dt,speed):
 		twist=-.38+drive*(1.04 if rear else .16)
 		lean=-.15+chamber*(.47 if high else .31)
 	twist-=side*link_carry*carry
-	chest.rotation=Vector3(lean+recoil.x,twist+recoil.y,side*(.42 if high else .21)*chamber*int(leg)+.045*sway)
+	chest.rotation=rotation_offset+Vector3(lean+recoil.x,twist+recoil.y,side*(.42 if high else .21)*chamber*int(leg)+.045*sway)
 	# Rotate around the upper neck, with the chin tucked and eyes on the opponent.
 	var neck=chest.transform*Vector3(0,.627,-.012)
 	head.rotation=Vector3(-.14-.14*cover,twist*.18,.04*sway)+head_spring
@@ -476,10 +572,6 @@ func animate(f,dt,speed):
 		var knee_pole=Vector3.FORWARD.rotated(Vector3.UP,pivot)
 		var pitch=-PI*.5
 		var toe_follow=0.0
-		if id>=0 and (not leg or s!=side):
-			# Keep the ball of the foot on the mat as the heel rises.
-			var ball_radius=Vector2(.178,.044).length()
-			pitch-=asin(clampf(foot.y/ball_radius,0,1))-atan2(.044,.178)
 		if leg and side==s:
 			if rear:
 				# Swing the bent knee around first, then release the lower leg.
@@ -510,22 +602,9 @@ func animate(f,dt,speed):
 				pitch+=.92*extend
 				pivot*=1-extend
 		else:
-			if leg:
-				pivot+=(1.42 if high else (1.22 if rear else -.16))*chamber
-			elif rear and s==1:
-				pivot+=drive*.61
-			elif hook and s==-1:
-				pivot-=drive*.32
-			# Solve against the final toe heading, including punch pivots.
-			knee_pole=Vector3.FORWARD.rotated(Vector3.UP,pivot)
-		if not leg and id>=0 and f.hook_stride==0:
-			# Pivot around the ball, compensating for heel lift.
-			var ball=Vector3(0,.178,-.044)
-			var flat=Basis(Vector3.UP,TOE_YAW[i])*Basis(Vector3.RIGHT,-PI*.5)
-			var turned=Basis(Vector3.UP,pivot)*Basis(Vector3.RIGHT,pitch)
-			foot+=(flat*ball-turned*ball).slide(Vector3.UP)
+			knee_pole=legs[i][2].basis.y.slide(Vector3.UP).normalized()
 		var ankle=solve(legs[i],hip,foot,knee_pole,.442,.41,true)
-		var foot_basis=Basis(Vector3.UP,pivot)*Basis(Vector3.RIGHT,pitch)
+		var foot_basis=Basis(Vector3.UP,pivot)*Basis(Vector3.RIGHT,pitch) if leg and side==s else legs[i][2].basis
 		if toe_follow>0:
 			# During the roundhouse the toes trail the shin through the arc.
 			var shin=legs[i][1].basis.y.normalized()
@@ -538,23 +617,31 @@ func animate(f,dt,speed):
 		var fist=neck+Vector3(.145*s,(-.136 if i==0 else -.098)+.139*cover-.275*shell,-(.331 if i==0 else .213)+.061*cover)
 		fist.y+=.014*sin(f.breath+i)
 		fist+=Vector3(.047*s,-.22,.07)*stagger
+		# Start the hook at the chin. A body hook changes level with the
+		# trunk. Keep the opposite glove close while the elbow comes up.
+		fist.y+=(.072 if i==0 else .046)*(1.-maxf(cover,shell))
 		var pole=Vector3(s*.285,-1,.18)
 		var active=not leg and id>=0 and s==side
+		var hook_weight=0.
 		if active:
 			var y=1.216 if f.low else 1.536
 			if hook:
 				# Sweep around the shoulder on a compact arc. Keep the elbow bent
 				# even on a whiff, with the glove travelling inward past the cheek.
-				var arc_weight=smoothstep(.04,.65,u)*(1-smoothstep(1.06,1.85,u))*cancel
+				hook_weight=smoothstep(.04,.65,u)*(1-smoothstep(1.06,1.85,u))*cancel
 				var sweep=smoothstep(.32,1.18,u)
 				var theta=lerpf(1.02,-.42,sweep)
 				var radius=clampf(target_distance-.66,.302,.408)
 				var offset=Vector3(s*sin(theta)*radius,0,-cos(theta)*radius)
 				var goal=shoulder+offset
-				goal.y=y+(-.065 if f.low else .035)-.068*(1.0-sweep)
-				fist=fist.lerp(goal,arc_weight)
-				var flare=smoothstep(.12,.75,u)*(1-smoothstep(1.05,1.77,u))*cancel
-				pole=pole.lerp(Vector3(s,.14 if not f.low else -.15,.03),flare)
+				# The glove sits 10 cm beyond the wrist. Compensate for
+				# forearm pitch as the elbow opens so the knuckles stay level.
+				var chin=neck.y-.058
+				goal.y=lerpf(chin,1.16 if f.low else 1.51,smoothstep(.28,.82,u))
+				fist.y=lerpf(fist.y,chin,smoothstep(0,.18,u)*(1.-smoothstep(1.15,1.8,u))*cancel)
+				fist=fist.lerp(goal,hook_weight)
+				var flare=smoothstep(.12,.68,u)*(1-smoothstep(1.05,1.77,u))*cancel
+				pole=pole.lerp(Vector3(s,.36 if not f.low else -.15,.03),flare)
 			else:
 				if repeat and carry>0 and f.stopped_at<0:
 					# Reload from the previous glove apex, even after a short contact.
@@ -566,16 +653,26 @@ func animate(f,dt,speed):
 					var tuck=smoothstep(f.release_time(),f.MOVES[id][1]-.015,f.elapsed)
 					fist.z=lerpf(minf(fist.z,f.lead_extent+.14),fist.z,tuck)
 		elif leg and s==side:
-			fist=fist.lerp(shoulder+Vector3(s*.125,-.314,-.257),chamber)
-			pole=pole.lerp(Vector3(s*.66,-.81,.25),chamber)
+			var arm_swing=chamber*(1.-smoothstep(.0,.44,replant))
+			fist=fist.lerp(shoulder+Vector3(s*.125,-.24,-.257),arm_swing)
+			pole=pole.lerp(Vector3(s*.66,-.81,.25),arm_swing)
 		else:
-			fist.y+=.075*drive
+			fist.y+=.042*drive
 			fist.z+=.035*drive
 		if not active and carry>0:
-			fist.y+=.075*carry
+			fist.y+=.045*carry
 			fist.z+=.048*carry
+		if leg and s!=side:
+			# Leave the lead glove out as a frame until the knee folds.
+			fist+=Vector3(-s*.044,.025,-.116)*chamber*(1.-smoothstep(.0,.46,replant))
 		var wrist=solve(arms[i],shoulder,fist,pole,.315,.269)
 		var dir=(wrist-arms[i][1].position).normalized()
+		# Keep the knuckle path level even when the elbow flares early
+		# or the linked torso dip changes the forearm angle.
+		if hook_weight>0. and not f.low:
+			fist.y+=(1.513-wrist.y-dir.y*.102)*hook_weight
+			wrist=solve(arms[i],shoulder,fist,pole,.315,.269)
+			dir=(wrist-arms[i][1].position).normalized()
 		var turn=s*1.12*(1.0-(snap*(.55 if hook else 1.0) if active else 0.0))
 		arms[i][2].quaternion=Quaternion(Vector3.UP,dir)*Quaternion(Vector3.UP,turn)
 		if active:
@@ -584,7 +681,7 @@ func animate(f,dt,speed):
 		blend_link(dt)
 	elif not _pose_transition_from.is_empty() and _pose_transition_elapsed < _pose_transition_duration:
 		_pose_transition_elapsed = minf(_pose_transition_duration, _pose_transition_elapsed + dt)
-		_blend_pose(_pose_transition_from, smoothstep(0.0, 1.0, _pose_transition_elapsed / _pose_transition_duration))
+		_blend_pose(_pose_transition_from, smoothstep(0.0, 1.0, _pose_transition_elapsed / _pose_transition_duration), _blend_plants)
 		if _pose_transition_elapsed >= _pose_transition_duration:
 			_pose_transition_from.clear()
 	if id>=0:
@@ -603,7 +700,7 @@ func _capture_pose() -> Array[Transform3D]:
 		snapshots.append(node.transform)
 	return snapshots
 
-func _blend_pose(source: Array[Transform3D], weight: float) -> void:
+func _blend_pose(source: Array[Transform3D], weight: float, plant_feet:=true) -> void:
 	var nodes := _pose_nodes()
 	for i in mini(nodes.size(), source.size()):
 		var node: Node3D = nodes[i]
@@ -614,6 +711,10 @@ func _blend_pose(source: Array[Transform3D], weight: float) -> void:
 		node.position = from.origin.lerp(target.origin, weight)
 		node.quaternion = from_rotation.slerp(target_rotation, weight)
 		node.scale = from.basis.get_scale().lerp(target.basis.get_scale(), weight)
+		if plant_feet and i in [8,14]:
+			# Retain heel pitch and yaw velocity through the handoff while
+			# pivoting about the current, world-anchored ball of the foot.
+			node.position=target*BALL-node.basis*BALL
 
 	# Position interpolation shortens a rotating chain. Rebuild each hinge
 	# around the blended wrist/ankle and the current shoulder/hip sockets.

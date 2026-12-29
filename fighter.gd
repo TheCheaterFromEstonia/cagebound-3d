@@ -242,6 +242,16 @@ func _begin(i,body_shot,linked):
 	body.target_distance=opponent_distance
 	return true
 
+# The hands recover while the foot is still descending. A missed high
+# kick commits the whole body to the turn and cannot cover mid-spin.
+func can_cover_kick():
+	if attack<4 or phase!=Phase.RECOVER or interrupt:
+		return false
+	if attack==HEAD_KICK and not landed:
+		return false
+	var contact=stopped_at if stopped_at>=0 else MOVES[attack][3]*ACTIVE_END
+	return elapsed-contact>=.16
+
 func tick(dt,blocking,defend_low=false):
 	if hp<=0:
 		return
@@ -277,7 +287,7 @@ func tick(dt,blocking,defend_low=false):
 			link_from=-1
 			chain_time=0
 			phase=Phase.IDLE
-	guard=blocking and rocked<=0 and attack<0 and stun<=0 and posture>0
+	guard=blocking and rocked<=0 and (attack<0 or (can_cover_kick() and not defend_low)) and stun<=0 and posture>0
 	low_guard=guard and defend_low
 	last_guard=last_guard+dt if guard else 0.0
 	if not guard and last_impact<=0:

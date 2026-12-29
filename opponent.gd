@@ -56,7 +56,7 @@ func decide(dt: float, cpu, player) -> Dictionary:
 	# Give the human time to commit; guarding costs stamina regeneration.
 	var player_attacking: bool = player.attack >= 0
 	var threat := player_attacking and distance <= 2.15
-	if threat and reaction_left <= 0.0 and cpu.attack < 0 and cpu.stun <= 0.0:
+	if threat and reaction_left <= 0.0 and (cpu.attack < 0 or cpu.can_cover_kick()) and cpu.stun <= 0.0:
 		block=responds and player.phase!=3
 
 	# Commit to an entry. Rolling each frame while only kicks are reachable
