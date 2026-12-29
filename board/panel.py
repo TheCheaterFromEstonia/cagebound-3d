@@ -2,17 +2,23 @@
 import datetime as dt
 import hashlib, json, os, re, secrets, subprocess, sys, time, webbrowser
 from pathlib import Path
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import RLock
+from functools import lru_cache
+import array, wave, io
 from urllib.request import Request, urlopen
 
 BASE = Path(__file__).resolve().parent
 DATA = BASE/'private'
 HOST = '127.0.0.1'
 PORT = 47833
+server_port=None
 URL = f'http://{HOST}:{PORT}'
 TOKEN = secrets.token_hex(24)
 archive = json.loads((BASE/'archive.json').read_text())
-cards = json.loads((BASE/'choices.json').read_text())
+lock=RLock()
+def choices():
+    return json.loads((BASE/'choices.json').read_text('utf8'))
 seen = {}
 
 
@@ -66,13 +72,52 @@ def scan():
         append('frames',dict(id=digest,stage=meta['stage'],at=at,build='pre-Git' if old else sha))
 
 def state():
-    scan()
-    report=BASE/'astra.json'
-    return dict(token=TOKEN, frames=sorted(records('frames'),key=lambda x:x['at'],reverse=True),
-                events=records('decisions'), cards=cards, head=build(), report=json.loads(report.read_text('utf8')))
+    with lock:
+        scan()
+        report=json.loads((BASE/'astra.json').read_text('utf8'))
+        if PORT==server_port and report.get('preview'):
+            import progress
+            progress.schedule(sys.modules[__name__],report)
+        updates=records('updates')
+        if not updates or updates[-1]['at']!=report['at']:
+            append('updates',report)
+            updates.append(report)
+        shots=[json.loads(p.read_text('utf8')) for p in DATA.glob('proof-*.json')]
+        return dict(token=TOKEN, frames=sorted(records('frames'),key=lambda x:x['at'],reverse=True),
+                    events=records('decisions'), cards=choices(), head=build(), report=report,
+                    updates=updates+shots)
+
+@lru_cache(maxsize=4)
+def preview(name):
+    """Same performances and timing for both options. No writes to the game mix."""
+    def read(stem,channels):
+        with wave.open(str(BASE.parent/'audio'/'ringside'/(stem+'.wav'))) as f:
+            assert f.getparams()[:3]==(channels,2,48000)
+            return array.array('h',f.readframes(5*48000))
+    bed=read('crowd',2)
+    gain=.21*(10**(.35) if name=='mix-1-b' else 1)
+    data=array.array('h',(round(s*gain) for s in bed))
+    for clip,t,level in [('punch_b',.65,.43),('hook_a',1.25,.68),('kick_b',2.55,.76),('cheer_a',2.76,.25)]:
+        bass=0
+        for i,sample in enumerate(read(clip,1)):
+            if name=='impact-1-b' and clip!='cheer_a':
+                bass+=.068*(sample-bass)
+                sample=.52*sample+.76*bass
+            k=2*(round(t*48000)+i)
+            if k>=len(data): break
+            for j in (k,k+1):
+                data[j]=max(-32767,min(32767,data[j]+round(sample*level)))
+    for i in range(9600):
+        data[i]=round(data[i]*i/9600)
+        data[-1-i]=round(data[-1-i]*i/9600)
+    buf=io.BytesIO()
+    with wave.open(buf,'wb') as f:
+        f.setparams((2,2,48000,0,'NONE','uncompressed'))
+        f.writeframes(data.tobytes())
+    return buf.getvalue()
 
 def decide(d):
-    card=next(c for c in cards if c['id']==d['card'])
+    card=next(c for c in choices() if c['id']==d['card'])
     choice=d['option']
     action=d['action']
     note=d['note'].strip()
@@ -88,6 +133,9 @@ def decide(d):
     return True
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(8)
     def log_message(self,*args): pass
     def reply(self,obj,code=200,mime='application/json'):
         self.send_response(code)
@@ -104,6 +152,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.reply({},403)
         if self.path=='/state': return self.reply(state())
+        if self.path=='/proof-state':
+            return self.reply(dict(cards=choices(),frames=[x for x in records('frames')
+                                    if x['stage']=='Opening guard'],events=[]))
+        if re.fullmatch(r'/(mix|impact)-1-[ab]\.wav',self.path):
+            return self.reply(preview(self.path[1:-4]),200,'audio/wav')
         static={'/':('index.html','text/html; charset=utf-8'),'/sunny.css':('sunny.css','text/css'),
                 '/panel.js':('panel.js','text/javascript')}
         if self.path in static:
@@ -120,7 +173,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n=int(self.headers['Content-Length'])
             if not 0<n<=10000:raise ValueError()
-            ok=decide(json.loads(self.rfile.read(n)))
+            payload=json.loads(self.rfile.read(n))
+            with lock:
+                ok=decide(payload)
             return self.reply({'saved':ok},200 if ok else 409)
         except (ValueError,TypeError,KeyError,StopIteration,AttributeError):
             return self.reply({},400)
@@ -130,7 +185,7 @@ def test():
     global DATA, URL
     with tempfile.TemporaryDirectory() as tmp:
         DATA=Path(tmp)
-        with HTTPServer((HOST,0), Handler) as srv:
+        with ThreadingHTTPServer((HOST,0), Handler) as srv:
             URL=f'http://{HOST}:{srv.server_port}'
             threading.Thread(target=srv.serve_forever,daemon=True).start()
             def get(path='/state'):
@@ -142,6 +197,12 @@ def test():
             assert len(first['frames'])==len(before['frames'])+1 and any(x['id']==landing['digest'] for x in first['frames'])
             print('New KO frame appeared on refresh')
             assert b'Design Decision Panel' in get('/')
+            cards=first['cards']
+            assert len({c['id'] for c in cards})==len(cards)
+            for kind in ('mix','impact'):
+                a,b=[get('/'+kind+'-1-'+side+'.wav') for side in 'ab']
+                assert a!=b and a[:4]==b'RIFF' and len(a)==len(b)
+            print(len(cards),'unique cards, two distinct audio pairs')
             card=cards[0]
             payload=dict(card=card['id'],option=card['options'][0][0],action='Revise',note='QA only',revision=0)
             req=Request(URL+'/decision',json.dumps(payload).encode(),{'Origin':URL,'X-Panel':first['token']})
@@ -160,7 +221,8 @@ if __name__=='__main__':
     else:
         DATA.mkdir(exist_ok=True)
         try:
-            server=HTTPServer((HOST,PORT),Handler)
+            server=ThreadingHTTPServer((HOST,PORT),Handler)
+            server_port=server.server_port
         except OSError:
             if b'Design Decision Panel' not in urlopen(URL,timeout=2).read(): raise
             server=None

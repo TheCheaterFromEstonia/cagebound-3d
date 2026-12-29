@@ -1,5 +1,149 @@
 [
   {
+    "id": "mix-1",
+    "area": "Audio / crowd",
+    "title": "How close should the crowd sound?",
+    "options": [
+      [
+        "Ringside",
+        "Keep individual calls low. The hook and the kick cut through clearly."
+      ],
+      [
+        "In the stands",
+        "Raise the same crowd track by 7 dB. More voices come through between strikes."
+      ]
+    ],
+    "why": "Ringside leaves more room for a sudden roar after a clean shot."
+  },
+  {
+    "id": "impact-1",
+    "area": "Audio / strikes",
+    "title": "How much snap should a clean hit have?",
+    "options": [
+      [
+        "Dry contact",
+        "Keep the short glove impact up front. The kick still carries more weight."
+      ],
+      [
+        "Heavy contact",
+        "Soften the sharp edge and bring up the low thud. Hits may blur on small speakers."
+      ]
+    ],
+    "why": "Dry contact makes a quick jab easier to distinguish from a hard hook."
+  },
+  {
+    "id": "hook-1",
+    "area": "Striking / hooks",
+    "title": "What should a hook do at the edge of range?",
+    "options": [
+      [
+        "Plant and turn",
+        "Keep the lead foot planted. A short hook misses if you step in too late.",
+        "0 cm",
+        "Extra reach"
+      ],
+      [
+        "Step in",
+        "Allow a short step during the windup when moving forward. Easier to land, harder to pull out.",
+        "12 cm",
+        "Maximum step"
+      ]
+    ],
+    "why": "Plant and turn rewards getting inside first and keeps the feet from sliding."
+  },
+  {
+    "id": "combo-1",
+    "area": "Controls / combinations",
+    "title": "How early can you queue the next punch?",
+    "options": [
+      [
+        "Short buffer",
+        "Accept one follow-up during the final 100 ms of recovery. Easier to change plans.",
+        "100 ms",
+        "6 frames at 60 fps"
+      ],
+      [
+        "Forgiving buffer",
+        "Remember one follow-up for 200 ms. Smoother fast inputs, more accidental punches.",
+        "200 ms",
+        "12 frames at 60 fps"
+      ]
+    ],
+    "why": "Short buffer gives a jab into a hook some forgiveness while keeping guard responsive."
+  },
+  {
+    "id": "ko-1",
+    "area": "Knockouts / physics",
+    "title": "When should the legs give way on a knockout?",
+    "options": [
+      [
+        "Brief brace",
+        "Let the planted foot resist for a moment while the head and chest move first.",
+        "Head → hips",
+        "Brief foot support"
+      ],
+      [
+        "Immediate drop",
+        "Release both feet on contact. Faster collapse, with a higher risk of sliding.",
+        "Full release",
+        "No foot support"
+      ]
+    ],
+    "why": "Brief brace gives the fall a pivot and lets the limbs follow the hit at different times."
+  },
+  {
+    "id": "kick-1",
+    "area": "Striking / kicks",
+    "title": "How should a missed head kick recover?",
+    "options": [
+      [
+        "Turn through",
+        "Let the hips carry the leg through, then reset the stance. A miss leaves a counter opening.",
+        "Swing → pivot",
+        "Longer reset"
+      ],
+      [
+        "Rechamber",
+        "Fold the knee and bring the foot back along the same path. Faster return to guard.",
+        "Fold → reset",
+        "Shorter reset"
+      ]
+    ],
+    "why": "Turn through makes a committed high kick risky without adding an artificial stun."
+  },
+  {
+    "id": "camera-1",
+    "area": "Broadcast / framing",
+    "title": "How much canvas should stay in view?",
+    "options": [
+      [
+        "Full stance",
+        "Keep both feet and the support leg visible throughout exchanges. Faces look smaller."
+      ],
+      [
+        "Tight exchange",
+        "Move closer at boxing range. Punches read better, but the feet can leave frame."
+      ]
+    ],
+    "why": "Full stance makes judging range and reading kicks easier."
+  },
+  {
+    "id": "score-1",
+    "area": "Broadcast / lower strip",
+    "title": "How much information belongs under the clock?",
+    "options": [
+      [
+        "One line",
+        "Names, clock and round on one dark strip. Leaves more space for footwork."
+      ],
+      [
+        "Division line",
+        "Add the weight class below the strip. More broadcast detail at the cost of canvas space."
+      ]
+    ],
+    "why": "One line keeps the lower center clear when a fighter goes down."
+  },
+  {
     "id": "crowd-1",
     "title": "How should the stands react?",
     "area": "Arena art",

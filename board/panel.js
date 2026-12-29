@@ -1,5 +1,49 @@
 const $=id=>document.getElementById(id)
 let current,selected,signature='',latest=''
+const proof=location.hash.match(/^#proof-([a-z0-9-]+)$/)?.[1]
+let feedKey='',filter='All'
+function renderFeed(){
+  const items=[
+    ...(current.updates||[]).map(x=>({...x,kind:'Work',text:x.task})),
+    ...current.frames.map(x=>({...x,kind:'Godot',text:x.stage})),
+    ...current.events.map(x=>({...x,kind:'Decisions',text:x.action+' · '+x.option,detail:x.title}))
+  ].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
+  const key=filter+JSON.stringify(items)
+  if(key===feedKey)return
+  feedKey=key
+  const feed=$('feed')
+  const top=feed.scrollTop
+  const height=feed.scrollHeight
+  const visible=items.filter(x=>filter==='All'||filter===x.kind||(filter==='Pictures'&&x.id))
+  feed.replaceChildren(...visible.map(item=>{
+    const node=el('div','','story')
+    const meta=el('div','','byline')
+    meta.append(el('b',item.kind==='Work'?'Astra':item.kind),el('small',date(item.at)+(item.build?' · '+item.build:'')))
+    node.append(meta,el('div',item.text))
+    if(item.detail)node.append(el('small',item.detail))
+    if(item.note)node.append(el('p',item.note))
+    if(item.id){
+      const link=el('a','')
+      link.href='/'+item.id+'.png';link.target='_blank';link.rel='noopener'
+      const img=el('img','')
+      img.src=link.href;img.alt=item.text;img.loading='lazy'
+      link.append(img);node.append(link)
+    }
+    return node
+  }))
+  if(!visible.length)feed.append(el('p','No updates in this category yet.'))
+  if(top>5)feed.scrollTop=top+feed.scrollHeight-height
+}
+for(const btn of $('filters').children)btn.onclick=()=>{
+  filter=btn.textContent
+  for(const other of $('filters').children)other.setAttribute('aria-pressed',String(btn===other))
+  $('feed').scrollTop=0
+  renderFeed()
+}
+$('jump').onchange=e=>{
+  if(e.target.value)$(e.target.value)?.scrollIntoView({block:'start'})
+  e.target.value=''
+}
 function el(tag,txt,cls=''){
   const node=document.createElement(tag)
   node.className=cls
@@ -20,7 +64,7 @@ function renderCard(c){
   const article=el('article','')
   article.append(el('small',c.area+'   /   '+(last?last.action+' · '+last.option:'Awaiting decision')),el('h3',c.title))
   const grid=el('div','','options')
-  c.options.forEach(([name,desc],i)=>{
+  c.options.forEach(([name,desc,metric,unit],i)=>{
     const label=el('label','')
     const radio=el('input','')
     radio.type='radio';radio.name=c.id;radio.value=name
@@ -28,16 +72,31 @@ function renderCard(c){
     label.append(radio,el('b',name))
     const sample=el('div','','mock '+c.id+' v'+i)
     if(c.id==='guard-1')sample.append(el('b',i?'−2% chip':'0 HP lost'),el('span','Posture ↓'))
-    if(c.id==='hud-1'||c.id==='type-1'){
+    if(['hud-1','type-1','camera-1','score-1'].includes(c.id)){
       const source=current.frames.find(f=>f.stage==='Opening guard')
       if(source){
         const img=el('img','');img.src='/'+source.id+'.png';img.alt=''
         sample.append(img)
       }
-      sample.append(el('strong',c.id==='hud-1'?'PLAYER   1:00   VARGA':'VARGA'))
+      if(c.id==='score-1'){
+        const strip=el('strong','')
+        strip.append(el('em','PLAYER'),el('b','1:00  R1'),el('em','VARGA'))
+        if(i)strip.append(el('span','BANTAMWEIGHT'))
+        sample.append(strip)
+      }else if(c.id!=='camera-1')sample.append(el('strong',c.id==='hud-1'?'PLAYER   1:00   VARGA':'VARGA'))
     }
     if(c.id==='crowd-1')for(let j=0;j<33;j++)sample.append(el('i','',i||[3,4,8,13,14,15,27,28].includes(j)?'up':''))
-    label.append(sample,el('small','Mockup '+(i?'B':'A')),el('div',desc))
+    if(metric)sample.append(el('b',metric),el('span',unit))
+    if(['mix-1','impact-1'].includes(c.id)){
+      const audio=el('audio','')
+      audio.controls=true;audio.preload='metadata'
+      audio.src='/'+c.id+'-'+(i?'b':'a')+'.wav'
+      audio.setAttribute('aria-label','Play '+name)
+      audio.onplay=()=>document.querySelectorAll('audio').forEach(other=>{
+        if(other!==audio){other.pause();other.currentTime=0}
+      })
+      label.append(el('small','5 SEC · MIX '+(i?'B':'A')),audio,el('div',desc))
+    }else label.append(sample,el('small',(metric?'Proposal ':'Mockup ')+(i?'B':'A')),el('div',desc))
     grid.append(label)
   })
   const note=el('textarea','')
@@ -100,7 +159,18 @@ $('copy-answers').onclick=async()=>{
 }
 async function refresh(){
   try{
-    current=await (await fetch('/state')).json()
+    current=await (await fetch(proof?'/proof-state':'/state',{signal:AbortSignal.timeout(6000)})).json()
+    if(proof){
+      const card=current.cards.find(c=>c.id===proof)
+      current.events=[]
+      if(card){
+        document.body.className='proof'
+        document.body.replaceChildren(renderCard(card))
+      }
+      return
+    }
+    $('sync').textContent='Checked '+new Date().toLocaleTimeString()
+    renderFeed()
     $('error').textContent=''
     $('git').textContent='cagebound-godot / local '+current.head
     $('task').textContent=current.report.task
@@ -132,14 +202,17 @@ async function refresh(){
     }))
     if(!history.length)$('log').append(el('p','No decisions recorded yet. Approvals and revisions stay here.'))
     let open=0
+    $('jump').length=1
     current.cards.forEach(c=>{
       const prev=$(c.id),events=current.events.filter(e=>e.card===c.id)
+      $('jump').add(new Option((events.at(-1)?.action==='Approve'?'✓ ':'')+c.area,c.id))
       if(events.at(-1)?.action!=='Approve')open++
       if(!prev)$('cards').append(renderCard(c))
-      else if(+prev.dataset.version!==events.length)prev.replaceWith(renderCard(c))
+      else if(+prev.dataset.version!==events.length||prev.dataset.card!==JSON.stringify(c))prev.replaceWith(renderCard(c))
+      $(c.id).dataset.card=JSON.stringify(c)
     })
     $('count').textContent='Design choices · '+open+' open'
   }catch(e){$('error').textContent='Offline · launch Swarm Board.cmd to reconnect. Displayed data may be stale.'}
 }
 refresh()
-setInterval(refresh,8000)
+if(!proof)setInterval(refresh,8000)

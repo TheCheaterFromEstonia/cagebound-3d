@@ -6,4 +6,4 @@ Use [Design Decision Panel](http://127.0.0.1:47833/) via [Swarm Board.cmd](Swarm
 One coding agent. Prioritize smooth, anatomically grounded combat and responsive hits, restrained broadcast graphics, believable crowd voices and impacts. Avoid arcade flashes.
 
 ## Open choices
-See [option definitions](board/choices.json) and the local log for spectator reaction groups, timed guard cost, clock placement and name typography. Change the card ID when options materially change. Do not apply unapproved creative changes.
+See [option definitions](board/choices.json) and the local log for approvals and open choices. The second round covers two audio mixes, hooks, combination timing, KOs, kick recovery, camera framing and scorebug details. Change the card ID when options materially change. Do not apply unapproved creative changes.
