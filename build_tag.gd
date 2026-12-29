@@ -1,11 +1,13 @@
 extends Label
 
 func _ready():
-	var result := []
 	visible = false
-	if OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"), "rev-parse", "--verify", "HEAD"], result) != 0:
-		return
-	var sha = str(result[0]).strip_edges()
+	var sha = str(ProjectSettings.get_setting("build/revision", ""))
+	if sha.is_empty() and OS.has_feature("editor"):
+		var result := []
+		if OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"), "rev-parse", "--verify", "HEAD"], result) != 0 or result.is_empty():
+			return
+		sha = str(result[0]).strip_edges()
 	if sha.length() < 7 or not sha.is_valid_hex_number(false):
 		return
 	text = "%s · %s" % [ProjectSettings.get_setting("application/config/version"), sha.left(7)]

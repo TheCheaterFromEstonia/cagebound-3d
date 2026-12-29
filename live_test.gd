@@ -3,17 +3,20 @@ extends Node
 var arena
 var checks := []
 var failed := false
+var output = "res://board/" if OS.has_feature("editor") else "user://playtest/"
 
 func key(code,down=true):
 	var e=InputEventKey.new()
 	e.keycode=code
 	e.physical_keycode=code
 	e.pressed=down
+	e.shift_pressed=down if code==KEY_SHIFT else Input.is_key_pressed(KEY_SHIFT)
 	Input.parse_input_event(e)
 
 func tap(code):
 	key(code)
 	key(code,false)
+	Input.flush_buffered_events()
 
 func wait_ticks(n):
 	for i in n:
@@ -22,7 +25,7 @@ func wait_ticks(n):
 func capture(label):
 	await RenderingServer.frame_post_draw
 	var pixels=get_viewport().get_texture().get_image()
-	check(label+" capture", pixels.save_png("res://board/"+label+".png")==OK)
+	check(label+" capture", pixels.save_png(output+label+".png")==OK)
 
 func check(label,passed):
 	checks.append(label+" "+("PASS" if passed else "FAIL"))
@@ -33,6 +36,10 @@ func _ready():
 	run.call_deferred()
 
 func run():
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
+	check("build ID", arena.hud.build_tag.text.contains(" · "))
+	check("crowd takes", arena.audio.takes.size()==4)
+	check("impact clips", not arena.audio._variants.get("punch",[]).is_empty())
 	await capture("boot")
 	tap(KEY_ENTER)
 	await wait_ticks(4)
@@ -72,12 +79,14 @@ func run():
 	await capture("exchange")
 	arena.corners()
 	key(KEY_SHIFT)
+	Input.flush_buffered_events()
 	await wait_ticks(3)
+	check("Shift guard",arena.player.guard and Input.is_key_pressed(KEY_SHIFT))
 	tap(KEY_F)
 	await wait_ticks(4)
-	check("Shift + F head kick",arena.player.attack==arena.Fighter.HEAD_KICK and not arena.player.guard)
+	check("Shift + F head kick (attack %d)" % arena.player.attack,arena.player.attack==arena.Fighter.HEAD_KICK and not arena.player.guard)
 	key(KEY_SHIFT,false)
-	var file=FileAccess.open("res://board/playtest.log",FileAccess.WRITE)
+	var file=FileAccess.open(output+"playtest.log",FileAccess.WRITE)
 	file.store_line("\n".join(checks))
 	file.close()
 	get_tree().quit(1 if failed else 0)

@@ -1,4 +1,4 @@
 {
-  "task": "Removed shadow stripes. Compared KO, guard and cross renders at identical settings except for shadow depth precision. Canvas shadows preserved.",
-  "at": "2026-12-29T21:56:10.3159570Z"
+  "at": "2026-12-29T21:59:54.9856391Z",
+  "task": "Windows x64 single-file build passed offscreen checks for loading, movement, kicks, guard and debug controls."
 }
