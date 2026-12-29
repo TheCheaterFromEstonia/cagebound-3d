@@ -3,6 +3,7 @@ const Fighter = preload("res://fighter.gd")
 const Brain = preload("res://opponent.gd")
 var player = Fighter.new()
 var cpu = Fighter.new()
+var ground = preload("res://ground_game.gd").new()
 var brain = Brain.new()
 var hud = preload("res://hud.gd").new()
 var venue = preload("res://venue.gd").new()
@@ -63,6 +64,7 @@ func _ready():
 			label.text = "Check fighter_fade.glb, mma_glove.glb, striker.json and lower_body.json.\n" + label.text
 			return
 	add_child(hud)
+	hud.overlay.ground=ground
 	choose_kits()
 	debug_layer.layer = 10
 	add_child(debug_layer)
@@ -89,6 +91,8 @@ func choose_kits():
 	cpu.body.lower.shorts_material.albedo_color=alternatives.pick_random()
 
 func corners():
+	ground.reset()
+	hud.overlay.blitz=false
 	crowd_cooldown=0
 	cheer_delay=-1
 	venue.crowd.react(0)
@@ -211,6 +215,12 @@ func _input(e):
 			return
 	if banner != "":
 		return
+	if e is InputEventKey and ground.handle(self,e.keycode):
+		return
+	if ground.active():
+		if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			ground.handle(self,KEY_J if e.button_index==MOUSE_BUTTON_LEFT else KEY_K)
+		return
 	var move_id=-1
 	if e is InputEventMouseButton:
 		move_id=[MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT].find(e.button_index)
@@ -269,10 +279,12 @@ func frame(dt):
 	var target = atan2(gap.z,-gap.x)
 	angle = lerp_angle(angle,target,minf(1,dt*8))
 	var offset = Vector3(0,2.22,back).rotated(Vector3.UP,angle)
+	if ground.active():
+		offset=offset.lerp(Vector3(0,3.05,2.52).rotated(Vector3.UP,ground.view_angle),ground.blend)
 	if intro:
 		offset = Vector3(0,1.56,4.35)
 	camera.position = camera.position.lerp(mid+offset,minf(1,dt*9))
-	camera.look_at(mid+Vector3.UP*(.79 if intro else .90))
+	camera.look_at(mid+Vector3.UP*(.79 if intro else .90-.55*ground.blend))
 	venue.track(camera.position)
 	hud.refresh(player,cpu,round_no,seconds,message,banner)
 
@@ -293,7 +305,7 @@ func _physics_process(dt):
 			if cheer_delay<=0:
 				audio.cue("cheer",.35)
 	if banner != "":
-		if ended or banner.begins_with("HARBOR"):
+		if not ground.active() and (ended or banner.begins_with("HARBOR")):
 			for f in [player,cpu]:
 				var was_down=f.ragdoll.mat_hit
 				if ended and f.hp>0:
@@ -306,6 +318,36 @@ func _physics_process(dt):
 		return
 	seconds = maxf(0,seconds-dt)
 	message = ""
+	if not ground.step(self,dt):
+		standing(dt)
+	hud.overlay.blitz=brain.blitz_timer>0
+	if ground.winner!=0:
+		ended=true
+		conclude(ground.winner,"ko" if ground.finish=="TKO" else "submission")
+		banner=("YOU WIN" if ground.winner==1 else rival+" WINS")+"   /   "+ground.finish+"\nENTER   /   REMATCH"
+	elif minf(player.hp,cpu.hp)<=0:
+		ended = true
+		if cpu.hp<=0 and player.hp<=0:
+			conclude(0,"ko")
+			banner="DOUBLE KO   /   DRAW\nENTER   /   REMATCH"
+			frame(dt)
+			return
+		conclude(1 if cpu.hp<=0 else -1,"ko")
+		banner = ("YOU WIN" if cpu.hp<=0 else rival+" WINS")+"   /   KO\nENTER   /   REMATCH"
+	elif seconds<=0:
+		score += signi(roundi((player.hp-cpu.hp-baseline)*100))
+		if round_no == 3:
+			ended = true
+			conclude(signi(score),"decision")
+			banner = ("DRAW" if score==0 else ("YOU WIN" if score>0 else rival+" WINS"))+"   /   DECISION\nENTER   /   REMATCH"
+		else:
+			audio.cue("bell")
+			round_no += 1
+			banner = "ROUND %d\nENTER   /   NEXT ROUND" % round_no
+	frame(dt)
+
+
+func standing(dt):
 	var ai = brain.decide(dt*(career.difficulty() if ranked else 1.0),cpu,player)
 	player.opponent_distance=player.position.distance_to(cpu.position)
 	cpu.opponent_distance=player.opponent_distance
@@ -349,27 +391,6 @@ func _physics_process(dt):
 				record_event({"tick":sim_tick,"attacker":"P1" if f==player else "CPU",
 					"move":Fighter.LABELS[f.attack],"result":"MISS","zone":"","damage":0.0,
 					"gap":f.min_gap,"speed":f.peak_speed})
-	if minf(player.hp,cpu.hp)<=0:
-		ended = true
-		if cpu.hp<=0 and player.hp<=0:
-			conclude(0,"ko")
-			banner="DOUBLE KO   /   DRAW\nENTER   /   REMATCH"
-			frame(dt)
-			return
-		conclude(1 if cpu.hp<=0 else -1,"ko")
-		banner = ("YOU WIN" if cpu.hp<=0 else rival+" WINS")+"   /   KO\nENTER   /   REMATCH"
-	elif seconds<=0:
-		score += signi(roundi((player.hp-cpu.hp-baseline)*100))
-		if round_no == 3:
-			ended = true
-			conclude(signi(score),"decision")
-			banner = ("DRAW" if score==0 else ("YOU WIN" if score>0 else rival+" WINS"))+"   /   DECISION\nENTER   /   REMATCH"
-		else:
-			audio.cue("bell")
-			round_no += 1
-			banner = "ROUND %d\nENTER   /   NEXT ROUND" % round_no
-	frame(dt)
-
 
 func conclude(outcome,event):
 	cheer_delay=-1

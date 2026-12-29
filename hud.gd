@@ -64,6 +64,8 @@ class Overlay extends Control:
 	var seconds = 60
 	var message = ""
 	var banner = ""
+	var ground
+	var blitz=false
 	var show_controls = false
 	var career = null
 	var career_enabled := false
@@ -205,7 +207,7 @@ class Overlay extends Control:
 
 	func draw_controls() -> void:
 		if show_controls:
-			txt("WASD MOVE   SPACE + STRIKE / BODY   SHIFT GUARD   SHIFT + SPACE / BODY GUARD   J/K STRAIGHTS   Q/E HOOKS   R/F KICKS   SHIFT + F HEAD KICK   ESC PAUSE   M MENU",640,713,13,GRAY)
+			txt("WASD MOVE   SPACE + STRIKE / BODY   SHIFT GUARD   SHIFT + SPACE / BODY GUARD   J/K STRAIGHTS   Q/E HOOKS   R/F KICKS   SHIFT + F HEAD KICK   T SHOOT / SPRAWL",640,713,13,GRAY)
 		else:
 			txt("TAB / CONTROLS      ESC / PAUSE      M / MENU",640,713,12,GRAY)
 
@@ -223,6 +225,19 @@ class Overlay extends Control:
 			vitals(0)
 			vitals(1)
 			scoreboard()
+			if ground and ground.active():
+				box(351,567,578,61,Color("090b10eb"))
+				txt(ground.prompt(),640,591,15,PEARL,0,true)
+				if ground.state==ground.DOWN or (ground.state==ground.SHOT and ground.top==-1):
+					box(465,605,350,6,Color("535964"))
+					box(465+350*(ground.center-ground.width),605,700*ground.width,6,Color("34ce91"))
+					box(463+350*ground.cursor,601,4,14,PEARL)
+			elif blitz:
+				txt("BLITZ    /    CIRCLE OR COUNTER",640,611,16,Color("ffd384"),0,true)
+			elif show_controls:
+				draw_controls()
+			if ground and ground.notice_time>0:
+				txt(ground.notice,640,552,16,PEARL,0,true)
 			return
 		logo(615,61,42)
 		var league_title = career.league().to_upper() if career_enabled and career != null else "H A R B O R    F I G H T    L E A G U E"
@@ -248,7 +263,7 @@ class Overlay extends Control:
 		slash(522,623,224,43,9,RED)
 		txt(("ESC" if banner.begins_with("PAUSED") else "ENTER")+"    "+action,640,652,22,PEARL,0,true,.08)
 		if show_controls:
-			txt("WASD   Move      SHIFT   Guard      J / K   Straights      Q / E   Hooks      R / F   Kicks      SHIFT + F   Head kick      F3   Debug      ESC   Pause",640,701,17)
+			txt("WASD   Move      SHIFT   Guard      J / K   Straights      Q / E   Hooks      R / F   Kicks      SHIFT + F   Head kick      T   Shoot / sprawl      F3   Debug      ESC   Pause",640,701,17)
 		elif intro and career_enabled:
 			txt("C   /   EXHIBITION      T   /   TRAIN      LEFT / RIGHT   SHORTS   < %s >      TAB   /   CONTROLS" % career.SHORTS[career.shorts_index][0].to_upper(),640,699,15,GRAY)
 		elif intro:

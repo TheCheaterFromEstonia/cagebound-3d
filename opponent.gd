@@ -6,6 +6,9 @@ const MOVES = preload("res://fighter.gd").MOVES
 const APOTHEM := 4.2
 const EDGE_MARGIN := 0.62
 
+var blitz_timer := 0.0
+var blitz_cooldown := 0.0
+var blitz_index := 0
 var elapsed := 0.0
 var reaction_left := 0.0
 var choice_left := 0.0
@@ -19,6 +22,7 @@ var rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	rng.randomize()
+	blitz_cooldown=rng.randf_range(18,34)
 	reaction_left = rng.randf_range(0.28, 0.48)
 	choice_left = rng.randf_range(0.25, 0.55)
 	preferred_side = -1.0 if rng.randf() < 0.5 else 1.0
@@ -71,6 +75,23 @@ func decide(dt: float, cpu, player) -> Dictionary:
 	if move.length() > 1.0:
 		move = move.normalized()
 
+	blitz_cooldown-=dt
+	if blitz_timer<=0 and blitz_cooldown<=0 and cpu.energy>=68 and cpu.stun<=0 and cpu.attack<0:
+		blitz_timer=3.5
+		blitz_index=0
+		choice_left=0
+	if blitz_timer>0:
+		blitz_timer-=dt
+		if cpu.stun>0 or cpu.energy<24 or blitz_timer<=0:
+			end_blitz()
+		else:
+			move=toward*clampf((distance-.88)*3.2,0,1)
+			if distance<1.24 and cpu.attack<0 and choice_left<=0:
+				strike=[0,1,2,1,0,3][blitz_index%6]
+				blitz_index+=1
+				choice_left=MOVES[strike][1]+.025
+			return {"move":move,"block":false,"strike":strike,"low":blitz_index==4,"defend_low":false}
+
 	# Use quick, low-cost hands often; mix in hooks and kicks, with stamina reserve.
 	if cpu.attack < 0 and cpu.stun <= 0.0 and not block and distance <= 1.52 and choice_left <= 0.0:
 		var available: Array[int] = []
@@ -110,3 +131,8 @@ func decide(dt: float, cpu, player) -> Dictionary:
 
 	return {"move": move, "block": block, "strike": strike, "low":strike>=0 and rng.randf()<.24, "defend_low":defend_low}
 
+
+func end_blitz():
+	blitz_timer=0
+	blitz_cooldown=rng.randf_range(20,34)
+	choice_left=.48
