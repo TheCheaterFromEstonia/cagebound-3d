@@ -83,7 +83,7 @@ function renderCard(c){
     radio.type='radio';radio.name=c.id;radio.value=name
     radio.checked=last?.option===name
     label.append(radio,el('b',name))
-    const sample=el('div','','mock '+c.id+' v'+i)
+    const sample=el('div','','mock '+c.id+' v'+i+(c.id==='score-2'?' score-1':''))
     if(c.id==='guard-1')sample.append(el('b',i?'−2% chip':'0 HP lost'),el('span','Posture ↓'))
     if(['hud-1','type-1','camera-1','score-1'].includes(c.id)){
       const source=current.frames.find(f=>f.stage==='Opening guard')
@@ -97,6 +97,13 @@ function renderCard(c){
         if(i)strip.append(el('span','BANTAMWEIGHT'))
         sample.append(strip)
       }else if(c.id!=='camera-1')sample.append(el('strong',c.id==='hud-1'?'PLAYER   1:00   VARGA':'VARGA'))
+    }
+    if(c.id==='score-2'){
+      const kits=el('div','','kits')
+      kits.append(el('span',''),el('span',''))
+      const strip=el('strong','')
+      strip.append(el('em','PLAYER'),el('b','1:00  R1'),el('em','VARGA'),el('span','BANTAMWEIGHT'))
+      sample.append(kits,strip)
     }
     if(c.id==='crowd-1')for(let j=0;j<33;j++)sample.append(el('i','',i||[3,4,8,13,14,15,27,28].includes(j)?'up':''))
     if(metric)sample.append(el('b',metric),el('span',unit))
@@ -135,6 +142,7 @@ function renderCard(c){
     row.append(button)
   }
   if(c.id==='impact-1')article.append(el('p','Jab → hook → body punch → kick. Same timing, different takes.'))
+  if(c.supersedes)article.append(el('small','Revised proposal · previous feedback saved in the log'))
   article.append(grid,el('p','Astra recommends '+c.options[0][0]+' · '+c.why),note,row,msg)
   article.dataset.version=events.length
   article.id=c.id
@@ -201,6 +209,8 @@ async function refresh(){
       }))
     }
     show(selected||frames[0])
+    const approved=new Map(current.events.map(e=>[e.card,e.action==='Approve']))
+    current.cards=current.cards.filter(card=>!approved.get(card.id))
     const key=JSON.stringify([current.events,current.cards])
     if(key===signature)return
     signature=key
@@ -216,17 +226,24 @@ async function refresh(){
       return item
     }))
     if(!history.length)$('log').append(el('p','No decisions recorded yet. Approvals and revisions stay here.'))
-    let open=0
     $('jump').length=1
+    for(const node of [...$('cards').children]){
+      if(!current.cards.some(c=>c.id===node.id))node.remove()
+    }
     current.cards.forEach(c=>{
       const prev=$(c.id),events=current.events.filter(e=>e.card===c.id)
-      $('jump').add(new Option((events.at(-1)?.action==='Approve'?'✓ ':'')+c.area,c.id))
-      if(events.at(-1)?.action!=='Approve')open++
+      $('jump').add(new Option(c.area,c.id))
       if(!prev)$('cards').append(renderCard(c))
       else if(+prev.dataset.version!==events.length||prev.dataset.card!==JSON.stringify(c))prev.replaceWith(renderCard(c))
       $(c.id).dataset.card=JSON.stringify(c)
     })
-    $('count').textContent='Design choices · '+open+' open'
+    $('jump').hidden=current.cards.length===0
+    $('count').textContent='Design choices · '+current.cards.length+' open'
+    if(!current.cards.length){
+      const empty=el('article','')
+      empty.append(el('h3','All caught up'),el('p','No decisions waiting. Your saved answers are in the decision log.'))
+      $('cards').replaceChildren(empty)
+    }
   }catch(e){$('error').textContent='Offline · launch Swarm Board.cmd to reconnect. Displayed data may be stale.'}
 }
 refresh()

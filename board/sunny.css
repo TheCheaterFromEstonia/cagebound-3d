@@ -137,6 +137,14 @@ audio{display:block;width:100%;height:42px;margin:9px 0 14px}
 .score-1 strong span{grid-column:1/-1;font-size:8px;letter-spacing:1.5px;border-top:1px solid #5b5e69}
 .score-1 strong b{color:#ffd47d}
 .score-1 em{font-stretch:condensed;transform:scaleX(.88)}
+#cards{display:flex;flex-direction:column}
+.score-2{--left:#ffb739;--right:#49dfb4}
+.score-2 .kits{display:flex;justify-content:space-between;width:82%;position:absolute;top:10%}
+.score-2 .kits span{width:28%;aspect-ratio:1.35;clip-path:polygon(10% 0,90% 0,100% 89%,58% 100%,50% 62%,42% 100%,0 89%);border-top:5px solid #131317;background:var(--left)}
+.score-2 .kits span+span{background:var(--right)}
+.score-2 strong{bottom:8%;width:92%;border-color:var(--left) var(--right) var(--right) var(--left)}
+.score-2.v1 em{border-bottom:2px solid var(--left)}
+.score-2.v1 em:last-of-type{border-color:var(--right)}
 .proof{padding:18px}
 .proof article{margin:0}
 .proof article textarea,.proof .actions{display:none}

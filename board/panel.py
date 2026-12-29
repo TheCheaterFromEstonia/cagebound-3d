@@ -244,10 +244,13 @@ def test():
                     assert (samples[::2]==samples[1::2]) == (kind=='impact')
             assert len(digests)==4, 'Duplicate audio across decision cards'
             print(len(cards),'unique cards, four distinct crowd-only / strike-only previews')
-            card=cards[0]
+            # A completed project can have an empty queue. Test persistence in isolation.
+            from unittest.mock import patch
+            card=dict(id='qa',title='Test choice',options=[['Test','Only in this check']])
             payload=dict(card=card['id'],option=card['options'][0][0],action='Revise',note='QA only',revision=0)
             req=Request(URL+'/decision',json.dumps(payload).encode(),{'Origin':URL,'X-Panel':first['token']})
-            assert json.loads(urlopen(req).read())['saved']
+            with patch(__name__+'.choices',return_value=[card]):
+                assert json.loads(urlopen(req).read())['saved']
             assert json.loads(get())['events']==records('decisions') and records('decisions')[0]['note']=='QA only'
             print('Decision saved, reloaded and read from isolated log')
             latest=first['frames'][0]
