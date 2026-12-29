@@ -21,6 +21,7 @@ func _run() -> void:
 	_test_one_hit_and_whiff()
 	_test_interrupt()
 	_test_head_kick()
+	_test_approved_rules()
 	print("COMBAT REGRESSION SUMMARY: %d checks, %d failures" % [checks, failures])
 	print("PRE-FIX RANGE MATRIX: H=contact, M=miss; midrange rows are observations.")
 	for key in matrix:
@@ -206,11 +207,72 @@ func _test_head_kick() -> void:
 			player.tick(DT,true)
 		_check(contact.get("zone",-1)==0,"head kick reaches head","missed head at 1.05m")
 		_check(contact.get("blocked",low)!=low,"head kick guard height","unexpected guard result")
+		player.landed=true
+		var contact_u=player.body.last_u
+		var unwound=true
+		for i in 60:
+			player.tick(DT,false)
+			player.pose(DT,0.0)
+			if player.body.last_u>contact_u+.0001 or not player.body.basis.is_equal_approx(Basis.IDENTITY):
+				unwound=false
+		_check(unwound and player.attack==-1,"recoil on contact","continued through a hit or block")
+	_reset_pair(2.4,false)
+	player.start(Fighter.HEAD_KICK)
+	var rotation_sum=0.0
+	var last_yaw=0.0
+	var max_turn_step=0.0
+	for i in 150:
+		player.tick(DT,false)
+		player.pose(DT,0.0)
+		var change=angle_difference(last_yaw,player.body.rotation.y)
+		rotation_sum+=change
+		max_turn_step=maxf(max_turn_step,absf(change))
+		last_yaw=player.body.rotation.y
+	_check(absf(rotation_sum-TAU)<.01 and max_turn_step<.2,"full miss rotation","turn was %s rad, peak step %s" % [rotation_sum,max_turn_step])
+	_check(player.body.transform.is_equal_approx(Transform3D.IDENTITY),"miss recovery","pose retained pivot offset")
 	_reset_pair(1.05,false)
 	player.energy=5
 	player.request(Fighter.HEAD_KICK)
 	player.tick(DT,true)
 	_check(player.attack==-1 and player.guard,"exhausted high kick","guard should stay held")
+
+func _test_approved_rules() -> void:
+	var hit={"move":0,"zone":0,"blocked":true,"counter":false,"power":1.0}
+	_reset_pair(1.0,false)
+	cpu.last_guard=.14
+	var response=cpu.receive(hit)
+	_check(response=="BLOCK" and cpu.hp==100 and cpu.posture<100,"timed guard","expected posture loss only")
+	cpu.last_guard=.15
+	cpu.receive(hit)
+	_check(is_equal_approx(cpu.hp,99.7),"held guard","expected normal chip")
+	cpu.posture=1
+	cpu.last_guard=.05
+	response=cpu.receive(hit)
+	_check(response=="GUARD BREAK" and cpu.stun>0 and cpu.hp<99,"broken timed guard","expected damage and stun")
+	for rate in [60,120]:
+		var dt=1.0/rate
+		for side in [2,3]:
+			for dir in [Vector3.FORWARD,Vector3.ZERO,Vector3.BACK]:
+				_reset_pair(1.25,false)
+				player.start(side)
+				for step in int(rate*.2):
+					player.tick(dt,false)
+					player.position+=player.hook_step(dir)
+					player.pose(dt,player.position.length())
+				var distance=.12 if dir==Vector3.FORWARD else 0.0
+				_check(absf(player.position.z+distance)<.0001,"hook step %d Hz" % rate,"direction %s displacement %s" % [dir,player.position])
+		for early in [true,false]:
+			_reset_pair(1.5,false)
+			player.start(0)
+			player.elapsed=Fighter.MOVES[0][1]-.1-(dt if early else 0)
+			player.request(2)
+			for tick in int(rate*.1)+1:
+				player.tick(dt,false)
+			_check(player.attack==(-1 if early else 2),"buffer %d Hz" % rate,"early %s attack %s" % [early,player.attack])
+	_reset_pair(.83,true)
+	player.start(2)
+	player.tick(.12,false)
+	_check(is_equal_approx(player.hook_step(Vector3.BACK).z,.04),"close hook","must respect minimum separation")
 
 func _check(condition: bool, name: String, detail: String) -> void:
 	checks += 1

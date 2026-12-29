@@ -7,6 +7,19 @@ const SEED := 71429
 
 var _rng := RandomNumberGenerator.new()
 var _crowd_shader: ShaderMaterial
+var show_time := 0.0
+var reaction_age := 10.0
+
+func advance(dt: float):
+	show_time += dt
+	reaction_age += dt
+	_crowd_shader.set_shader_parameter("show_time", show_time)
+	_crowd_shader.set_shader_parameter("reaction_time", reaction_age)
+
+func react(strength: float):
+	reaction_age = 0.0
+	_crowd_shader.set_shader_parameter("intensity", clampf(strength,0,1))
+	_crowd_shader.set_shader_parameter("reaction_time", reaction_age)
 
 func _ready() -> void:
 	_rng.seed = SEED
@@ -53,7 +66,7 @@ func _build_spectators() -> void:
 	var beard_mesh := _sphere(0.105, 0.15, 8, 5)
 	var nose_mesh := _sphere(0.014, 0.026, 6, 4)
 	var eye_mesh := _sphere(0.008, 0.007, 6, 4)
-	var arm_mesh := _capsule(0.055, 0.43, 6, 3)
+	var arm_mesh := _capsule(0.052, 0.304, 6, 3)
 	var hand_mesh := _sphere(0.052, 0.095, 6, 4)
 	var leg_mesh := _capsule(0.083, 0.48, 6, 3)
 	var collar_mesh := _box_mesh(Vector3(0.19, 0.045, 0.13))
@@ -98,10 +111,10 @@ func _build_spectators() -> void:
 			var pants := _clothing_color(shirt, 0.72)
 			var hair_color: Color = hair_palette[_rng.randi_range(0, hair_palette.size() - 1)]
 			var phase := _rng.randf_range(0.0, TAU)
-			var bounce := _rng.randf_range(0.006, 0.018) if cheering else _rng.randf_range(0.001, 0.006)
-			var tempo := _rng.randf_range(0.6, 1.5)
-			var custom := Color(phase, bounce, tempo, 0.0)
-
+			var shoulder := torso_y + 0.17
+			var custom := Color(fposmod(angle,TAU)/TAU, (world_pos.y+shoulder)/5.0, phase/TAU, 0.0)
+			_add_record(records, "collar", collar_mesh,
+				_transform(facing, world_pos, Vector3(0, head_y-0.166, 0), Vector3(0.67, 3.25, 0.94)), skin, custom)
 			_add_record(records, "torso", torso_mesh,
 				_transform(facing, world_pos, Vector3(0, torso_y, 0), Vector3(width_scale, torso_sy * height_scale, _rng.randf_range(0.86, 1.13))), shirt, custom)
 			_add_record(records, "head", head_mesh,
@@ -151,28 +164,19 @@ func _build_spectators() -> void:
 				else:
 					_add_record(records, "legs", leg_mesh,
 						_transform(facing, world_pos, Vector3(side * 0.085, 0.19, 0.005), Vector3(0.90, 0.78, 0.88)), pants, custom)
-			var raise_left := cheering and _rng.randf() < 0.73
-			var raise_right := cheering and _rng.randf() < 0.45
-			for side in [-1.0, 1.0]:
-				var raised: bool = (side < 0.0 and raise_left) or (side > 0.0 and raise_right)
-				var arm_pos: Vector3
-				var arm_basis := facing
-				var arm_scale := Vector3(0.95, 0.9, 0.94)
-				if raised:
-					arm_pos = world_pos + facing * Vector3(side * 0.235, head_y + 0.12, -0.005)
-					arm_basis = facing * Basis(Vector3.FORWARD, side * 0.16)
-				else:
-					arm_pos = world_pos + facing * Vector3(side * 0.19, torso_y + 0.03, -0.005)
-					arm_basis = facing * Basis(Vector3.FORWARD, -side * 0.12)
-				if seated:
-					arm_pos.y -= 0.09
+			# The shader rotates each segment around its shoulder or elbow.
+			for side in [-1,1]:
+				var upper := custom
+				upper.a = (2.0 if side<0 else 3.0)/8.0
+				var lower := upper
+				lower.a += 0.25
+				var x := float(side)*0.167
 				_add_record(records, "arms", arm_mesh,
-					Transform3D(arm_basis.scaled(arm_scale), arm_pos), shirt.darkened(0.03), custom)
-				var hand_local_y: float = head_y + 0.37 if raised else torso_y - (0.18 if seated else 0.18)
-				var hand_local_x: float = side * (0.235 if raised else 0.19)
-				var hand_pos := world_pos + facing * Vector3(hand_local_x, hand_local_y, -0.008)
+					_transform(facing, world_pos, Vector3(x,shoulder-0.11,0), Vector3.ONE), shirt, upper)
+				_add_record(records, "arms", arm_mesh,
+					_transform(facing, world_pos, Vector3(x,shoulder-0.33,0), Vector3(0.83,1,0.83)), skin, lower)
 				_add_record(records, "hands", hand_mesh,
-					_transform(facing, world_pos, Vector3(hand_local_x, hand_local_y, -0.008), Vector3(0.95, 0.9, 0.9)), skin, custom)
+					_transform(facing, world_pos, Vector3(x,shoulder-0.44,0), Vector3.ONE), skin, lower)
 			index += 1
 
 	_add_batch("Crowd shirts", torso_mesh, records["torso"])
@@ -190,7 +194,7 @@ func _build_spectators() -> void:
 	_add_batch("Ringside lanyards", lanyard_mesh, records["lanyard"])
 
 func _transform(facing: Basis, origin: Vector3, offset: Vector3, scale: Vector3) -> Transform3D:
-	return Transform3D(facing.scaled(scale), origin + facing * offset)
+	return Transform3D(facing.scaled_local(scale), origin + facing * offset)
 
 func _add_record(records: Dictionary, key: String, mesh: Mesh, transform: Transform3D, color: Color, custom: Color) -> void:
 	records[key].append({"transform": transform, "color": color, "custom": custom})
@@ -212,6 +216,8 @@ func _add_batch(label: String, mesh: Mesh, people: Array) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = label
 	node.multimesh = multimesh
+	node.extra_cull_margin = 1.15
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.material_override = _crowd_shader
 	add_child(node)
 
@@ -228,22 +234,8 @@ func _clothing_color(source: Color, factor: float) -> Color:
 	return Color(source.r * factor, source.g * factor, source.b * factor, 1.0)
 
 func _build_led_ribbons() -> void:
-	var shader := Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-void vertex() {
-	float movement = sin(TIME * (1.8 + INSTANCE_CUSTOM.z) + INSTANCE_CUSTOM.x);
-	VERTEX.y += max(0.0, movement) * INSTANCE_CUSTOM.y;
-	VERTEX.x += sin(TIME * 0.7 + INSTANCE_CUSTOM.x) * 0.0025;
-}
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.88;
-}
-"""
 	_crowd_shader = ShaderMaterial.new()
-	_crowd_shader.shader = shader
+	_crowd_shader.shader = preload("res://spectators.gdshader")
 	# Narrow, low energy ribbons retain atmosphere without competing with fighters.
 	for ribbon in [[12.2, 2.72, "#435771"], [13.35, 3.58, "#624640"]]:
 		var band := MeshInstance3D.new()

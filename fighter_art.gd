@@ -31,6 +31,7 @@ var _pose_transition_duration := 0.08
 var _pose_transition_from: Array[Transform3D] = []
 
 func reset_motion():
+	transform=Transform3D.IDENTITY
 	_pose_state_initialized=false
 	_pose_transition_from.clear()
 	_pose_transition_elapsed=1.0
@@ -163,7 +164,7 @@ func build(red):
 		head.set_surface_override_material(j,mat)
 	piece(chest,"torso",skin)
 	add_child(lower)
-	lower.build(shapes["lower"],skin,shorts,tape.albedo_color)
+	lower.build(shapes["lower"],skin,shorts)
 	for i in 2:
 		var arm = piece(self,"arm",skin)
 		var forearm = piece(self,"forearm",skin)
@@ -287,6 +288,12 @@ func animate(f,dt,speed):
 	head_spring=head_spring.limit_length(.32)
 	var id=f.attack
 	var u=f.elapsed/f.MOVES[id][3] if id>=0 else 0.0
+	var high=id==f.HEAD_KICK
+	var missed_high=high and not f.landed and not f.interrupt and u>f.ACTIVE_END
+	# Rewind from the actual contact angle, including early guard interceptions.
+	if high and f.kick_contact_time>=0:
+		var recoil_time=clampf((f.elapsed-f.kick_contact_time)/.42,0,1)
+		u=f.kick_contact_time/f.MOVES[id][3]*pow(1.0-recoil_time,1.3)
 	if not f.interrupt:
 		cancelled=false
 		cancel=1.0
@@ -299,7 +306,6 @@ func animate(f,dt,speed):
 	var chamber=smoothstep(.08,.64,u)*(1-smoothstep(1.27,2.13,u))*cancel
 	var load_up=smoothstep(0,.27,u)*(1-smoothstep(.27,.75,u))*cancel
 	var leg=id>=4
-	var high=id==f.HEAD_KICK
 	var rear=high or id%2==1
 	var hook=id in [2,3]
 	var side=1 if rear else -1
@@ -317,10 +323,27 @@ func animate(f,dt,speed):
 	var tilt=.28*chamber if high else 0.0
 	var pelvis_basis=Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,tilt)
 	var stance=step_feet(f,dt,speed)
+	transform=Transform3D.IDENTITY
+	if missed_high:
+		# Continue the existing hip rotation around the lead foot. The second
+		# term compensates for local hip yaw returning to neutral.
+		var through=smoothstep(f.ACTIVE_END,2.29,u)
+		var peak=1.0-smoothstep(1.03,1.96,f.ACTIVE_END)
+		rotation.y=(TAU-1.63*peak)*through+1.63*(peak-drive)
+		var anchor=BASE_FEET[0]+Vector3(.07,0,-.07)
+		position=anchor-basis*anchor
 	for i in 2:
 		var s=i*2-1
 		var plant=stance[i]
-		if i==0 and not leg:
+		if hook and f.hook_stride>0:
+			# Lift the lead foot with the step and keep the rear foot planted until recovery.
+			var follow=smoothstep(.94,1.94,u)
+			if i==0:
+				plant.y+=.037*sin(PI*f.hook_progress)*cancel
+			else:
+				plant.z+=f.hook_stride*f.hook_progress*(1.0-follow)*cancel
+				plant.y+=.035*sin(PI*follow)*cancel
+		elif i==0 and not leg:
 			plant.z-=.069*drive
 		if i==1 and not leg:
 			plant.y+=(.056 if rear else .026)*drive

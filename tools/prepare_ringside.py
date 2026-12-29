@@ -99,7 +99,24 @@ def ringside():
         write('mat_'+k,cut(misc,t,t+1.23,.25))
 
 
+def dry_strikes():
+    """Apply the approved panel EQ offline, preserving the original variants."""
+    (OUT / 'dry').mkdir(exist_ok=True)
+    for kind in ('punch','hook','body','kick'):
+        for src in OUT.glob(kind + '_?.wav'):
+            with wave.open(str(src),'rb') as w:
+                assert w.getparams()[:3] == (1, 2, RATE)
+                samples = array('h', w.readframes(w.getnframes()))
+            bass = 0
+            result = []
+            for sample in samples:
+                bass += .05 * (sample - bass)
+                result.append(1.2 * sample - .66 * bass)
+            write('dry/' + src.stem, result)
+
+
 if __name__ == '__main__':
     strikes()
     ringside()
     ambience()
+    dry_strikes()

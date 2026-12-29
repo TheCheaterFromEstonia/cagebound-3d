@@ -21,6 +21,10 @@ void vertex() {
     float age = reaction_time - delay;
     float response = intensity * smoothstep(0.0, 0.28, age)
         * (1.0 - smoothstep(0.52, 1.6 + intensity * 2.8 + seed, age));
+    // Neighbours share a reaction threshold. Only a finish reaches every section.
+    float section = floor(INSTANCE_CUSTOM.x * 22.0) + 23.0 * floor(shoulder);
+    float threshold = fract(sin(section * 7.813 + floor((show_time-reaction_time)*3.0)) * 1743.2);
+    response *= smoothstep(threshold * 0.84, threshold * 0.84 + 0.15, intensity);
     float restless = sin(t * 0.93 + phase) * 0.6 + sin(t * 2.17 + phase * 7.0) * 0.4;
     float gesture = smoothstep(0.54, 0.93, sin(phase * 11.0 + t * 0.82));
     float applause = step(0.39, fract(seed * 7.1));

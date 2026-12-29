@@ -19,7 +19,14 @@ var stun := 0.0
 var guard := false
 var attack := -1
 var elapsed := 0.0
-var landed := false
+var kick_contact_time := -1.0
+var landed := false:
+	set(value):
+		if not value:
+			kick_contact_time=-1.0
+		elif not landed and attack==HEAD_KICK:
+			kick_contact_time=elapsed
+		landed=value
 var travel := Vector3.ZERO
 var move_speed := 0.0
 var sweep_from := []
@@ -43,6 +50,11 @@ var last_impact := 0.0
 var prev := []
 var last_targets := []
 var pending := -1
+const BUFFER_SECONDS := .1
+const HOOK_STEP_METRES := .12
+var hook_stride := 0.0
+var hook_progress := 0.0
+var hook_committed := false
 var queue_timer := 0.0
 var pending_low := false
 var chain := 0
@@ -60,6 +72,10 @@ func build(red):
 	return true
 
 func reset_exchange():
+	hook_stride=0.0
+	hook_progress=0.0
+	hook_committed=false
+	queue_timer=0.0
 	move_speed=0.0
 	sweep_from=[]
 	peak_speed=0.0
@@ -89,9 +105,30 @@ static func limb_index(i):
 func request(i,body_shot=false):
 	if i<0 or i>=MOVES.size():
 		return
+	if attack>=0:
+		var remaining = MOVES[attack][1]-elapsed
+		if attack==HEAD_KICK and kick_contact_time>=0:
+			remaining=kick_contact_time+.48-elapsed
+		if landed and not interrupt and chain<3 and attack<4 and i<4 and limb_index(i)!=last_side:
+			remaining=minf(remaining,1.79*MOVES[attack][3]-elapsed)
+		if remaining>BUFFER_SECONDS*speed_scale+.000001:
+			return
 	pending=i
 	pending_low=body_shot
-	queue_timer=.255
+	queue_timer=BUFFER_SECONDS
+
+func hook_step(motion: Vector3) -> Vector3:
+	if attack not in [2,3] or interrupt or stun>0 or landed:
+		return Vector3.ZERO
+	var forward=-basis.z
+	if not hook_committed:
+		hook_committed=true
+		if motion.dot(forward)>.3:
+			hook_stride=minf(HOOK_STEP_METRES,maxf(0,opponent_distance-.79))
+			travel=Vector3.ZERO
+	var previous=hook_progress
+	hook_progress=smoothstep(0.0,MOVES[attack][3]*ACTIVE_START,elapsed)
+	return forward*hook_stride*(hook_progress-previous)
 
 func start(i,body_shot=false):
 	if i<0 or i>=MOVES.size() or attack>=0 or stun>0 or (guard and i!=HEAD_KICK) or hp<=0:
@@ -107,6 +144,9 @@ func start(i,body_shot=false):
 	speed_scale=(1.08 if combo else 1.0)*lerpf(.84,1.0,force)
 	energy -= cost
 	attack=i
+	hook_stride=0.0
+	hook_progress=0.0
+	hook_committed=false
 	low=i!=HEAD_KICK and (i>=4 or body_shot)
 	guard=false
 	low_guard=false
@@ -133,6 +173,8 @@ func tick(dt,blocking,defend_low=false):
 	if attack>=0:
 		elapsed+=dt*speed_scale
 		var cycle = MOVES[attack][1]
+		if attack==HEAD_KICK and kick_contact_time>=0:
+			cycle=kick_contact_time+.48
 		var u = elapsed/MOVES[attack][3]
 		if not interrupt:
 			if u>=ACTIVE_START and u<=ACTIVE_END and not landed:
@@ -140,8 +182,8 @@ func tick(dt,blocking,defend_low=false):
 			elif (landed or u>ACTIVE_END) and phase!=Phase.RECOVER:
 				whiff=not landed
 				phase=Phase.RECOVER
-		var link = pending>=0 and limb_index(pending)!=last_side and chain<3 and attack<4 and landed
-		if elapsed>=cycle or (link and u>=1.79):
+		var link = pending>=0 and pending<4 and limb_index(pending)!=last_side and chain<3 and attack<4 and landed and not interrupt
+		if elapsed+.000001>=cycle or (link and u+.000001>=1.79):
 			chain_time=.23 if landed and not interrupt else 0.0
 			attack=-1
 			phase=Phase.IDLE
@@ -154,7 +196,7 @@ func tick(dt,blocking,defend_low=false):
 		energy=minf(100,energy+dt*(8 if guard else 16))
 	if pending>=0:
 		queue_timer-=dt
-		if queue_timer<=0 or start(pending,pending_low):
+		if start(pending,pending_low) or queue_timer<=.000001:
 			pending=-1
 
 func targets():
@@ -237,7 +279,8 @@ func receive(event):
 		var timed=last_guard<=.14
 		posture=maxf(0,posture-damage*(1.9 if timed else 4.1))
 		if posture>0:
-			hp=maxf(.1,hp-damage*(.02 if timed else .1))
+			if not timed:
+				hp=minf(hp,maxf(.1,hp-damage*.1))
 			return "BLOCK"
 		stun=.82
 		guard=false

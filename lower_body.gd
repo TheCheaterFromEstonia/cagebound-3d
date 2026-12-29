@@ -7,7 +7,9 @@ const ORIGINS = [
 	Vector3(-.098,0,0),Vector3(-.098,-.442,0),Vector3(.098,0,0),Vector3(.098,-.442,0)
 ]
 
-func build(data,skin_material,cloth_material,trim):
+var shorts_material: StandardMaterial3D
+
+func build(data,skin_material,cloth_material):
 	var binding = Skin.new()
 	for i in NAMES.size():
 		add_bone(NAMES[i])
@@ -29,12 +31,12 @@ func build(data,skin_material,cloth_material,trim):
 		part.skeleton = NodePath("..")
 		if id=="shorts":
 			var cloth = cloth_material.duplicate()
-			cloth.albedo_color = Color.WHITE
+			shorts_material=cloth
 			cloth.vertex_color_use_as_albedo = true
 			cloth.vertex_color_is_srgb = true
 			cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
 			for mix_value in src.trim:
-				colors.append(cloth_material.albedo_color.lerp(trim,mix_value))
+				colors.append(Color.WHITE.lerp(Color("737580"),mix_value))
 			arrays[Mesh.ARRAY_COLOR] = colors
 			part.material_override = cloth
 		else:

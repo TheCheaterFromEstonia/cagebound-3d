@@ -6,6 +6,7 @@ const CATEGORIES := ["bell", "swing", "punch", "hook", "body", "kick", "teep", "
 const VARIANT_SUFFIXES := ["a", "b", "c", "d", "e", "f", "g", "h"]
 const PLAYER_POOL_SIZE := 4
 const CROWD_BASE_DB := -10.0
+const DRY_STRIKES := ["punch","hook","body","kick"]
 const CROWD_DUCK_DB := 5.0
 const IMPACT_REFERENCE_STRENGTH := 1.35
 const IMPACT_PLAYER_DB := -5.0 # WAV peak is ~-2 dBFS, so full strikes land near -7 dBFS.
@@ -78,7 +79,7 @@ func _load_variant_cache() -> void:
 	for category in CATEGORIES:
 		var clips: Array[AudioStreamWAV] = []
 		for suffix in VARIANT_SUFFIXES:
-			var path := SFX_DIR + category + "_" + suffix + ".wav"
+			var path: String = SFX_DIR + ("dry/" if category in DRY_STRIKES else "") + category + "_" + suffix + ".wav"
 			if not FileAccess.file_exists(path):
 				break
 			var clip := AudioStreamWAV.load_from_file(path)

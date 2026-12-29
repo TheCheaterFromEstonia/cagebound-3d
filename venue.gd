@@ -4,6 +4,7 @@ const H := 1.62
 const BLACK := Color("14151a")
 const WHITE := Color("ededec")
 const RED := Color("cd172f")
+var crowd = preload("res://crowd.gd").new()
 var panels := []
 var pads := []
 var font := SystemFont.new()
@@ -21,7 +22,7 @@ func _ready():
 	world.environment = env
 	add_child(world)
 	add_child(preload("res://canvas_mat.gd").new())
-	add_child(preload("res://crowd.gd").new())
+	add_child(crowd)
 	var deck = cylinder(self,Vector3(0,-.38,0),4.73,.72,BLACK)
 	deck.mesh.radial_segments = 8
 	deck.rotation.y = PI/8

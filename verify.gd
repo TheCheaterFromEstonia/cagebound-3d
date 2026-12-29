@@ -6,7 +6,27 @@ func run():
 	physics_interpolation=false
 	var scene = load("res://Arena.tscn").instantiate()
 	root.add_child(scene)
+	if not scene.is_physics_processing() or scene.get("camera")==null:
+		push_error("Arena initialization did not complete")
+		quit(1)
+		return
 	scene.set_physics_process(false)
+	# Exercise the palette in memory without saving to the player's career.
+	scene.ranked=true
+	var saved_kit=scene.career.shorts_index
+	for index in scene.career.SHORTS.size():
+		scene.career.shorts_index=index
+		scene.choose_kits()
+		var primary=scene.player.body.lower.shorts_material.albedo_color
+		var opponent=scene.cpu.body.lower.shorts_material.albedo_color
+		if not primary.is_equal_approx(Color(scene.career.SHORTS[index][1])) or primary.is_equal_approx(opponent):
+			push_error("Shorts palette assignment failed")
+			quit(1)
+			return
+	scene.career.shorts_index=saved_kit
+	scene.ranked=false
+	scene.choose_kits()
+	print("DECISION TEST: all ",scene.career.SHORTS.size()," career colors and exhibition kit assignment")
 	await process_frame
 	if DisplayServer.get_name() != "headless":
 		for i in 5:

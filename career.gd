@@ -1,7 +1,14 @@
 extends RefCounted
 
 ## Small native career record. Defaults are memory-only until a bout finishes
-## or training succeeds, so simply opening the game never creates a save.
+## or training or a shorts selection succeeds. Opening the game never creates a save.
+const SHORTS = [
+	["Navy","254481"],["Crimson","c82b42"],["Gold","efad26"],["Jade","18ab7d"],
+	["White","ecece8"],["Graphite","494d55"],["Violet","7746c7"],["Orange","f26725"],
+	["Sky","52bbed"],["Rose","e55291"],["Olive","879448"],["Teal","167f89"],
+	["Maroon","802238"],["Cobalt","335bea"],["Sand","d2b786"],["Lilac","b88ee9"],
+	["Lime","a9d142"],["Copper","af602c"],["Mint","65dbb2"],["Steel","879fbf"]
+]
 const SAVE_PATH := "user://career.cfg"
 const TRAINING_COST := 50
 const MAX_CONDITIONING := 10
@@ -18,6 +25,11 @@ var cash := 250
 var total_purse := 0
 var conditioning := 2
 var win_streak := 0
+var shorts_index := 0
+
+func select_shorts(delta: int):
+	shorts_index=posmod(shorts_index+delta,SHORTS.size())
+	_save()
 
 func _init() -> void:
 	_load()
@@ -85,6 +97,7 @@ func _load() -> void:
 	total_purse = maxi(0, int(config.get_value("career", "total_purse", 0)))
 	conditioning = clampi(int(config.get_value("career", "conditioning", 2)), 2, MAX_CONDITIONING)
 	win_streak = maxi(0, int(config.get_value("career", "win_streak", 0)))
+	shorts_index = clampi(int(config.get_value("career","shorts_index",0)),0,SHORTS.size()-1)
 
 func _save() -> void:
 	var config := ConfigFile.new()
@@ -95,6 +108,7 @@ func _save() -> void:
 	config.set_value("career", "total_purse", total_purse)
 	config.set_value("career", "conditioning", conditioning)
 	config.set_value("career", "win_streak", win_streak)
+	config.set_value("career","shorts_index",shorts_index)
 	var err := config.save(SAVE_PATH)
 	if err != OK:
 		push_warning("Could not save career data: %s" % error_string(err))

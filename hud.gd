@@ -179,11 +179,11 @@ class Overlay extends Control:
 			txt("POSTURE",edge+dir*148,101,11,GRAY,-dir)
 
 	func scoreboard():
-		# Flat two-tier broadcast scorebug: corner bars, unranked squares,
+		# Flat two-tier broadcast scorebug: shorts colors, unranked squares,
 		# original CB mark, black-backed clock and round progress ticks.
 		box(365,638,550,35,Color("090b10e8"))
-		box(365,638,4,35,BLUE)
-		box(911,638,4,35,RED)
+		box(365,638,5,35,fighters[0].body.lower.shorts_material.albedo_color)
+		box(910,638,5,35,fighters[1].body.lower.shorts_material.albedo_color)
 		box(516,644,1,23,Color("bfc5d044"))
 		box(576,644,1,23,Color("bfc5d044"))
 		box(667,644,1,23,Color("bfc5d044"))
@@ -200,7 +200,7 @@ class Overlay extends Control:
 		rank_square(778,646)
 		txt(opponent_short(),848,662,17,PEARL,0,true,.17)
 		box(430,675,420,18,Color("090b10e8"))
-		var strap: String = career.league().to_upper() if career_enabled and career != null else "BANTAMWEIGHT BOUT"
+		var strap: String = "BANTAMWEIGHT BOUT"
 		txt(spaced_label(strap),640,688,10,Color("c9ced7"))
 
 	func draw_controls() -> void:
@@ -250,7 +250,7 @@ class Overlay extends Control:
 		if show_controls:
 			txt("WASD   Move      SHIFT   Guard      J / K   Straights      Q / E   Hooks      R / F   Kicks      SHIFT + F   Head kick      F3   Debug      ESC   Pause",640,701,17)
 		elif intro and career_enabled:
-			txt("C   /   EXHIBITION      T   /   TRAIN      TAB   /   CONTROLS",640,699,15,GRAY)
+			txt("C   /   EXHIBITION      T   /   TRAIN      LEFT / RIGHT   SHORTS   < %s >      TAB   /   CONTROLS" % career.SHORTS[career.shorts_index][0].to_upper(),640,699,15,GRAY)
 		elif intro:
 			txt("C   /   CAREER MODE      TAB   /   CONTROLS      F3   /   DEBUG",640,699,15,GRAY)
 		else:
@@ -262,7 +262,7 @@ class Overlay extends Control:
 		draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 2), Color("a98445"))
 		draw_rect(Rect2(panel.position.x, panel.position.y + 2, 4, panel.size.y - 2), BLUE)
 		draw_rect(Rect2(panel.position.x + panel.size.x - 4, panel.position.y + 2, 4, panel.size.y - 2), RED)
-		var parts := banner.split("\n")
+		var parts: PackedStringArray = banner.split("\n")
 		var result_label: String = str(parts[0]).strip_edges().to_upper().replace("   /   ", "  /  ")
 		txt(result_label, 640, 49, 22, PEARL, 0, true, .10)
 		txt("ENTER  /  REMATCH       M  /  MENU", 640, 71, 11, GRAY, 0, true)

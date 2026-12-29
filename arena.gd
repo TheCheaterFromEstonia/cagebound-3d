@@ -33,6 +33,8 @@ var step_once := false
 var slow_tick := 0
 var sim_tick := 0
 var last_event := ""
+var crowd_cooldown := 0.0
+var cheer_delay := -1.0
 
 func _ready():
 	# Don't let input or physics run against a partially constructed scene.
@@ -61,6 +63,7 @@ func _ready():
 			label.text = "Check fighter_fade.glb, mma_glove.glb, striker.json and lower_body.json.\n" + label.text
 			return
 	add_child(hud)
+	choose_kits()
 	debug_layer.layer = 10
 	add_child(debug_layer)
 	hud.set_career(career,ranked)
@@ -73,7 +76,22 @@ func _ready():
 	if OS.get_environment("CAGEBOUND_PLAYTEST") == "1":
 		add_child(load("res://live_test.gd").new())
 
+func choose_kits():
+	var palette=career.SHORTS
+	var index=career.shorts_index if ranked else randi_range(0,palette.size()-1)
+	var primary=Color(palette[index][1])
+	var alternatives=[]
+	for kit in palette:
+		var color=Color(kit[1])
+		if Vector3(primary.r-color.r,primary.g-color.g,primary.b-color.b).length()>.57:
+			alternatives.append(color)
+	player.body.lower.shorts_material.albedo_color=primary
+	cpu.body.lower.shorts_material.albedo_color=alternatives.pick_random()
+
 func corners():
+	crowd_cooldown=0
+	cheer_delay=-1
+	venue.crowd.react(0)
 	history.clear()
 	if debug_view:
 		debug_view.page=0
@@ -147,12 +165,17 @@ func _input(e):
 		if banner.begins_with("HARBOR"):
 			if e.keycode == KEY_C:
 				ranked = not ranked
+				choose_kits()
 				hud.set_career(career,ranked)
+				return
+			if ranked and e.keycode in [KEY_LEFT,KEY_RIGHT]:
+				career.select_shorts(-1 if e.keycode==KEY_LEFT else 1)
+				choose_kits()
 				return
 			if ranked and e.keycode == KEY_T:
 				career.train()
 				return
-		if (e.keycode==KEY_M and paused) or (e.keycode==KEY_ESCAPE and ended):
+		if (e.keycode==KEY_M and (paused or ended)) or (e.keycode==KEY_ESCAPE and ended):
 			get_tree().reload_current_scene()
 			return
 		if e.keycode == KEY_TAB:
@@ -169,6 +192,7 @@ func _input(e):
 				round_no = 1
 				score = 0
 				ended = false
+				choose_kits()
 				if ranked:
 					banner = "HARBOR FIGHT LEAGUE\nENTER   /   START BOUT"
 					corners()
@@ -203,11 +227,12 @@ func confine(p):
 	return p
 
 func advance(f,motion,dt):
+	var step_delta=f.hook_step(motion)
 	var speed = 0.0 if f.stun>0 or f.attack>=0 else (1.34 if f.guard else 2.45)
 	var target = motion*speed
 	var brake = target.length_squared() < f.travel.length_squared() or target.dot(f.travel)<0
 	f.travel = f.travel.move_toward(target,(32.0 if brake else 21.0)*dt)
-	f.position = confine(f.position+(f.travel+f.momentum)*dt)
+	f.position = confine(f.position+step_delta+(f.travel+f.momentum)*dt)
 	f.momentum *= exp(-11*dt)
 
 func face_opponent(dt):
@@ -221,14 +246,16 @@ func frame(dt):
 	var mid = (player.position+cpu.position)*.5
 	var gap = player.position-cpu.position
 	var intro = banner.begins_with("HARBOR")
-	var back = maxf(4.28,2.94+gap.length()*.6)
+	var aspect=get_viewport().get_visible_rect().size.aspect()
+	var half_width=gap.length()*.5+.76
+	var back = maxf(4.42,half_width/(maxf(.5,aspect)*tan(deg_to_rad(camera.fov*.5))*.90))
 	var target = atan2(gap.z,-gap.x)
 	angle = lerp_angle(angle,target,minf(1,dt*8))
 	var offset = Vector3(0,2.22,back).rotated(Vector3.UP,angle)
 	if intro:
 		offset = Vector3(0,1.56,4.35)
 	camera.position = camera.position.lerp(mid+offset,minf(1,dt*9))
-	camera.look_at(mid+Vector3.UP*(.79 if intro else 1.0))
+	camera.look_at(mid+Vector3.UP*(.79 if intro else .90))
 	venue.track(camera.position)
 	hud.refresh(player,cpu,round_no,seconds,message,banner)
 
@@ -241,11 +268,23 @@ func _physics_process(dt):
 			return
 	step_once=false
 	sim_tick+=1
+	if not paused:
+		venue.crowd.advance(dt)
+		crowd_cooldown=maxf(0,crowd_cooldown-dt)
+		if cheer_delay>0:
+			cheer_delay-=dt
+			if cheer_delay<=0:
+				audio.cue("cheer",.35)
 	if banner != "":
 		if ended or banner.begins_with("HARBOR"):
 			for f in [player,cpu]:
-				if f.hp<=0 or not ended:
-					f.pose(dt,0)
+				var was_down=f.ragdoll.mat_hit
+				if ended and f.hp>0:
+					f.pending=-1
+					f.tick(dt,false)
+				f.pose(dt,0)
+				if f.hp<=0 and not was_down and f.ragdoll.mat_hit:
+					audio.cue("mat",.95)
 		frame(dt)
 		return
 	seconds = maxf(0,seconds-dt)
@@ -312,6 +351,9 @@ func _physics_process(dt):
 
 
 func conclude(outcome,event):
+	cheer_delay=-1
+	if event=="ko":
+		venue.crowd.react(1.0)
 	if ranked:
 		career.finish(outcome)
 	audio.cue("ko" if event=="ko" else "bell")
@@ -334,6 +376,12 @@ func contact(attacker,defender,event):
 	last_event="#%d %s %s / %s / %s" % [sim_tick, "P1" if attacker==player else "CPU", Fighter.LABELS[i], ZONES[event.zone],message]
 	var strength=[.55,.81,.90,1.0,.62,.94,1.02][i]*event.power
 	var kind=["punch","punch","hook","hook","teep","kick","kick"][i]
+	if event.zone!=0 and i<4:
+		kind="body"
+	if defender.hp>0 and not event.blocked and crowd_cooldown<=0 and (event.counter or strength>=.78):
+		venue.crowd.react(.68 if event.counter else .44)
+		crowd_cooldown=2.8
+		cheer_delay=.21
 	if message=="BLOCK":
 		kind="block"
 		strength*=.42
@@ -344,9 +392,9 @@ func contact(attacker,defender,event):
 	if i in [2,3,5,Fighter.HEAD_KICK]:
 		impulse=(forward+lateral*.85).normalized()
 	if event.zone==0 and not event.blocked:
-		defender.body.impact(defender.global_basis.inverse()*impulse,strength)
+		defender.body.impact(defender.body.global_basis.inverse()*impulse,strength)
 	if defender.hp<=0:
-		defender.ragdoll.begin(defender.body,defender.global_basis.inverse()*impulse*strength*2.6)
+		defender.ragdoll.begin(defender.body,defender.body.global_basis.inverse()*impulse*strength*2.6)
 	defender.momentum+=impulse*strength*(1.64 if i==4 else .68)
 	defender.body.velocity+=Vector2(1.05 if event.zone==0 else -.88,side_sign*(.98 if i in [2,3,5,Fighter.HEAD_KICK] else .32))*strength
 	record_event({"tick":sim_tick,"attacker":"P1" if attacker==player else "CPU",
