@@ -5,7 +5,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import RLock
 from functools import lru_cache
-import array, wave, io
+import array, wave, io, socket
 from urllib.request import Request, urlopen
 
 BASE = Path(__file__).resolve().parent
@@ -17,6 +17,14 @@ URL = f'http://{HOST}:{PORT}'
 TOKEN = secrets.token_hex(24)
 archive = json.loads((BASE/'archive.json').read_text())
 lock=RLock()
+class PanelServer(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR can let a stale worker keep answering on the same port.
+    allow_reuse_address = os.name!='nt'
+    def server_bind(self):
+        if os.name=='nt':
+            self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
+
 def choices():
     return json.loads((BASE/'choices.json').read_text('utf8'))
 seen = {}
@@ -89,24 +97,41 @@ def state():
 
 @lru_cache(maxsize=4)
 def preview(name):
-    """Same performances and timing for both options. No writes to the game mix."""
-    def read(stem,channels):
+    """Isolate the decision being auditioned. Keep the game assets untouched."""
+    rate=48000
+    def read(stem,channels=1,start=0):
         with wave.open(str(BASE.parent/'audio'/'ringside'/(stem+'.wav'))) as f:
-            assert f.getparams()[:3]==(channels,2,48000)
-            return array.array('h',f.readframes(5*48000))
-    bed=read('crowd',2)
-    gain=.21*(10**(.35) if name=='mix-1-b' else 1)
-    data=array.array('h',(round(s*gain) for s in bed))
-    for clip,t,level in [('punch_b',.65,.43),('hook_a',1.25,.68),('kick_b',2.55,.76),('cheer_a',2.76,.25)]:
-        bass=0
-        for i,sample in enumerate(read(clip,1)):
-            if name=='impact-1-b' and clip!='cheer_a':
-                bass+=.068*(sample-bass)
-                sample=.52*sample+.76*bass
-            k=2*(round(t*48000)+i)
-            if k>=len(data): break
-            for j in (k,k+1):
-                data[j]=max(-32767,min(32767,data[j]+round(sample*level)))
+            assert f.getparams()[:3]==(channels,2,rate)
+            f.setpos(start*rate)
+            return array.array('h',f.readframes(5*rate))
+    if name in ('mix-1-a','mix-1-b'):
+        # Two different stretches of the stands, with separate call recordings.
+        close=name=='mix-1-b'
+        bed=read('crowd',2,2 if close else 14)
+        data=array.array('h',(round(s*(.74 if close else .58)) for s in bed))
+        call=read('cheer_b' if close else 'cheer_a')
+        offset=round((1.85 if close else 1.15)*rate)
+        for i,sample in enumerate(call):
+            k=2*(offset+i)
+            data[k]+=round(sample*(.33 if close else .08))
+            data[k+1]+=round(sample*(.27 if close else .11))
+    elif name in ('impact-1-a','impact-1-b'):
+        # Matched strike order and timing, different source takes, no arena bed.
+        heavy=name=='impact-1-b'
+        clips=('punch_c','hook_b','body_c','kick_a') if heavy else ('punch_a','hook_a','body_a','kick_c')
+        data=array.array('h',[0])*(rate*10)
+        for clip,t,level in zip(clips,(.35,1.35,2.55,3.85),(.53,.73,.68,.85)):
+            bass=0
+            samples=[]
+            for s in read(clip):
+                bass+=.05*(s-bass)
+                samples.append(.35*s+1.25*bass if heavy else 1.2*s-.66*bass)
+            gain=level*27000/max(map(abs,samples))
+            for i,sample in enumerate(samples):
+                k=2*(round(t*rate)+i)
+                data[k]=data[k+1]=round(sample*gain)
+    else:
+        raise ValueError('Unknown preview')
     for i in range(9600):
         data[i]=round(data[i]*i/9600)
         data[-1-i]=round(data[-1-i]*i/9600)
@@ -155,8 +180,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/proof-state':
             return self.reply(dict(cards=choices(),frames=[x for x in records('frames')
                                     if x['stage']=='Opening guard'],events=[]))
-        if re.fullmatch(r'/(mix|impact)-1-[ab]\.wav',self.path):
-            return self.reply(preview(self.path[1:-4]),200,'audio/wav')
+        route=self.path.partition('?')[0]
+        if re.fullmatch(r'/(mix|impact)-1-[ab]\.wav',route):
+            return self.reply(preview(route[1:-4]),200,'audio/wav')
         static={'/':('index.html','text/html; charset=utf-8'),'/sunny.css':('sunny.css','text/css'),
                 '/panel.js':('panel.js','text/javascript')}
         if self.path in static:
@@ -185,8 +211,13 @@ def test():
     global DATA, URL
     with tempfile.TemporaryDirectory() as tmp:
         DATA=Path(tmp)
-        with ThreadingHTTPServer((HOST,0), Handler) as srv:
+        with PanelServer((HOST,0), Handler) as srv:
             URL=f'http://{HOST}:{srv.server_port}'
+            try:
+                with PanelServer(srv.server_address,Handler):
+                    raise AssertionError('Two board servers bound the same port')
+            except OSError:
+                print('Duplicate board listener blocked')
             threading.Thread(target=srv.serve_forever,daemon=True).start()
             def get(path='/state'):
                 return urlopen(URL+path,timeout=4).read()
@@ -199,10 +230,20 @@ def test():
             assert b'Design Decision Panel' in get('/')
             cards=first['cards']
             assert len({c['id'] for c in cards})==len(cards)
+            digests=set()
             for kind in ('mix','impact'):
-                a,b=[get('/'+kind+'-1-'+side+'.wav') for side in 'ab']
-                assert a!=b and a[:4]==b'RIFF' and len(a)==len(b)
-            print(len(cards),'unique cards, two distinct audio pairs')
+                for side in 'ab':
+                    clip=get('/'+kind+'-1-'+side+'.wav?v=2')
+                    with wave.open(io.BytesIO(clip)) as w:
+                        assert w.getparams()[:4]==(2,2,48000,240000)
+                        pcm=w.readframes(w.getnframes())
+                    digests.add(hashlib.sha256(pcm).digest())
+                    samples=array.array('h',pcm)
+                    assert 0<max(map(abs,samples))<32767
+                    assert any(samples[:24000]) == (kind=='mix')
+                    assert (samples[::2]==samples[1::2]) == (kind=='impact')
+            assert len(digests)==4, 'Duplicate audio across decision cards'
+            print(len(cards),'unique cards, four distinct crowd-only / strike-only previews')
             card=cards[0]
             payload=dict(card=card['id'],option=card['options'][0][0],action='Revise',note='QA only',revision=0)
             req=Request(URL+'/decision',json.dumps(payload).encode(),{'Origin':URL,'X-Panel':first['token']})
@@ -221,7 +262,7 @@ if __name__=='__main__':
     else:
         DATA.mkdir(exist_ok=True)
         try:
-            server=ThreadingHTTPServer((HOST,PORT),Handler)
+            server=PanelServer((HOST,PORT),Handler)
             server_port=server.server_port
         except OSError:
             if b'Design Decision Panel' not in urlopen(URL,timeout=2).read(): raise

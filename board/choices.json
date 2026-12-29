@@ -6,11 +6,11 @@
     "options": [
       [
         "Ringside",
-        "Keep individual calls low. The hook and the kick cut through clearly."
+        "Quiet arena chatter with a distant reaction. Leaves more room for impacts."
       ],
       [
         "In the stands",
-        "Raise the same crowd track by 7 dB. More voices come through between strikes."
+        "Nearby voices and a louder group shout. More atmosphere, but calls can mask impacts."
       ]
     ],
     "why": "Ringside leaves more room for a sudden roar after a clean shot."
@@ -22,11 +22,11 @@
     "options": [
       [
         "Dry contact",
-        "Keep the short glove impact up front. The kick still carries more weight."
+        "Sharp glove slap and a short kick crack. Listen for the leading edge of each hit."
       ],
       [
         "Heavy contact",
-        "Soften the sharp edge and bring up the low thud. Hits may blur on small speakers."
+        "Different takes with a deeper thud and softer attack. Less definition on small speakers."
       ]
     ],
     "why": "Dry contact makes a quick jab easier to distinguish from a hard hook."

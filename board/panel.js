@@ -103,12 +103,13 @@ function renderCard(c){
     if(['mix-1','impact-1'].includes(c.id)){
       const audio=el('audio','')
       audio.controls=true;audio.preload='metadata'
-      audio.src='/'+c.id+'-'+(i?'b':'a')+'.wav'
+      audio.src='/'+c.id+'-'+(i?'b':'a')+'.wav?v=2'
       audio.setAttribute('aria-label','Play '+name)
       audio.onplay=()=>document.querySelectorAll('audio').forEach(other=>{
         if(other!==audio){other.pause();other.currentTime=0}
       })
-      label.append(el('small','5 SEC · MIX '+(i?'B':'A')),audio,el('div',desc))
+      const source=c.id==='mix-1'?'CROWD ONLY':'STRIKES ONLY'
+      label.append(el('small',source+' · '+(i?'B':'A')+' · 5s'),audio,el('div',desc))
     }else label.append(sample,el('small',(metric?'Proposal ':'Mockup ')+(i?'B':'A')),el('div',desc))
     grid.append(label)
   })
@@ -133,6 +134,7 @@ function renderCard(c){
     }
     row.append(button)
   }
+  if(c.id==='impact-1')article.append(el('p','Jab → hook → body punch → kick. Same timing, different takes.'))
   article.append(grid,el('p','Astra recommends '+c.options[0][0]+' · '+c.why),note,row,msg)
   article.dataset.version=events.length
   article.id=c.id
