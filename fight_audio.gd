@@ -2,10 +2,10 @@ extends Node
 ## Preloaded ringside cue rack. No synthesis or file IO occurs in cue().
 
 const SFX_DIR := "res://audio/ringside/"
-const CATEGORIES := ["bell", "swing", "punch", "hook", "body", "kick", "teep", "block", "cheer", "ko", "mat"]
+const CATEGORIES := ["bell", "swing", "punch", "hook", "body", "kick", "teep", "block", "mat"]
 const VARIANT_SUFFIXES := ["a", "b", "c", "d", "e", "f", "g", "h"]
 const PLAYER_POOL_SIZE := 4
-const CROWD_BASE_DB := -10.0
+const CROWD_BASE_DB := -23.0
 const DRY_STRIKES := ["punch","hook","body","kick"]
 const CROWD_DUCK_DB := 5.0
 const IMPACT_REFERENCE_STRENGTH := 1.35
@@ -23,7 +23,13 @@ var _variants: Dictionary = {}
 var _players_by_category: Dictionary = {}
 var _next_player: Dictionary = {}
 var _last_variant: Dictionary = {}
-var _crowd_player: AudioStreamPlayer
+var beds: Array[AudioStreamPlayer] = []
+var takes: Array[AudioStreamMP3] = []
+var roar: AudioStreamPlayer
+var heat := 0.0
+var surge := 0.0
+var cross_time := 0.0
+var cross_length := 0.0
 var _crowd_duck_left := 0.0
 var _crowd_duck_duration := 0.0
 var _audio_enabled := false
@@ -35,12 +41,16 @@ func _ready() -> void:
 	_rng.randomize()
 	_load_variant_cache()
 	_load_crowd_bed()
-	set_process(_crowd_player != null)
+	set_process(not beds.is_empty())
 
 func _exit_tree() -> void:
-	if is_instance_valid(_crowd_player):
-		_crowd_player.stop()
-		_crowd_player.stream = null
+	for bed in beds:
+		bed.stop()
+		bed.stream=null
+	takes.clear()
+	if roar:
+		roar.stop()
+		roar.stream=null
 	for category_players in _players_by_category.values():
 		for player in category_players:
 			if is_instance_valid(player):
@@ -50,12 +60,17 @@ func _exit_tree() -> void:
 	_next_player.clear()
 	_last_variant.clear()
 	_variants.clear()
-	_crowd_player = null
+
 
 func cue(event: String, strength: float = 1.0, pan: float = 0.0) -> void:
 	if not _audio_enabled:
 		return
 	var category := event.to_lower()
+	if category in ["cheer","ko"]:
+		swell(1.0 if category=="ko" else .62, category=="ko")
+		return
+	if category in IMPACT_CATEGORIES:
+		heat=minf(1,heat+strength*.26)
 	var clips: Array = _variants.get(category, [])
 	var pool: Array = _players_by_category.get(category, [])
 	if clips.is_empty() or pool.is_empty():
@@ -72,8 +87,7 @@ func cue(event: String, strength: float = 1.0, pan: float = 0.0) -> void:
 	player.play()
 	if category in IMPACT_CATEGORIES:
 		_duck_crowd(0.24)
-	elif category == "ko":
-		_duck_crowd(0.55)
+
 
 func _load_variant_cache() -> void:
 	for category in CATEGORIES:
@@ -105,36 +119,73 @@ func _load_variant_cache() -> void:
 		_last_variant[category] = -1
 
 func _load_crowd_bed() -> void:
-	var path := SFX_DIR + "crowd.wav"
-	if not FileAccess.file_exists(path):
+	for i in range(1,5):
+		var stream=AudioStreamMP3.load_from_file(SFX_DIR+"arena/roar_%d.mp3"%i)
+		if stream:
+			stream.loop=true
+			takes.append(stream)
+	roar=AudioStreamPlayer.new()
+	add_child(roar)
+	if takes.size()<2:
+		push_warning("Arena ambience unavailable")
 		return
-	var stream := AudioStreamWAV.load_from_file(path)
-	if stream == null or not stream.stereo or stream.format != AudioStreamWAV.FORMAT_16_BITS:
+	for i in 2:
+		var bed=AudioStreamPlayer.new()
+		add_child(bed)
+		beds.append(bed)
+	_start_bed(beds[0])
+	beds[0].volume_db=CROWD_BASE_DB
+	cross_length=_rng.randf_range(3.2,5.6)
+
+func _start_bed(bed):
+	bed.stream=takes[_pick_variant("ambience",takes.size())]
+	bed.volume_db=-65
+	bed.pitch_scale=_rng.randf_range(.94,1.04)
+	bed.play(_rng.randf_range(8.7,12.7))
+
+func swell(amount: float, finish=false):
+	if beds.is_empty():
 		return
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = int(stream.data.size() / 4)
-	_crowd_player = AudioStreamPlayer.new()
-	_crowd_player.name = "RingsideCrowdBed"
-	_crowd_player.stream = stream
-	_crowd_player.volume_db = CROWD_BASE_DB
-	add_child(_crowd_player)
-	_crowd_player.play()
+	heat=minf(1,heat+amount)
+	if surge>0 and not finish:
+		return
+	var index=_pick_variant("reaction",takes.size())
+	roar.stream=takes[index]
+	roar.pitch_scale=_rng.randf_range(.97,1.03)
+	roar.volume_db=-60
+	roar.play([11.8,8.75,7.3,7.55][index])
+	surge=6.5 if finish else 3.2
+	roar.set_meta("finish",finish)
 
 func _process(delta: float) -> void:
-	if _crowd_duck_left <= 0.0 or not is_instance_valid(_crowd_player):
+	if beds.is_empty():
 		return
-	_crowd_duck_left = maxf(0.0, _crowd_duck_left - delta)
-	var fade := _crowd_duck_left / maxf(0.001, _crowd_duck_duration)
-	_crowd_player.volume_db = CROWD_BASE_DB - CROWD_DUCK_DB * fade
+	heat=move_toward(heat,0,delta*.21)
+	_crowd_duck_left=maxf(0,_crowd_duck_left-delta)
+	var level=CROWD_BASE_DB+heat*6.0-CROWD_DUCK_DB*_crowd_duck_left/maxf(.01,_crowd_duck_duration)
+	cross_time+=delta
+	var blend=smoothstep(cross_length-1.6,cross_length,cross_time)
+	if blend>0 and not beds[1].playing:
+		_start_bed(beds[1])
+	beds[0].volume_db=level+linear_to_db(maxf(.001,sqrt(1-blend)))
+	beds[1].volume_db=level+linear_to_db(maxf(.001,sqrt(blend)))
+	if cross_time>=cross_length:
+		beds[0].stop()
+		beds.reverse()
+		cross_length=_rng.randf_range(3.2,6.0)
+		cross_time=0
+	if surge>0:
+		surge=maxf(0,surge-delta)
+		var gain=-9.0 if roar.get_meta("finish") else -15.0
+		roar.volume_db=move_toward(roar.volume_db,gain,delta*230)
+		if surge<1.25:
+			roar.volume_db=gain+linear_to_db(maxf(.001,smoothstep(0,1.25,surge)))
+		if surge==0:
+			roar.stop()
 
 func _duck_crowd(duration: float) -> void:
-	if not is_instance_valid(_crowd_player):
-		return
-	if duration >= _crowd_duck_left:
-		_crowd_duck_left = duration
-		_crowd_duck_duration = duration
-	_crowd_player.volume_db = CROWD_BASE_DB - CROWD_DUCK_DB
+	_crowd_duck_left=duration
+	_crowd_duck_duration=duration
 
 func _pick_variant(category: String, count: int) -> int:
 	if count <= 1:
