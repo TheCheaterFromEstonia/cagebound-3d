@@ -9,6 +9,11 @@
 <div class="columns"><section id="evidence"><h2>Capture history</h2>
 <a id="full" target="_blank" rel="noopener"><img id="hero" alt="Godot capture"></a>
 <p id="meta"></p><div id="film"></div><small>Godot renders only · select a frame to inspect it. Pre-Git builds have no recorded SHA.</small>
-<h2>Decision log</h2><div id="log"></div></section>
+<div class="log-heading"><h2>Decision log</h2>
+<button id="copy-answers" disabled>Copy all answers</button></div>
+<small id="copy-message" role="status"></small>
+<details id="answer-preview"><summary>Preview text for chat</summary>
+<textarea id="answer-text" rows="10" readonly aria-label="All saved answers for chat"></textarea></details>
+<div id="log"></div></section>
 <section><h2 id="count">Design choices</h2><div id="cards"></div></section></div>
 </main></body></html>

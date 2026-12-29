@@ -66,6 +66,38 @@ function renderCard(c){
   article.id=c.id
   return article
 }
+function formatAnswers(events){
+  if(!events.length)return ''
+  const groups=new Map()
+  for(const entry of events){
+    if(!groups.has(entry.card))groups.set(entry.card,[])
+    groups.get(entry.card).push(entry)
+  }
+  const sections=['CAGEBOUND — Design decisions']
+  for(const entries of groups.values()){
+    const lines=[entries.at(-1).title]
+    entries.forEach((entry,index)=>{
+      const state=entries.length===1?'':index===entries.length-1?'Latest · ':'Earlier · '
+      lines.push('- '+state+entry.action+' — '+entry.option)
+      if(entry.note)lines.push('  '+entry.note.replaceAll('\n','\n  '))
+    })
+    sections.push(lines.join('\n'))
+  }
+  return sections.join('\n\n')
+}
+$('copy-answers').onclick=async()=>{
+  const field=$('answer-text')
+  if(!field.value)return
+  try{
+    await navigator.clipboard.writeText(field.value)
+    $('copy-message').textContent='Copied all saved answers. Paste them into chat.'
+  }catch{
+    $('answer-preview').open=true
+    field.focus()
+    field.select()
+    $('copy-message').textContent='Clipboard unavailable. Press Ctrl+C to copy the selected text.'
+  }
+}
 async function refresh(){
   try{
     current=await (await fetch('/state')).json()
@@ -87,6 +119,11 @@ async function refresh(){
     const key=JSON.stringify([current.events,current.cards])
     if(key===signature)return
     signature=key
+    $('answer-text').value=formatAnswers(current.events)
+    $('copy-answers').disabled=!current.events.length
+    $('copy-message').textContent=current.events.length
+      ? current.events.length+' saved · Includes comments and earlier decisions. Unsaved drafts stay here.'
+      : 'Save a decision to enable copying.'
     const history=current.events.slice().reverse()
     $('log').replaceChildren(...history.map(e=>{
       const item=el('article','')
