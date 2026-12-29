@@ -8,7 +8,53 @@
   --pink: #ffe2e7;
   --mint: #d7f4e5;
   --butter: #fff0c8;
+  --page:#f8f6ff;
+  --dot:#dcd5f5;
+  --outline:var(--ink);
+  --shadow:3px 4px var(--ink);
+  --accent:var(--ink);
+  --on-accent:white;
+  --field:white;
+  --positive:#277757;
+  --focus:#816ac1;
+  --error:#a72331;
 }
+:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --page:#0d1019;
+  --dot:#1b2031;
+  --paper:#171c29;
+  --field:#101520;
+  --ink:#f3f4fc;
+  --muted:#b1bbd3;
+  --line:#363e54;
+  --outline:var(--line);
+  --shadow:0 6px 18px #03051040;
+  --accent:#beacff;
+  --on-accent:#181427;
+  --lilac:#30294c;
+  --mint:#163b35;
+  --pink:#482735;
+  --positive:#6de1b6;
+  --focus:#ad98ff;
+  --error:#ff9ea9;
+  accent-color:var(--positive);
+  scrollbar-color:#48526c var(--field);
+}
+[data-theme=dark] .actions button:first-child,[data-theme=dark] #copy-answers,
+[data-theme=dark] .story:has(img) .byline b{color:var(--positive)}
+[data-theme=dark] .actions button:nth-child(2){color:var(--error)}
+[data-theme=dark] label{background:var(--field)}
+[data-theme=dark] label:has(:checked){background:var(--mint)}
+[data-theme=dark] .mock{background:#24283e}
+[data-theme=dark] .story img{background:var(--field)}
+[data-theme=dark] #theme{color:var(--accent)}
+#theme{font-size:13px;border-radius:20px;white-space:nowrap}
+#git{margin-left:auto}
+button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,label:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+textarea{color:var(--ink);background:var(--field)}
+textarea::placeholder{color:var(--muted)}
+@media(max-width:600px){#git{order:3;flex-basis:100%}header{letter-spacing:0}}
 
 * { box-sizing: border-box; }
 .log-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -21,17 +67,17 @@ body {
   margin: 0;
   color: var(--ink);
   font: 15px/1.5 "Segoe UI", Arial, sans-serif;
-  background-color: #f8f6ff;
-  background-image: radial-gradient(#dcd5f5 1px, transparent 1px);
+  background-color: var(--page);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 main{max-width:1390px;margin:auto;padding:20px 4vw}
 header,.report,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header{justify-content:space-between;border-bottom:1px solid var(--ink);padding:10px 0;letter-spacing:1px}
+header{justify-content:space-between;border-bottom:1px solid var(--outline);padding:10px 0;letter-spacing:1px}
 h1{font-size:clamp(32px,4vw,60px);letter-spacing:-.05em;line-height:1;margin:26px 0}
-.report,article,#hero{border:1.5px solid var(--ink);border-radius:18px;box-shadow:3px 4px var(--ink)}
+.report,article,#hero{border:1.5px solid var(--outline);border-radius:18px;box-shadow:var(--shadow)}
 .report{padding:14px;background:var(--lilac)}
-.report b{border-radius:24px;padding:5px 16px;background:var(--ink);color:white}
+.report b{border-radius:24px;padding:5px 16px;background:var(--accent);color:var(--on-accent)}
 .report small{margin-left:auto}
 .columns,.options{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .columns>section{min-width:0}
@@ -44,27 +90,27 @@ small,code{font:600 12px/1.5 Consolas,monospace;color:var(--muted)}
 #film img{width:100%;display:block;border-radius:8px}
 .options{gap:10px;font-size:14px}
 label{border-radius:12px;border:2px solid var(--line);padding:9px;cursor:pointer}
-label:has(:checked){background:var(--mint);border-color:#277757}
+label:has(:checked){background:var(--mint);border-color:var(--positive)}
 .mock{aspect-ratio:16/9;position:relative;display:grid;place-items:center;overflow:hidden;background:#27253e;color:white;border-radius:8px;margin:9px 0 4px}
 .mock img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;transform:scale(1.29)}
 .mock strong{position:absolute;background:#141322;padding:2px 6px;font-size:clamp(9px,1vw,14px);word-spacing:5px}
 .hud-1.v0 strong{bottom:4%}.hud-1.v1 strong{top:4%}
 .type-1 strong{font-size:20px}.type-1.v0 strong{font-style:italic;transform:scaleX(.73)}
-.guard-1 b{font-size:19px;color:var(--mint)}.guard-1.v1 b{color:#ffb591}
+.guard-1 b{font-size:19px;color:#d7f4e5}.guard-1.v1 b{color:#ffb591}
 .crowd-1{grid-template-columns:repeat(11,1fr);padding:8% 5%;align-items:end}
 i{background:#aaa1c8;width:78%;height:45%;border-radius:60% 60% 0 0;position:relative}
 i:before{content:"";position:absolute;background:inherit;width:66%;aspect-ratio:1;border-radius:50%;bottom:108%;left:17%}
 i.up{background:#ffbf69;height:75%}
 textarea{width:100%;min-height:60px;border-radius:10px;padding:9px;font:inherit;border:1px solid var(--line);resize:vertical}
-button{color:inherit;background:var(--lilac);font:inherit;font-weight:650;cursor:pointer;border:1px solid var(--ink);border-radius:12px;padding:7px 14px}
-button:hover{outline:2px solid #816ac1}
+button{color:inherit;background:var(--lilac);font:inherit;font-weight:650;cursor:pointer;border:1px solid var(--outline);border-radius:12px;padding:7px 14px}
+button:hover{outline:2px solid var(--focus)}
 .actions{margin-top:8px}.actions button:first-child{background:var(--mint)}.actions button:nth-child(2){background:var(--pink)}
-#error{color:#a72331}
+#error{color:var(--error)}
 @media(max-width:900px){.columns{display:block}}
 @media(max-width:460px){.options{display:block}label{display:block;margin:10px 0}}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .filters button,select{background:var(--paper);border:1px solid var(--line);font-size:13px;border-radius:20px;padding:7px 12px;color:var(--ink)}
-.filters [aria-pressed=true]{background:var(--ink);color:white}
+.filters [aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 #feed{max-height:58vh;overflow:auto;background:var(--paper);border-radius:16px;border:1px solid var(--line);scrollbar-width:thin}
 .story{padding:16px 18px;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
 .story p{margin:4px 0}
@@ -83,7 +129,7 @@ button:hover{outline:2px solid #816ac1}
 .options label>small{display:block;margin-top:6px}
 audio{display:block;width:100%;height:42px;margin:9px 0 14px}
 .mock>span{font-size:13px}
-.mock>b{font-size:clamp(16px,1.55vw,24px);color:var(--mint);align-self:end}
+.mock>b{font-size:clamp(16px,1.55vw,24px);color:#d7f4e5;align-self:end}
 .mock>span{align-self:start;margin-top:5px}
 .mock.camera-1.v0 img{transform:none}
 .mock.camera-1.v1 img{transform:scale(1.47)}

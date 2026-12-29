@@ -1,4 +1,17 @@
 const $=id=>document.getElementById(id)
+const themeKey='cagebound.theme'
+function applyTheme(mode){
+  document.documentElement.dataset.theme=mode
+  $('theme').textContent=mode==='dark'?'☀  Light mode':'☾  Dark mode'
+}
+let theme='dark'
+try{if(localStorage.getItem(themeKey)==='light')theme='light'}catch{}
+applyTheme(theme)
+$('theme').onclick=()=>{
+  theme=theme==='dark'?'light':'dark'
+  applyTheme(theme)
+  try{localStorage.setItem(themeKey,theme)}catch{}
+}
 let current,selected,signature='',latest=''
 const proof=location.hash.match(/^#proof-([a-z0-9-]+)$/)?.[1]
 let feedKey='',filter='All'
