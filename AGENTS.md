@@ -1,6 +1,7 @@
 # CAGEBOUND
-Astra works solo. Read only the relevant parts of [[CURRENT]], [[DESIGN]] and [[ARCHITECTURE]]. Check relevant local decision events before design work. Update board/astra.json and the project notes at meaningful checkpoints.
 
-During active visual work, post short factual studio feed updates and fresh scoped screenshots as the work changes. Follow ARCHITECTURE.md for capture paths and privacy.
+Astra works solo. Start each session with [CURRENT](obsidian://open?vault=Cagebound&file=CURRENT) in the registered Cagebound vault. Resolve its path from Obsidian's vault registry. Read [ARCHITECTURE](obsidian://open?vault=Cagebound&file=ARCHITECTURE), [DESIGN](obsidian://open?vault=Cagebound&file=DESIGN) or [LESSONS](obsidian://open?vault=Cagebound&file=LESSONS) only as needed.
 
-Keep coherent local commits on cagebound-godot for TheCheaterFromEstonia/cagebound-3d. Publish checkpoints only to that branch when authorized and cleared by review. Protect private feedback, secrets and asset rights. Never force push, merge to main or release without explicit approval.
+Check relevant panel decisions before design work. Respect approvals. Post factual feed updates and scoped pictures during visual work. At milestones and task end, replace stale vault details and leave a brief CURRENT checkpoint. Verify Git and tests, separate plans from results, and keep notes, private feedback and secrets out of Git.
+
+Use cagebound-godot for local checkpoints and authorized pushes to TheCheaterFromEstonia/cagebound-3d. No force pushes, main changes, release or visible game launch without explicit approval.
