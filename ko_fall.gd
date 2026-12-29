@@ -6,7 +6,7 @@ const SOLVE_PASSES := 8
 const VERLET_DAMPING := 0.991
 const FOOT_RELEASE_FADE := 0.10
 const MAT_RADIUSES := {
-	"pelvis": 0.105, "shoulders": 0.075, "head": 0.115,
+	"pelvis": 0.115, "shoulders": 0.107, "head": 0.122,
 	"shoulder_L": 0.055, "shoulder_R": 0.055,
 	"elbow_L": 0.047, "elbow_R": 0.047,
 	"wrist_L": 0.065, "wrist_R": 0.065,
@@ -86,6 +86,9 @@ func begin(body, local_impulse: Vector3) -> void:
 	_add_distance("shoulder_R", "hip_L", 0.30)
 	_add_distance("shoulder_L", "head", 0.42)
 	_add_distance("shoulder_R", "head", 0.42)
+	_add_distance("shoulder_L", "hip_L", 0.54)
+	_add_distance("shoulder_R", "hip_R", 0.54)
+	_add_distance("pelvis","head",0.30)
 	for suffix in ["L", "R"]:
 		_add_distance("shoulder_" + suffix, "elbow_" + suffix, 0.98)
 		_add_distance("elbow_" + suffix, "wrist_" + suffix, 0.98)
@@ -102,6 +105,11 @@ func begin(body, local_impulse: Vector3) -> void:
 	for key in _points:
 		var mass_factor := _impact_weight(key)
 		var velocity := impulse * mass_factor
+		var outward=_reference_right*(-1.0 if key.ends_with("_L") else 1.0)
+		if key.begins_with("wrist"):
+			velocity+=outward*(1.15 if local_impulse.x*outward.x>0 else .78)
+		elif key.begins_with("elbow"):
+			velocity+=outward*.70
 		if key in ["shoulders", "head", "shoulder_L", "shoulder_R"]:
 			velocity += Vector3.UP * minf(0.22, input_speed * 0.045)
 		_previous[key] = _points[key] - velocity * FIXED_STEP
@@ -156,6 +164,7 @@ func _simulate_substep(body, dt: float) -> void:
 			_solve_hinge_limit(limit)
 		_apply_anti_fold_restraints()
 		_apply_bend_preferences()
+		_separate_limbs()
 		_apply_foot_anchors(body)
 		for key in _points:
 			_project_floor(body, key)
@@ -240,6 +249,45 @@ func _apply_bend_preferences() -> void:
 		if elbow_forward < -0.005:
 			_points[elbow_key] += front * minf(0.025, (-0.005 - elbow_forward) * 0.20)
 
+func _separate_limbs():
+	# Keep the two chains in their anatomical half-spaces. Use the horizontal
+	# projection on the mat so a side fall can still settle under gravity.
+	var axis: Vector3=(_points["shoulder_R"]-_points["shoulder_L"]).normalized()
+	var flat=axis.slide(Vector3.UP)
+	if flat.length_squared()<.12:
+		flat=_reference_right.slide(Vector3.UP)
+	flat=flat.normalized()
+	if flat.dot(_reference_right)<0:
+		flat=-flat
+	var relax=smoothstep(.04,.48,_elapsed)
+	var pelvis: Vector3=_points["pelvis"]
+	var chest: Vector3=_points["shoulders"]
+	for suffix in ["L","R"]:
+		var side=flat*(-1 if suffix=="L" else 1)
+		var near=side.dot(_reference_front)>0
+		for joint in ["elbow","wrist","knee","ankle"]:
+			var k=joint+"_"+suffix
+			var arm=joint=="elbow" or joint=="wrist"
+			var anchor=chest if arm else pelvis
+			var spread=.135 if joint=="knee" else .18
+			if arm:
+				spread=(.29 if near else .33) if joint=="elbow" else (.31 if near else .44)
+			var deficit=spread*relax-side.dot(_points[k]-anchor)
+			if deficit>0:
+				_points[k]+=side*minf(.005,deficit*.16)
+			if arm:
+				var closest=Geometry3D.get_closest_point_to_segment(_points[k],pelvis,chest)
+				var delta: Vector3=_points[k]-closest
+				if delta.length()<.22:
+					_points[k]+=(delta+side*.04).normalized()*minf(.008,(.22-delta.length())*.5)
+			else:
+				# Limit folding a shin back through the thigh as the hips settle.
+				var away: Vector3=(pelvis-chest).normalized()
+				var ahead=away.dot(_points[k]-pelvis)
+				var distance=.29 if joint=="knee" else .56
+				if ahead<distance*relax:
+					_points[k]+=away*minf(.004,(distance*relax-ahead)*.12)
+
 func _apply_anti_fold_restraints() -> void:
 	var trunk: Vector3 = _points["shoulders"] - _points["pelvis"]
 	if trunk.length_squared() < 0.0001:
@@ -275,6 +323,11 @@ func _project_floor_all(body) -> void:
 func _project_floor(body, key: String) -> void:
 	var world: Vector3 = body.to_global(_points[key])
 	var radius := float(MAT_RADIUSES.get(key, 0.045))
+	if world.length_squared()>14.5:
+		for i in 8:
+			var normal=Vector3.RIGHT.rotated(Vector3.UP,i*PI/4)
+			world-=normal*maxf(0,world.dot(normal)-(4.15-radius))
+		_points[key]=body.to_local(world)
 	if world.y > radius:
 		return
 	_floor_contacts[key] = true

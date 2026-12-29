@@ -189,6 +189,8 @@ func _input(e):
 			if ended:
 				player.hp = 100
 				cpu.hp = 100
+				player.body.clear_face()
+				cpu.body.clear_face()
 				round_no = 1
 				score = 0
 				ended = false
@@ -228,7 +230,22 @@ func confine(p):
 
 func advance(f,motion,dt):
 	var step_delta=f.hook_step(motion)
-	var speed = 0.0 if f.stun>0 or f.attack>=0 else (1.34 if f.guard else 2.45)
+	var speed = 1.34 if f.guard else 2.45
+	if f.attack in [0,1,2,3]:
+		speed=[1.94,1.52,1.34,1.18][f.attack]
+		if f.phase==Fighter.Phase.ACTIVE:
+			speed*=.72
+		if f.hook_stride>0 and f.hook_progress<1.0:
+			motion=motion.slide(f.basis.z)
+	elif f.attack>=4:
+		speed=0
+		if f.attack==Fighter.HEAD_KICK and not f.interrupt:
+			var progress=smoothstep(.02,.245,f.elapsed)
+			step_delta-=f.basis.z*f.setup_stride*(progress-f.setup_progress)
+			f.setup_progress=progress
+	if f.stun>0:
+		speed=0
+		step_delta=Vector3.ZERO
 	var target = motion*speed
 	var brake = target.length_squared() < f.travel.length_squared() or target.dot(f.travel)<0
 	f.travel = f.travel.move_toward(target,(32.0 if brake else 21.0)*dt)
@@ -306,12 +323,16 @@ func _physics_process(dt):
 		player.position = confine(player.position+push*.5)
 		cpu.position = confine(cpu.position-push*.5)
 	face_opponent(dt)
+	player.track_head(cpu)
+	cpu.track_head(player)
 	player.move_speed=p_start.distance_to(player.position)/dt
 	cpu.move_speed=c_start.distance_to(cpu.position)/dt
 	player.pose(dt,player.move_speed)
 	cpu.pose(dt,cpu.move_speed)
 	var a=player.sample_contact(cpu,dt)
 	var b=cpu.sample_contact(player,dt)
+	player.stop_at_surface(cpu,a)
+	cpu.stop_at_surface(player,b)
 	# Resolve both contacts from the same frame, including trades and double knockouts.
 	if not a.is_empty():
 		player.landed=true
@@ -393,6 +414,7 @@ func contact(attacker,defender,event):
 		impulse=(forward+lateral*.85).normalized()
 	if event.zone==0 and not event.blocked:
 		defender.body.impact(defender.body.global_basis.inverse()*impulse,strength)
+		defender.body.mark_face(defender.body.head.to_local(event.point).x,hp_before-defender.hp)
 	if defender.hp<=0:
 		defender.ragdoll.begin(defender.body,defender.body.global_basis.inverse()*impulse*strength*2.6)
 	defender.momentum+=impulse*strength*(1.64 if i==4 else .68)

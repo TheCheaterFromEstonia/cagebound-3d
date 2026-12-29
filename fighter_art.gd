@@ -7,6 +7,19 @@ var lower = preload("res://lower_body.gd").new()
 var head := MeshInstance3D.new()
 var head_spring := Vector3.ZERO
 var head_speed := Vector3.ZERO
+var injuries := Vector2.ZERO
+var facial_skin: ShaderMaterial
+
+func clear_face():
+	injuries=Vector2.ZERO
+	if facial_skin:
+		facial_skin.set_shader_parameter("injury",injuries)
+
+func mark_face(local_x,damage):
+	var side=0 if local_x<0 else 1
+	injuries[side]=minf(1,injuries[side]+damage/34.0)
+	if facial_skin:
+		facial_skin.set_shader_parameter("injury",injuries)
 var cancel := 1.0
 var cancelled := false
 var cancel_u := 0.0
@@ -50,7 +63,7 @@ func cancel_strike():
 	cancel_u=last_u
 
 func impact(direction,power):
-	head_speed+=(Vector3(6*direction.z,-8*direction.x,-3*direction.x)*power).limit_length(10)
+	head_speed+=(Vector3(14*direction.z,-16*direction.x,-6*direction.x)*power).limit_length(19)
 
 var legs := []
 var arms := []
@@ -151,7 +164,11 @@ func build(red):
 		var mat=head.mesh.surface_get_material(j).duplicate()
 		var key=mat.resource_name.get_slice(".",0)
 		if key=="Dermis":
-			mat.albedo_color=skin.albedo_color
+			facial_skin=ShaderMaterial.new()
+			facial_skin.shader=preload("res://facial_damage.gdshader")
+			facial_skin.set_shader_parameter("tone",skin.albedo_color)
+			head.set_surface_override_material(j,facial_skin)
+			continue
 		elif key=="Brow":
 			mat.albedo_color=Color("2a1c17" if red else "513729")
 		elif key=="Fade":
@@ -223,7 +240,7 @@ func step_feet(f,dt,speed):
 		return stance
 	var travel=(f.position-last_root)/dt
 	last_root=f.position
-	if f.attack>=0:
+	if f.attack>=4 or (f.attack>=0 and speed<.08):
 		# Ease the trailing shuffle into the strike's authored setup step.
 		swing_leg=-1
 		for i in 2:
@@ -285,11 +302,14 @@ func animate(f,dt,speed):
 	for j in 3:
 		head_speed+=(-465*head_spring-29*head_speed)*(dt/3)
 		head_spring+=head_speed*(dt/3)
-	head_spring=head_spring.limit_length(.32)
+	head_spring=head_spring.limit_length(.48)
 	var id=f.attack
 	var u=f.elapsed/f.MOVES[id][3] if id>=0 else 0.0
 	var high=id==f.HEAD_KICK
 	var missed_high=high and not f.landed and not f.interrupt and u>f.ACTIVE_END
+	if id>=0 and not high and f.stopped_at>=0:
+		var back_time=f.elapsed-f.stopped_at
+		u=f.stopped_at/f.MOVES[id][3]*(1.0-smoothstep(0,.19 if id<4 else .34,back_time))
 	# Rewind from the actual contact angle, including early guard interceptions.
 	if high and f.kick_contact_time>=0:
 		var recoil_time=clampf((f.elapsed-f.kick_contact_time)/.42,0,1)
@@ -375,7 +395,7 @@ func animate(f,dt,speed):
 	# Rotate around the upper neck, with the chin tucked and eyes on the opponent.
 	var neck=chest.transform*Vector3(0,.627,-.012)
 	head.rotation=Vector3(-.14-.14*cover,twist*.18,.04*sway)+head_spring
-	head.position=neck+head.basis*Vector3(0,.101,-.017)
+	head.position=neck+head.basis*Vector3(0,.101,-.017)+Vector3(-head_spring.y*.065,0,head_spring.x*.085)
 	for i in 2:
 		var s=i*2-1
 		var hip=hips.transform*Vector3(.098*s,0,0)
@@ -399,6 +419,12 @@ func animate(f,dt,speed):
 				var rise=smoothstep(.25,.79,u) if high else smoothstep(.32,.90,u)
 				var height=lerpf(-.30,.642 if high else .26,rise*(1-smoothstep(1.16,1.73,u)))
 				foot=foot.lerp(hip+arc*radius+Vector3.UP*height,chamber)
+				if high:
+					# Aim across the near cheek. The leg solver still enforces physical reach.
+					var target=f.aim+Vector3(.012,-.028,.065)
+					var track=smoothstep(.46,.93,u)*(1.0-smoothstep(1.09,1.61,u))*cancel
+					target.x+=.22*(1.0-smoothstep(.55,1.02,u))
+					foot=foot.lerp(target,track)
 				knee_pole=knee_pole.lerp(Vector3(-cos(angle),.62,-sin(angle)),chamber)
 				pivot=lerpf(pivot,-angle-.26,chamber)
 				pitch+=chamber*(-.22+.39*turn)

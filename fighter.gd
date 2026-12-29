@@ -62,6 +62,16 @@ var last_side := -1
 var chain_time := 0.0
 var interrupt := false
 var opponent_distance := 1.4
+var setup_stride := 0.0
+var setup_progress := 0.0
+var aim := Vector3.ZERO
+var stopped_at := -1.0
+var previous_surface := []
+
+func track_head(other):
+	if attack==HEAD_KICK and elapsed<.33:
+		var local=to_local(other.body.head.global_position)
+		aim=Vector3(clampf(local.x,-.16,.16),clampf(local.y,1.31,1.65),clampf(local.z,-1.45,-.76))
 
 func build(red):
 	add_child(body)
@@ -72,6 +82,7 @@ func build(red):
 	return true
 
 func reset_exchange():
+	previous_surface.clear()
 	hook_stride=0.0
 	hook_progress=0.0
 	hook_committed=false
@@ -144,6 +155,11 @@ func start(i,body_shot=false):
 	speed_scale=(1.08 if combo else 1.0)*lerpf(.84,1.0,force)
 	energy -= cost
 	attack=i
+	setup_stride=clampf(opponent_distance-1.08,0,.37) if i==HEAD_KICK else 0
+	setup_progress=0
+	aim=Vector3(0,1.57,-opponent_distance+.085)
+	stopped_at=-1
+	previous_surface.clear()
 	hook_stride=0.0
 	hook_progress=0.0
 	hook_committed=false
@@ -267,6 +283,74 @@ func sample_contact(other,dt):
 	prev=points
 	last_targets=zones
 	return event
+
+func _limb_samples(chain):
+	var start=chain[1].global_position
+	var end=chain[2].global_position
+	var tip=chain[2].to_global(Vector3.UP*(.102 if attack<4 else .125))
+	var points=[start,start.lerp(end,.25),start.lerp(end,.58),start.lerp(end,.81),end,tip]
+	if attack>=4:
+		points.append(chain[2].to_global(Vector3.UP*.078))
+	return points
+
+# Relative continuous collision detection. Keep the struck surface's entry
+# normal, even when a fast-moving sample would emerge on the far side.
+static func surface_push(start: Vector3, end: Vector3, radius: float) -> Vector3:
+	var d=end-start
+	var outside=start.length_squared()-radius*radius
+	if outside>0 and d.length_squared()>.0000001:
+		var dot=start.dot(d)
+		var disc=dot*dot-d.length_squared()*outside
+		if dot<0 and disc>=0:
+			var t=outside/(-dot+sqrt(disc))
+			if t<=1.0:
+				var normal=(start+d*t).normalized()
+				return normal*maxf(0,radius-end.dot(normal))
+	if end.length_squared()>=radius*radius:
+		return Vector3.ZERO
+	var n=end.normalized() if end.length_squared()>.000001 else Vector3.BACK
+	return n*(radius-end.length())
+
+func stop_at_surface(other,event):
+	if attack<0:
+		previous_surface.clear()
+		return
+	var leg=attack>=4
+	var chain=body.legs[limb_index(attack)] if leg else body.arms[limb_index(attack)]
+	var centers=other.targets()
+	centers.append(other.body.hips.global_position)
+	var radii=[.121,.186,.157,.15]
+	var samples=_limb_samples(chain)
+	if not event.is_empty():
+		stopped_at=elapsed
+	var previous=previous_surface
+	for attempt in 6:
+		var adjustment=Vector3.ZERO
+		var pole_shift=Vector3.ZERO
+		for i in samples.size():
+			var radius=.062 if leg or i<4 else .076
+			for j in centers.size():
+				var end=samples[i]-centers[j]
+				var start=end if previous.is_empty() else previous[0][i]-previous[1][j]
+				var correction=surface_push(start,end,radii[j]+radius)
+				if correction.length_squared()>adjustment.length_squared():
+					adjustment=correction
+					pole_shift=correction*maxf(0,1.0-float(i)/5.0)
+		if adjustment.length_squared()<.000001:
+			break
+		var inverse=body.global_basis.inverse()
+		var goal=chain[2].position+inverse*adjustment
+		var origin=chain[0].position
+		var bend=chain[1].position-origin+inverse*pole_shift*1.6
+		var old_dir=chain[1].basis.y
+		body.solve(chain,origin,goal,bend,.442 if leg else .315,.41 if leg else .269,leg)
+		chain[2].basis=Basis(Quaternion(old_dir.normalized(),chain[1].basis.y.normalized()))*chain[2].basis
+		samples=_limb_samples(chain)
+	previous_surface=[samples,centers]
+	if leg:
+		body.lower.follow(body)
+	body.striking_point=body.to_local(samples[-1])
+	prev=probes()
 
 func receive(event):
 	var i=event.move
