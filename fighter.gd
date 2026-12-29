@@ -58,7 +58,27 @@ var hook_committed := false
 var queue_timer := 0.0
 var pending_low := false
 var chain := 0
-var last_side := -1
+# Earliest handoff in seconds, inertial blend shoulder carry and extra whiff recovery.
+const LINKS = {
+	0: {1: [.205,.145,.16,.04], 0: [.215,.102,.09,0.]},
+	1: {2: [.284,.155,.21,.04]}
+}
+var lead_extent := 0.0
+var link_from := -1
+var return_surface := []
+var buffered_link := false
+
+func link_time(next):
+	if link_from==0 and attack==0: return -1.
+	if chain>=3 or interrupt or stun>0 or not LINKS.get(attack,{}).has(next):
+		return -1.
+	var edge=LINKS[attack][next]
+	return edge[0]+(0. if landed else edge[3])
+
+func can_buffer(next):
+	var gate=link_time(next)
+	return gate>=0 and pending<0 and elapsed<=gate+.04 and gate-elapsed<=BUFFER_SECONDS*speed_scale
+
 var chain_time := 0.0
 var interrupt := false
 var opponent_distance := 1.4
@@ -82,7 +102,7 @@ func build(red):
 	return true
 
 func reset_exchange():
-	previous_surface.clear()
+	previous_surface=[]
 	hook_stride=0.0
 	hook_progress=0.0
 	hook_committed=false
@@ -103,6 +123,9 @@ func reset_exchange():
 	low_guard = false
 	last_guard = 0
 	last_impact = 0
+	link_from=-1
+	return_surface.clear()
+	buffered_link=false
 	chain = 0
 	chain_time = 0
 	prev.clear()
@@ -116,14 +139,18 @@ static func limb_index(i):
 func request(i,body_shot=false):
 	if i<0 or i>=MOVES.size():
 		return
+	var link=false
 	if attack>=0:
 		var remaining = MOVES[attack][1]-elapsed
 		if attack==HEAD_KICK and kick_contact_time>=0:
 			remaining=kick_contact_time+.48-elapsed
-		if landed and not interrupt and chain<3 and attack<4 and i<4 and limb_index(i)!=last_side:
-			remaining=minf(remaining,1.79*MOVES[attack][3]-elapsed)
+		var gate=link_time(i)
+		if gate>=0 and elapsed<=gate+.04:
+			link=true
+			remaining=gate-elapsed
 		if remaining>BUFFER_SECONDS*speed_scale+.000001:
 			return
+	buffered_link=link
 	pending=i
 	pending_low=body_shot
 	queue_timer=BUFFER_SECONDS
@@ -142,24 +169,32 @@ func hook_step(motion: Vector3) -> Vector3:
 	return forward*hook_stride*(hook_progress-previous)
 
 func start(i,body_shot=false):
-	if i<0 or i>=MOVES.size() or attack>=0 or stun>0 or (guard and i!=HEAD_KICK) or hp<=0:
+	return _begin(i,body_shot,false)
+
+func _begin(i,body_shot,linked):
+	if i<0 or i>=MOVES.size() or (attack>=0 and not linked) or stun>0 or (guard and i!=HEAD_KICK) or hp<=0:
 		return false
-	var combo = chain_time>0 and last_side!=limb_index(i) and chain<3 and i<4
 	var cost = MOVES[i][2]/(1.0+stamina_bonus)
 	if energy<cost:
 		return false
-	chain = chain+1 if combo else 1
+	link_from=attack if linked else -1
+	return_surface=[]
+	if linked:
+		body.begin_link(LINKS[attack][i],lead_extent)
+		if attack!=i:
+			return_surface=previous_surface
+	chain = chain+1 if linked else 1
 	chain_time=0
-	last_side=limb_index(i)
 	force=lerpf(.72,1.0,clampf(energy/40,0,1))
-	speed_scale=(1.08 if combo else 1.0)*lerpf(.84,1.0,force)
+	speed_scale=lerpf(.84,1.0,force)
 	energy -= cost
 	attack=i
+	lead_extent=0.
 	setup_stride=clampf(opponent_distance-1.08,0,.37) if i==HEAD_KICK else 0
 	setup_progress=0
 	aim=Vector3(0,1.57,-opponent_distance+.085)
 	stopped_at=-1
-	previous_surface.clear()
+	if link_from!=i: previous_surface=[]
 	hook_stride=0.0
 	hook_progress=0.0
 	hook_committed=false
@@ -198,10 +233,21 @@ func tick(dt,blocking,defend_low=false):
 			elif (landed or u>ACTIVE_END) and phase!=Phase.RECOVER:
 				whiff=not landed
 				phase=Phase.RECOVER
-		var link = pending>=0 and pending<4 and limb_index(pending)!=last_side and chain<3 and attack<4 and landed and not interrupt
-		if elapsed+.000001>=cycle or (link and u+.000001>=1.79):
-			chain_time=.23 if landed and not interrupt else 0.0
+		if buffered_link and pending>=0:
+			var gate=link_time(pending)
+			chain_time=maxf(0,gate-elapsed)
+			if gate<0 or blocking:
+				pending=-1
+			elif elapsed+.000001>=gate and phase==Phase.RECOVER:
+				var next=pending
+				pending=-1
+				buffered_link=false
+				if _begin(next,pending_low,true):
+					return
+		if elapsed+.000001>=cycle:
 			attack=-1
+			link_from=-1
+			chain_time=0
 			phase=Phase.IDLE
 	guard=blocking and attack<0 and stun<=0 and posture>0
 	low_guard=guard and defend_low
@@ -212,7 +258,7 @@ func tick(dt,blocking,defend_low=false):
 		energy=minf(100,energy+dt*(8 if guard else 16))
 	if pending>=0:
 		queue_timer-=dt
-		if start(pending,pending_low) or queue_timer<=.000001:
+		if (not buffered_link and start(pending,pending_low)) or queue_timer<=.000001:
 			pending=-1
 
 func targets():
@@ -317,17 +363,28 @@ static func surface_push(start: Vector3, end: Vector3, radius: float) -> Vector3
 
 func stop_at_surface(other,event):
 	if attack<0:
-		previous_surface.clear()
+		previous_surface=[]
 		return
 	var leg=attack>=4
 	var chain=body.legs[limb_index(attack)] if leg else body.arms[limb_index(attack)]
 	var centers=other.targets()
 	centers.append(other.body.hips.global_position)
-	var radii=[.121,.186,.157,.15]
-	var samples=_limb_samples(chain)
 	if not event.is_empty():
 		stopped_at=elapsed
-	var previous=previous_surface
+	if not return_surface.is_empty() and elapsed<.24:
+		var arm=body.arms[limb_index(link_from)]
+		return_surface=[_constrain(arm,false,centers,return_surface),centers]
+	var samples=_constrain(chain,leg,centers,previous_surface)
+	previous_surface=[samples,centers]
+	if attack==0: lead_extent=minf(lead_extent,chain[2].position.z)
+	if leg:
+		body.lower.follow(body)
+	body.striking_point=body.to_local(samples[-1])
+	prev=probes()
+
+func _constrain(chain,leg,centers,previous):
+	var radii=[.121,.186,.157,.15]
+	var samples=_limb_samples(chain)
 	for attempt in 6:
 		var adjustment=Vector3.ZERO
 		var pole_shift=Vector3.ZERO
@@ -350,11 +407,7 @@ func stop_at_surface(other,event):
 		body.solve(chain,origin,goal,bend,.442 if leg else .315,.41 if leg else .269,leg)
 		chain[2].basis=Basis(Quaternion(old_dir.normalized(),chain[1].basis.y.normalized()))*chain[2].basis
 		samples=_limb_samples(chain)
-	previous_surface=[samples,centers]
-	if leg:
-		body.lower.follow(body)
-	body.striking_point=body.to_local(samples[-1])
-	prev=probes()
+	return samples
 
 func receive(event):
 	var i=event.move
@@ -380,6 +433,7 @@ func receive(event):
 			damage*=.84
 		stun=clampf(damage*.028,.05,.27)
 		if phase==Phase.LOAD or (phase==Phase.ACTIVE and not landed and damage>5.5):
+			pending=-1
 			interrupt=true
 			phase=Phase.RECOVER
 			chain_time=0

@@ -1,0 +1,165 @@
+extends SceneTree
+var scene
+var failed=0
+# Observe dispatch without requiring audio hardware.
+class CueLog:
+	extends "res://fight_audio.gd"
+	var impacts=0
+	func cue(event: String, strength: float=1., pan: float=0.) -> void:
+		if event in ["punch","hook","body","block"]: impacts+=1
+
+
+func _initialize():
+	run.call_deferred()
+
+func check(ok,label):
+	if not ok:
+		failed+=1
+		if failed<12: push_error(label)
+
+func joints(b):
+	var points=[b.head.position,b.chest.position]
+	for side in 2:
+		for chain in [b.arms[side],b.legs[side]]:
+			for part in chain: points.append(part.position)
+	return points
+
+func trial(rate,mode,seq):
+	scene.corners()
+	scene.cpu.hp=100
+	scene.audio.impacts=0
+	var f=scene.player
+	var other=scene.cpu
+	var dt=1./rate
+	f.position=Vector3.ZERO
+	var dist=1.8 if mode=="miss" else 1.02
+	other.position=Vector3.FORWARD*dist
+	scene.face_opponent(1)
+	f.opponent_distance=dist
+	other.guard=mode=="block"
+	other.pose(0,0)
+	f.pose(0,0)
+	var neutral=joints(f.body)
+	var previous=neutral
+	var frames=[]
+	var starts=[0]
+	var index=0
+	var events=0
+	var closest=100.
+	var jump=0.
+	var slide=0.
+	var apex=0.
+	var reload=-10.
+	var ball=Vector3(0,.178,-.044)
+	var anchor=f.body.legs[0][2].to_global(ball)
+	var contact_count=0
+	var cost=0.
+	for id in seq: cost+=f.MOVES[id][2]
+	var tag="%d %s %s"%[rate,mode,seq]
+	f.start(0)
+	for frame in rate*3:
+		if index+1<seq.size() and f.pending<0:
+			f.request(seq[index+1])
+		var elapsed=f.elapsed
+		f.tick(dt,false)
+		if f.attack<0:
+			break
+		if f.elapsed<elapsed:
+			contact_count=0
+			index+=1
+			starts.append(frame)
+			check(f.attack==seq[index],tag+" order")
+		f.pose(dt,0)
+		var event=f.sample_contact(other,dt)
+		f.stop_at_surface(other,event)
+		if not event.is_empty():
+			f.landed=true
+			events+=1
+			contact_count+=1
+			scene.contact(f,other,event)
+			check(contact_count==1,tag+" duplicate")
+			check(event.blocked==(mode=="block"),tag+" guard")
+		var points=joints(f.body)
+		for j in [2,5,8,11]:
+			var now=(points[j+1]-points[j]).slide(points[j].direction_to(points[j+2]))
+			var old=(previous[j+1]-previous[j]).slide(previous[j].direction_to(previous[j+2]))
+			check(now.dot(old)>-.015,tag+" pole flip")
+		check(f.body.max_error<.0001,tag+" segment length")
+		if index==0: apex=minf(apex,points[4].z)
+		if index==1 and f.elapsed<.105: reload=maxf(reload,points[4].z-apex)
+		var delta=0.
+		var sample=[]
+		for j in points.size():
+			sample.append([points[j].x,points[j].y,points[j].z])
+			delta=maxf(delta,points[j].distance_to(neutral[j]))
+			if index>0 and f.elapsed<.15:
+				jump=maxf(jump,points[j].distance_to(previous[j])*rate)
+		if index>0 and f.elapsed<.15:
+			closest=minf(closest,delta)
+			slide=maxf(slide,anchor.distance_to(f.body.legs[0][2].to_global(ball)))
+		frames.append(sample)
+		previous=points
+		check(is_equal_approx(f.energy,100.-cost) or index+1<seq.size(),tag+" stamina")
+	check(events==(0 if mode=="miss" else seq.size()) and events==scene.history.size(),tag+" event count")
+	check(scene.audio.impacts==events,tag+" audio dispatch")
+	check(starts.size()==seq.size(),tag+" incomplete")
+	check(closest>.07 and slide<.020 and jump<13,tag+" link constraints")
+	check(previous[4].distance_to(neutral[4])<.055 and previous[10].distance_to(neutral[10])<.055,tag+" guard recovery")
+	if seq.size()==2: check(absf(reload-.14)<.02,tag+" reload")
+	if seq.size()==2: print("Pump ",tag," ",snappedf(reload,.001))
+	print(tag," starts ",starts," events ",events," nearest %.3f speed %.2f foot %.2f"%[closest,jump,slide])
+	if rate==60 and mode=="hit" and "trace" in OS.get_cmdline_user_args():
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://board/private"))
+		var path="res://board/private/after"+str(seq.size())+".json"
+		var file=FileAccess.open(path,FileAccess.WRITE)
+		file.store_string(JSON.stringify({"starts":starts,"frames":frames,"neutral":frames[0]}))
+
+func boundaries():
+	var f=scene.player
+	for reason in ["guard","energy","stun","cap"]:
+		scene.corners()
+		f.start(0)
+		f.request(1)
+		check(f.pending==-1,"Too early")
+		f.elapsed=.17
+		f.landed=true
+		f.phase=f.Phase.RECOVER
+		if reason=="cap": f.chain=3
+		f.request(1)
+		if reason=="energy": f.energy=1
+		if reason=="stun":
+			f.receive({"move":1,"power":1.,"blocked":false,"counter":false,"zone":0})
+		for i in 8: f.tick(1./60,reason=="guard")
+		check(f.attack==0,"Invalid cancel "+reason)
+	for dist in [1.02,1.18]:
+		scene.corners()
+		var cpu=scene.cpu
+		cpu.position=f.position+Vector3.RIGHT*dist
+		scene.face_opponent(1)
+		scene.brain.blitz_timer=2.
+		cpu.start(0)
+		for i in 20:
+			var ai=scene.brain.decide(1./60,cpu,f)
+			cpu.request(ai.strike,ai.low)
+			cpu.tick(1./60,false)
+			cpu.pose(1./60,0)
+			cpu.stop_at_surface(f,{})
+			if cpu.chain==2: break
+		check(cpu.chain==2 and cpu.attack==(0 if dist>1.10 else 1),"CPU entry at %s"%dist)
+
+func run():
+	physics_interpolation=false
+	scene=load("res://Arena.tscn").instantiate()
+	root.add_child(scene)
+	scene.set_physics_process(false)
+	scene.audio=CueLog.new()
+	scene.add_child(scene.audio)
+	for rate in [30,60,120]:
+		for mode in ["hit","block","miss"]:
+			for seq in [[0,1,2],[0,0]]:
+				trial(rate,mode,seq)
+	boundaries()
+	scene.queue_free()
+	await process_frame
+	print("Combo failures ",failed)
+	quit(int(failed>0))

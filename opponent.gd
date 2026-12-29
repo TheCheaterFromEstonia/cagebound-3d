@@ -80,6 +80,11 @@ func decide(dt: float, cpu, player) -> Dictionary:
 		blitz_timer=3.5
 		blitz_index=0
 		choice_left=0
+	# Queue through Fighter.request just as a key press would.
+	var follow=(0 if distance>1.10 else 1) if cpu.attack==0 else 2
+	if distance<1.24 and cpu.pending<0 and (blitz_timer>0 or combo_count in [1,2]) and cpu.energy>=MOVES[follow][2]+8 and cpu.can_buffer(follow):
+		strike=follow
+		choice_left=MOVES[follow][1]+.15
 	if blitz_timer>0:
 		blitz_timer-=dt
 		if cpu.stun>0 or cpu.energy<24 or blitz_timer<=0:

@@ -43,7 +43,50 @@ var _pose_transition_elapsed := 1.0
 var _pose_transition_duration := 0.08
 var _pose_transition_from: Array[Transform3D] = []
 
+var last_pose: Array[Transform3D]=[]
+var pose_dt=0.
+var outgoing: Array[Transform3D]=[]
+var velocity_pose: Array[Transform3D]=[]
+var link_duration=0.
+var link_clock=0.
+var link_carry=0.
+var sample_dt=0.
+
+var reload_z=0.
+
+func begin_link(edge,extent):
+	reload_z=minf(extent,arms[0][2].position.z)+.14
+	outgoing=_capture_pose()
+	velocity_pose=last_pose
+	sample_dt=pose_dt
+	link_duration=edge[1]
+	link_carry=edge[2]
+	link_clock=0.
+	_pose_transition_from.clear()
+
+func blend_link(dt):
+	link_clock+=dt
+	var t=minf(1,link_clock/link_duration)
+	# Extrapolate the last two solved poses, fading the velocity before
+	# it can overextend the arm. Re-solve both hinges after interpolation.
+	var predicted: Array[Transform3D]=outgoing.duplicate()
+	if sample_dt>0 and velocity_pose.size()==outgoing.size():
+		var horizon=link_clock*pow(1.-t,2)/sample_dt
+		for i in outgoing.size():
+			var cur=outgoing[i]
+			var old=velocity_pose[i]
+			predicted[i].origin+=((cur.origin-old.origin)*horizon).limit_length(.08)
+			var dq=cur.basis.orthonormalized().get_rotation_quaternion()*old.basis.orthonormalized().get_rotation_quaternion().inverse()
+			if dq.w<0: dq=-dq
+			if dq.w<.999999:
+				predicted[i].basis=Basis(dq.get_axis().normalized(),minf(.32,dq.get_angle()*horizon))*cur.basis
+	_blend_pose(predicted,smoothstep(0,1,t))
+	if t>=1: outgoing.clear()
+
 func reset_motion():
+	outgoing.clear()
+	last_pose=[]
+	pose_dt=0.
 	transform=Transform3D.IDENTITY
 	_pose_state_initialized=false
 	_pose_transition_from.clear()
@@ -278,11 +321,15 @@ func step_feet(f,dt,speed):
 	return stance
 
 func animate(f,dt,speed):
+	if f.interrupt or f.link_from<0 or dt<=0:
+		outgoing.clear()
+	if dt>0 and f.attack in [0,1]: last_pose=_capture_pose()
+	pose_dt=dt
 	if dt<=0:
 		# Teleports and explicit pose samples must not inherit a previous blend.
 		_pose_transition_from.clear()
 		_pose_transition_elapsed=1.0
-	elif _pose_state_initialized and (f.attack != _pose_attack_state or f.guard != _pose_guard_state or f.low_guard != _pose_low_guard_state or f.interrupt != _pose_interrupt_state):
+	elif outgoing.is_empty() and _pose_state_initialized and (f.attack != _pose_attack_state or f.guard != _pose_guard_state or f.low_guard != _pose_low_guard_state or f.interrupt != _pose_interrupt_state):
 		_pose_transition_from = _capture_pose()
 		_pose_transition_elapsed = 0.0
 		if f.interrupt and not _pose_interrupt_state:
@@ -309,7 +356,9 @@ func animate(f,dt,speed):
 	var missed_high=high and not f.landed and not f.interrupt and u>f.ACTIVE_END
 	if id>=0 and not high and f.stopped_at>=0:
 		var back_time=f.elapsed-f.stopped_at
-		u=f.stopped_at/f.MOVES[id][3]*(1.0-smoothstep(0,.19 if id<4 else .34,back_time))
+		# Keep the shoulder loaded longer than the hand on straight punches.
+		var recoil_duration=[.257,.332,.19,.19,.34,.34][id]
+		u=f.stopped_at/f.MOVES[id][3]*(1.0-smoothstep(0,recoil_duration,back_time))
 	# Rewind from the actual contact angle, including early guard interceptions.
 	if high and f.kick_contact_time>=0:
 		var recoil_time=clampf((f.elapsed-f.kick_contact_time)/.42,0,1)
@@ -331,11 +380,22 @@ func animate(f,dt,speed):
 	var side=1 if rear else -1
 	var breathing=sin(f.breath)
 	var sway=sin(phase)*lift
+	var carry=0.
+	var repeat=f.link_from==0 and id==0
+	if f.link_from>=0 and not cancelled:
+		carry=1.-smoothstep(.15,1.12,f.elapsed/f.MOVES[id][3])
+		if repeat:
+			drive=maxf(drive,.43*carry)
+		else:
+			drive=maxf(drive,.29*carry)
 	var yaw=-.32+side*(drive*(1.63 if id>=5 else (.47 if not rear else .97))-load_up*.20)
 	var level=drive if f.low and not leg else 0.0
 	var center=Vector3(.018*sway,.819+.005*breathing-.013*absf(sway)-level*.110,.002)
 	center.z-=drive*(.172 if hook else .14)
 	center.z+=load_up*.038
+	center.z-=.054*carry
+	center.x+=.043*side*carry
+	yaw-=side*link_carry*carry
 	if leg:
 		center.x-=side*.143*chamber
 		center.z-=(.182 if rear else .015)*chamber
@@ -363,8 +423,6 @@ func animate(f,dt,speed):
 			else:
 				plant.z+=f.hook_stride*f.hook_progress*(1.0-follow)*cancel
 				plant.y+=.035*sin(PI*follow)*cancel
-		elif i==0 and not leg:
-			plant.z-=.069*drive
 		if i==1 and not leg:
 			plant.y+=(.056 if rear else .026)*drive
 		if leg and s!=side:
@@ -391,6 +449,7 @@ func animate(f,dt,speed):
 	if leg:
 		twist=-.38+drive*(1.04 if rear else .16)
 		lean=-.15+chamber*(.47 if high else .31)
+	twist-=side*link_carry*carry
 	chest.rotation=Vector3(lean+recoil.x,twist+recoil.y,side*(.42 if high else .21)*chamber*int(leg)+.045*sway)
 	# Rotate around the upper neck, with the chin tucked and eyes on the opponent.
 	var neck=chest.transform*Vector3(0,.627,-.012)
@@ -446,6 +505,12 @@ func animate(f,dt,speed):
 				pivot-=drive*.32
 			# Solve against the final toe heading, including punch pivots.
 			knee_pole=Vector3.FORWARD.rotated(Vector3.UP,pivot)
+		if not leg and id>=0 and f.hook_stride==0:
+			# Pivot around the ball, compensating for heel lift.
+			var ball=Vector3(0,.178,-.044)
+			var flat=Basis(Vector3.UP,TOE_YAW[i])*Basis(Vector3.RIGHT,-PI*.5)
+			var turned=Basis(Vector3.UP,pivot)*Basis(Vector3.RIGHT,pitch)
+			foot+=(flat*ball-turned*ball).slide(Vector3.UP)
 		var ankle=solve(legs[i],hip,foot,knee_pole,.442,.41,true)
 		var foot_basis=Basis(Vector3.UP,pivot)*Basis(Vector3.RIGHT,pitch)
 		if toe_follow>0:
@@ -477,6 +542,11 @@ func animate(f,dt,speed):
 				var flare=smoothstep(.12,.75,u)*(1-smoothstep(1.05,1.77,u))*cancel
 				pole=pole.lerp(Vector3(s,.14 if not f.low else -.15,.03),flare)
 			else:
+				if repeat and carry>0 and f.stopped_at<0:
+					# Reload from the previous glove apex, even after a short contact.
+					var pump=1.-smoothstep(.48,.97,u)
+					fist=fist.lerp(Vector3(.075*s,y-.046,reload_z),pump)
+					snap=smoothstep(.47,1.,u)
 				fist=fist.lerp(Vector3(.012*s,y,-clampf(target_distance-.21,.56,1.28)),snap)
 		elif leg and s==side:
 			fist=fist.lerp(shoulder+Vector3(s*.125,-.314,-.257),chamber)
@@ -484,13 +554,18 @@ func animate(f,dt,speed):
 		else:
 			fist.y+=.075*drive
 			fist.z+=.035*drive
+		if not active and carry>0:
+			fist.y+=.075*carry
+			fist.z+=.048*carry
 		var wrist=solve(arms[i],shoulder,fist,pole,.315,.269)
 		var dir=(wrist-arms[i][1].position).normalized()
 		var turn=s*1.12*(1.0-(snap*(.55 if hook else 1.0) if active else 0.0))
 		arms[i][2].quaternion=Quaternion(Vector3.UP,dir)*Quaternion(Vector3.UP,turn)
 		if active:
 			hand_pos=wrist+dir*.102
-	if not _pose_transition_from.is_empty() and _pose_transition_elapsed < _pose_transition_duration:
+	if not outgoing.is_empty():
+		blend_link(dt)
+	elif not _pose_transition_from.is_empty() and _pose_transition_elapsed < _pose_transition_duration:
 		_pose_transition_elapsed = minf(_pose_transition_duration, _pose_transition_elapsed + dt)
 		_blend_pose(_pose_transition_from, smoothstep(0.0, 1.0, _pose_transition_elapsed / _pose_transition_duration))
 		if _pose_transition_elapsed >= _pose_transition_duration:
