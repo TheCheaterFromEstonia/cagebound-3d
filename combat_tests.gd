@@ -244,7 +244,7 @@ func _test_approved_rules() -> void:
 	_check(response=="BLOCK" and cpu.hp==100 and cpu.posture<100,"timed guard","expected posture loss only")
 	cpu.last_guard=.15
 	cpu.receive(hit)
-	_check(is_equal_approx(cpu.hp,99.7),"held guard","expected normal chip")
+	_check(is_equal_approx(cpu.hp,99.775),"held guard","expected normal chip")
 	cpu.posture=1
 	cpu.last_guard=.05
 	response=cpu.receive(hit)

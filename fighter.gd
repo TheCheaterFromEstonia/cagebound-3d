@@ -2,11 +2,28 @@ extends Node3D
 # Each profile is [damage, total seconds, energy, extension time, AI range in metres].
 # Contact is always resolved against moving body volumes.
 const HEAD_KICK = 6
+const DAMAGE_SCALE := .75
+const STAMINA_SCALE := .75
+const HEALTH_REGEN := .11
+const CORNER_HP := 6.6
+const ROCK_CHANCE := .12
+const ROCK_MIN := 2.2
+const ROCK_MAX := 3.2
+var rocked := 0.
+var rock_duration := 0.
+
+func recover(dt):
+	rocked=maxf(0.,rocked-dt)
+	if hp>0: hp=minf(100.,hp+HEALTH_REGEN*dt)
+
+func rest_between_rounds():
+	if hp>0: hp=minf(100.,hp+CORNER_HP)
+
 const MOVES = [
-	[3.0,.41,6.0,.17,1.26], [5.6,.59,12.0,.236,1.28],
-	[7.1,.54,11.0,.225,1.04], [8.2,.62,14.0,.258,1.08],
-	[3.9,.85,15.0,.35,1.38], [6.5,1.01,21.0,.43,1.52],
-	[8.6,1.16,28.0,.49,1.27]]
+	[3.0,.41,6.0*STAMINA_SCALE,.17,1.26], [5.6,.59,12.0*STAMINA_SCALE,.236,1.28],
+	[7.1,.54,11.0*STAMINA_SCALE,.225,1.04], [8.2,.62,14.0*STAMINA_SCALE,.258,1.08],
+	[3.9,.85,15.0*STAMINA_SCALE,.35,1.38], [6.5,1.01,21.0*STAMINA_SCALE,.43,1.52],
+	[8.6,1.16,28.0*STAMINA_SCALE,.49,1.27]]
 const LABELS = ["JAB","CROSS","LEAD HOOK","REAR HOOK","TEEP","ROUNDHOUSE","HEAD KICK"]
 enum Phase { IDLE, LOAD, ACTIVE, RECOVER }
 var phase := Phase.IDLE
@@ -51,6 +68,7 @@ var prev := []
 var last_targets := []
 var pending := -1
 const BUFFER_SECONDS := .1
+const LINK_GRACE := .070
 const HOOK_STEP_METRES := .12
 var hook_stride := 0.0
 var hook_progress := 0.0
@@ -61,23 +79,31 @@ var chain := 0
 # Earliest handoff in seconds, inertial blend shoulder carry and extra whiff recovery.
 const LINKS = {
 	0: {1: [.205,.145,.16,.04], 0: [.215,.102,.09,0.]},
-	1: {2: [.284,.155,.21,.04]}
+	1: {2: [.284,.155,.21,.04]},
+	2: {1: [.270,.142,.16,.04]},
+	3: {2: [.310,.155,.21,.04]}
 }
 var lead_extent := 0.0
 var link_from := -1
 var return_surface := []
 var buffered_link := false
 
-func link_time(next):
+func link_time(next,allow_miss=true):
 	if link_from==0 and attack==0: return -1.
 	if chain>=3 or interrupt or stun>0 or not LINKS.get(attack,{}).has(next):
 		return -1.
 	var edge=LINKS[attack][next]
 	return edge[0]+(0. if landed else edge[3])
 
+func release_time():
+	var last=0.
+	for edge in LINKS[attack].values():
+		last=maxf(last,edge[0])
+	return last+LINK_GRACE
+
 func can_buffer(next):
 	var gate=link_time(next)
-	return gate>=0 and pending<0 and elapsed<=gate+.04 and gate-elapsed<=BUFFER_SECONDS*speed_scale
+	return gate>=0 and pending<0 and elapsed<=gate+LINK_GRACE and link_time(next,false)-elapsed<=BUFFER_SECONDS*speed_scale+.000001
 
 var chain_time := 0.0
 var interrupt := false
@@ -145,15 +171,17 @@ func request(i,body_shot=false):
 		if attack==HEAD_KICK and kick_contact_time>=0:
 			remaining=kick_contact_time+.48-elapsed
 		var gate=link_time(i)
-		if gate>=0 and elapsed<=gate+.04:
+		if gate>=0 and elapsed<=gate+LINK_GRACE:
 			link=true
-			remaining=gate-elapsed
+			remaining=link_time(i,false)-elapsed
 		if remaining>BUFFER_SECONDS*speed_scale+.000001:
 			return
 	buffered_link=link
 	pending=i
 	pending_low=body_shot
+	# Reserve the miss penalty only for a valid command already in flight.
 	queue_timer=BUFFER_SECONDS
+	if link: queue_timer+=(link_time(i)-link_time(i,false))/speed_scale
 
 func hook_step(motion: Vector3) -> Vector3:
 	if attack not in [2,3] or interrupt or stun>0 or landed:
@@ -249,7 +277,7 @@ func tick(dt,blocking,defend_low=false):
 			link_from=-1
 			chain_time=0
 			phase=Phase.IDLE
-	guard=blocking and attack<0 and stun<=0 and posture>0
+	guard=blocking and rocked<=0 and attack<0 and stun<=0 and posture>0
 	low_guard=guard and defend_low
 	last_guard=last_guard+dt if guard else 0.0
 	if not guard and last_impact<=0:
@@ -279,6 +307,23 @@ func probes():
 	if attack==4:
 		return [ankle,limb[2].to_global(Vector3(0,.125,0))]
 	return [ankle.lerp(knee,.42),ankle.lerp(knee,.19),ankle,limb[2].to_global(Vector3(0,.078,0))]
+
+# Ideal distance, range falloff and time of a well-extended hit for each
+# trajectory. A hook peaks in the pocket, not at straight-punch range.
+const QUALITY = [
+	[1.23,.42,.74], [1.20,.42,.77], [.97,.30,.68], [.98,.32,.74],
+	[1.25,.42,.80], [1.16,.43,.80], [1.10,.36,.78]
+]
+
+func contact_power(other,extension,speed):
+	var profile=QUALITY[attack]
+	var distance=position.distance_to(other.position)
+	var placement=1.-smoothstep(.035,profile[1],absf(distance-profile[0]))
+	var loaded=smoothstep(.44,profile[2],extension)
+	var entry=other.travel.dot(other.position.direction_to(position))
+	var entry_scale=clampf(1.+entry*.14,.74,1.30)
+	var quality=lerpf(.36,1.,placement)*lerpf(.65,1.,loaded)
+	return force*quality*lerpf(.73,1.08,minf(speed/6.8,1.))*entry_scale
 
 # Test relative swept segments so fast fists cannot skip a moving target.
 func sample_contact(other,dt):
@@ -318,7 +363,8 @@ func sample_contact(other,dt):
 				first_time=t
 				closest=distance
 				var blocked=other.guard and ((zone==0 and not other.low_guard) or (zone!=0 and other.low_guard))
-				var power=force*lerpf(.73,1.08,clampf(velocity.length()/6.8,0,1))
+				var extension=(elapsed-(1.-t)*dt*speed_scale)/MOVES[attack][3]
+				var power=contact_power(other,extension,velocity.length())
 				if attack>=5 and k>=2:
 					power*=.78 # Ankle or foot grazed before the shin arrived.
 				event={"move":attack,"zone":zone,"point":prev[k].lerp(points[k],t),
@@ -385,7 +431,7 @@ func stop_at_surface(other,event):
 func _constrain(chain,leg,centers,previous):
 	var radii=[.121,.186,.157,.15]
 	var samples=_limb_samples(chain)
-	for attempt in 6:
+	for attempt in 10:
 		var adjustment=Vector3.ZERO
 		var pole_shift=Vector3.ZERO
 		for i in samples.size():
@@ -411,7 +457,7 @@ func _constrain(chain,leg,centers,previous):
 
 func receive(event):
 	var i=event.move
-	var damage=MOVES[i][0]*event.power
+	var damage=MOVES[i][0]*DAMAGE_SCALE*event.power
 	if i==HEAD_KICK and event.zone!=0:
 		# Crowding the high kick intercepts the shin before it reaches the jaw.
 		damage*=.65
@@ -439,7 +485,19 @@ func receive(event):
 			chain_time=0
 			speed_scale=1.38
 			body.cancel_strike()
-	hp=maxf(0,hp-damage)
+	# As in the web game, a setup jab can finish only an already rocked fighter.
+	var floor_hp=minf(hp,1.) if i==0 and rocked<=0 else 0.
+	hp=maxf(floor_hp,hp-damage)
+	var clean_counter=not event.blocked and event.zone==0 and event.counter and event.power>=.90
+	if clean_counter and i in [0,2,3] and hp>0 and rocked<=0 and randf()<ROCK_CHANCE:
+		rock_duration=randf_range(ROCK_MIN,ROCK_MAX)
+		rocked=rock_duration
+		guard=false
+		low_guard=false
+		last_guard=0.
+		pending=-1
+		stun=maxf(stun,.28)
+		return "ROCKED"
 	if event.blocked:
 		return "GUARD BREAK"
 	return "COUNTER" if event.counter else LABELS[i]

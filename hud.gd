@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+var haze := ColorRect.new()
 var overlay := Overlay.new()
 var build_tag = preload("res://build_tag.gd").new()
 var career = null
@@ -10,12 +11,23 @@ var _career_record := ""
 var _career_was_enabled := false
 
 func _ready():
+	# Blur only the fight. Keep the scorebug, status and debug text legible.
+	haze.material=ShaderMaterial.new()
+	haze.material.shader=preload("res://rocked.gdshader")
+	haze.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	haze.hide()
+	add_child(haze)
+	haze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(overlay)
 	add_child(build_tag)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func refresh(player,cpu,round_no,seconds,message,banner):
+	haze.visible=player.rocked>0 and banner.is_empty()
+	if haze.visible:
+		var fade=smoothstep(0,.12,player.rock_duration-player.rocked)*smoothstep(0,.6,player.rocked)
+		haze.material.set_shader_parameter("amount",fade)
 	overlay.fighters=[player,cpu]
 	overlay.round_no=round_no
 	overlay.seconds=ceili(seconds)
@@ -175,7 +187,9 @@ class Overlay extends Control:
 			if j==0:
 				for k in range(1,10):
 					box(start+k*30,y,1,h,Color("00000055"))
-		if f.guard:
+		if f.rocked>0:
+			txt("ROCKED  /  NO GUARD",edge+dir*148,101,12,Color("ffd08d"),-dir,true)
+		elif f.guard:
 			txt("LOW GUARD" if f.low_guard else "HIGH GUARD",edge+dir*148,101,11,PEARL,-dir)
 		elif f.posture<95:
 			txt("POSTURE",edge+dir*148,101,11,GRAY,-dir)

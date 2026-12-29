@@ -113,6 +113,8 @@ func corners():
 		f.body.cover=0
 		f.body.lift=0
 		f.reset_exchange()
+		f.rocked=0.
+		f.rock_duration=0.
 		f.guard = false
 		f.stun = 0
 		f.energy = 100
@@ -316,6 +318,8 @@ func _physics_process(dt):
 		frame(dt)
 		return
 	seconds = maxf(0,seconds-dt)
+	player.recover(dt)
+	cpu.recover(dt)
 	message = ""
 	if not ground.step(self,dt):
 		standing(dt)
@@ -341,6 +345,8 @@ func _physics_process(dt):
 			banner = ("DRAW" if score==0 else ("YOU WIN" if score>0 else rival+" WINS"))+"   /   DECISION\nENTER   /   REMATCH"
 		else:
 			audio.cue("bell")
+			player.rest_between_rounds()
+			cpu.rest_between_rounds()
 			round_no += 1
 			banner = "ROUND %d\nENTER   /   NEXT ROUND" % round_no
 	frame(dt)
@@ -443,7 +449,7 @@ func contact(attacker,defender,event):
 		"move":Fighter.LABELS[i],"zone":ZONES[event.zone],"point":event.point,
 		"result":"KO" if defender.hp<=0 else ("HIT" if message==Fighter.LABELS[i] else message),
 		"damage":hp_before-defender.hp,"posture":guard_before-defender.posture,
-		"cue":kind,"strength":strength,"impulse":impulse,"speed":event.speed,
+		"cue":kind,"power":event.power,"strength":strength,"impulse":impulse,"speed":event.speed,
 		"probe":event.probe,"fraction":event.fraction,"stun":defender.stun})
 	audio.cue(kind,strength)
 	if not event.blocked and (event.zone==0 or defender.hp<=0):

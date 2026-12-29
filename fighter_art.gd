@@ -323,7 +323,7 @@ func step_feet(f,dt,speed):
 func animate(f,dt,speed):
 	if f.interrupt or f.link_from<0 or dt<=0:
 		outgoing.clear()
-	if dt>0 and f.attack in [0,1]: last_pose=_capture_pose()
+	if dt>0 and f.attack in [0,1,2,3]: last_pose=_capture_pose()
 	pose_dt=dt
 	if dt<=0:
 		# Teleports and explicit pose samples must not inherit a previous blend.
@@ -357,8 +357,20 @@ func animate(f,dt,speed):
 	if id>=0 and not high and f.stopped_at>=0:
 		var back_time=f.elapsed-f.stopped_at
 		# Keep the shoulder loaded longer than the hand on straight punches.
-		var recoil_duration=[.257,.332,.19,.19,.34,.34][id]
+		var recoil_duration=[.257,.332,.305,.345,.34,.34][id]
 		u=f.stopped_at/f.MOVES[id][3]*(1.0-smoothstep(0,recoil_duration,back_time))
+	# Keep some shoulder load until the last legal handoff. The hand can
+	# retract independently, then settle fully if no follow-up was queued.
+	if id in [0,1,2,3] and not f.interrupt:
+		var handoff=f.release_time()
+		var finish=f.MOVES[id][1]
+		if f.stopped_at>=0:
+			var start_phase=f.stopped_at/f.MOVES[id][3]
+			var loaded=minf(start_phase,.59)
+			u=maxf(u,loaded*(1.-smoothstep(handoff-.025,finish,f.elapsed)))
+		elif u>1.0:
+			var progress=(f.elapsed-f.MOVES[id][3])/(finish-f.MOVES[id][3])
+			u=1.+1.06*pow(clampf(progress,0.,1.),1.55)
 	# Rewind from the actual contact angle, including early guard interceptions.
 	if high and f.kick_contact_time>=0:
 		var recoil_time=clampf((f.elapsed-f.kick_contact_time)/.42,0,1)
@@ -379,7 +391,8 @@ func animate(f,dt,speed):
 	var hook=id in [2,3]
 	var side=1 if rear else -1
 	var breathing=sin(f.breath)
-	var sway=sin(phase)*lift
+	var stagger=smoothstep(0,.14,f.rock_duration-f.rocked)*smoothstep(0,.52,f.rocked)
+	var sway=sin(phase)*lift+stagger*sin(f.rocked*6.2)
 	var carry=0.
 	var repeat=f.link_from==0 and id==0
 	if f.link_from>=0 and not cancelled:
@@ -524,6 +537,7 @@ func animate(f,dt,speed):
 		var shoulder=chest.transform*Vector3(.194*s,.488,0)
 		var fist=neck+Vector3(.145*s,(-.136 if i==0 else -.098)+.139*cover-.275*shell,-(.331 if i==0 else .213)+.061*cover)
 		fist.y+=.014*sin(f.breath+i)
+		fist+=Vector3(.047*s,-.22,.07)*stagger
 		var pole=Vector3(s*.285,-1,.18)
 		var active=not leg and id>=0 and s==side
 		if active:
@@ -548,6 +562,9 @@ func animate(f,dt,speed):
 					fist=fist.lerp(Vector3(.075*s,y-.046,reload_z),pump)
 					snap=smoothstep(.47,1.,u)
 				fist=fist.lerp(Vector3(.012*s,y,-clampf(target_distance-.21,.56,1.28)),snap)
+				if id==0 and f.phase==f.Phase.RECOVER and f.lead_extent<0 and not f.interrupt:
+					var tuck=smoothstep(f.release_time(),f.MOVES[id][1]-.015,f.elapsed)
+					fist.z=lerpf(minf(fist.z,f.lead_extent+.14),fist.z,tuck)
 		elif leg and s==side:
 			fist=fist.lerp(shoulder+Vector3(s*.125,-.314,-.257),chamber)
 			pole=pole.lerp(Vector3(s*.66,-.81,.25),chamber)

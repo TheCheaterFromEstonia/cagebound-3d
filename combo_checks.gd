@@ -25,9 +25,9 @@ func joints(b):
 	return points
 
 func press(id):
-	if id==2:
+	if id in [2,3]:
 		var key=InputEventKey.new()
-		key.keycode=KEY_Q
+		key.keycode=KEY_Q if id==2 else KEY_E
 		key.pressed=true
 		scene._input(key)
 	else:
@@ -36,7 +36,7 @@ func press(id):
 		click.pressed=true
 		scene._input(click)
 
-func trial(rate,mode,seq):
+func trial(rate,mode,seq,late=false):
 	scene.corners()
 	scene.cpu.hp=100
 	scene.audio.impacts=0
@@ -67,12 +67,12 @@ func trial(rate,mode,seq):
 	var contact_count=0
 	var cost=0.
 	for id in seq: cost+=f.MOVES[id][2]
-	var tag="%d %s %s"%[rate,mode,seq]
-	press(0)
+	var tag="%d %s %s"%[rate,mode,seq]+(" late" if late else "")
+	press(seq[0])
 	f.tick(0.,false)
-	check(f.attack==0,"Left click jab")
+	check(f.attack==seq[0],tag+" opener")
 	for frame in rate*3:
-		if index+1<seq.size() and f.pending<0:
+		if index+1<seq.size() and f.pending<0 and (not late or f.elapsed>=f.link_time(seq[index+1])+.035):
 			press(seq[index+1])
 		var elapsed=f.elapsed
 		f.tick(dt,false)
@@ -119,10 +119,10 @@ func trial(rate,mode,seq):
 	check(starts.size()==seq.size(),tag+" incomplete")
 	check(closest>.07 and slide<.020 and jump<13,tag+" link constraints")
 	check(previous[4].distance_to(neutral[4])<.055 and previous[10].distance_to(neutral[10])<.055,tag+" guard recovery")
-	if seq.size()==2: check(absf(reload-.14)<.02,tag+" reload")
-	if seq.size()==2: print("Pump ",tag," ",snappedf(reload,.001))
+	if seq==[0,0]: check(absf(reload-.14)<.02,tag+" reload")
+	if seq==[0,0]: print("Pump ",tag," ",snappedf(reload,.001))
 	print(tag," starts ",starts," events ",events," nearest %.3f speed %.2f foot %.2f"%[closest,jump,slide])
-	if rate==60 and mode=="hit" and "trace" in OS.get_cmdline_user_args():
+	if not late and seq[0]==0 and rate==60 and mode=="hit" and "trace" in OS.get_cmdline_user_args():
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://board/private"))
 		var path="res://board/private/after"+str(seq.size())+".json"
 		var file=FileAccess.open(path,FileAccess.WRITE)
@@ -180,8 +180,9 @@ func run():
 	check(scene.player.pending==1,"Right click cross")
 	for rate in [30,60,120]:
 		for mode in ["hit","block","miss"]:
-			for seq in [[0,1,2],[0,0]]:
+			for seq in [[0,1,2],[0,0],[2,1,2],[3,2,1]]:
 				trial(rate,mode,seq)
+				trial(rate,mode,seq,true)
 	boundaries()
 	scene.queue_free()
 	await process_frame

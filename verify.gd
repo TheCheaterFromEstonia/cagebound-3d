@@ -54,8 +54,8 @@ func run():
 		scene._input(key)
 	scene.cpu.hp = 1
 	scene.cpu.position = scene.player.position+Vector3.RIGHT
-	scene.player.start(0)
-	for i in 12:
+	scene.player.start(1)
+	for i in 17:
 		scene._physics_process(1.0/60)
 	print(scene.banner)
 	var ok=scene.ended and scene.cpu.hp<=0

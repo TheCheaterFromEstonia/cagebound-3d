@@ -176,7 +176,7 @@ func detail_card(x):
 		if e.has("point"):
 			label(x,419,"Probe %d   %.2f m/s   %.0f%% of tick"%[e.probe+1,e.speed,e.fraction*100],FG,12)
 			label(x,440,"Guard −%.1f    Stun %d ms"%[e.posture,roundi(e.stun*1000)],DIM,12)
-			label(x,461,"Cue %s    Strength %.2f"%[e.cue,e.strength],DIM,12)
+			label(x,461,"Contact ×%.2f    Cue %s"%[e.power,e.cue],DIM,12)
 		else:
 			label(x,419,"Peak speed  %.2f m/s"%e.speed,FG,12)
 			label(x,440,"Minimum speed  %.2f m/s"%Fighter.MIN_PROBE_SPEED,DIM,12)

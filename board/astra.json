@@ -1,4 +1,4 @@
 {
-  "at": "2026-12-29T21:59:54.9856391Z",
-  "task": "Windows x64 single-file build passed offscreen checks for loading, movement, kicks, guard and debug controls."
+  "at": "2026-12-29T22:19:41.8000465Z",
+  "task": "All 72 combo cases passed. Eight fixed-input standing bouts reached round two. Rocked drops the guard and only blurs the player view. Live playtest pending."
 }

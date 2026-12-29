@@ -16,7 +16,11 @@ var preferred_side := 1.0
 var defend_low := false
 var responds := false
 var last_player_attack := -1
-var combo_count := 0
+var extend_combo := false
+var kick_wait := 0.
+var press_inside := false
+var reset_left := 0.
+var aim_range := 1.16
 var previous_strike := -1
 var rng := RandomNumberGenerator.new()
 
@@ -31,6 +35,8 @@ func decide(dt: float, cpu, player) -> Dictionary:
 	elapsed += dt
 	reaction_left = maxf(0.0, reaction_left - dt)
 	choice_left -= dt
+	kick_wait-=dt
+	reset_left-=dt
 	var delta: Vector3 = player.position - cpu.position
 	delta.y = 0.0
 	var distance := delta.length()
@@ -42,9 +48,9 @@ func decide(dt: float, cpu, player) -> Dictionary:
 
 	if player.attack != last_player_attack:
 		if player.attack >= 0:
-			reaction_left = rng.randf_range(0.14, 0.31)
-			responds = rng.randf()<.59
-			defend_low = player.low if rng.randf()<.68 else not player.low
+			reaction_left = rng.randf_range(.095,.22)
+			responds = rng.randf()<.65
+			defend_low = player.low if rng.randf()<.75 else not player.low
 		last_player_attack = player.attack
 
 	# Give the human time to commit; guarding costs stamina regeneration.
@@ -53,16 +59,28 @@ func decide(dt: float, cpu, player) -> Dictionary:
 	if threat and reaction_left <= 0.0 and cpu.attack < 0 and cpu.stun <= 0.0:
 		block=responds and player.phase!=3
 
-	# Stay in useful range, circle while waiting, and step out against a kick.
-	if cpu.attack < 0 and cpu.stun <= 0.0:
-		if distance > 1.07:
-			move += toward * clampf((distance - 1.1) * 0.9, 0.25, 1.0)
-		elif distance < .91:
-			move -= toward * 0.45
+	# Commit to an entry. Rolling each frame while only kicks are reachable
+	# made a kick practically inevitable before the first jab.
+	if cpu.rocked>0 or cpu.energy<16:
+		if blitz_timer>0: end_blitz()
+		extend_combo=false
+		choice_left=.18
+		move=-toward*.60+side*.42 if distance<1.6 else side*.36
+		return {"move":move,"block":block and cpu.rocked<=0,"strike":-1,"low":false,"defend_low":defend_low}
+	if cpu.stun>0:
+		extend_combo=false
+		reset_left=.26
+	if cpu.attack<0 and cpu.stun<=0:
+		if reset_left>0:
+			move=side*.45-toward*clampf((1.55-distance)*1.8,0.,.75)
+		elif distance>aim_range+.025:
+			move=toward*clampf((distance-aim_range)*1.6,.33,1.)
+		elif distance<aim_range-.1:
+			move=-toward*.24+side*.2
 		else:
-			move += side * (0.32 if player_attacking else 0.20)
-		if block and distance > 1.15:
-			move -= toward * 0.28
+			move=side*.25
+	elif cpu.attack in [0,1] and press_inside and distance>1.0 and cpu.stun<=0:
+		move=toward*.29
 
 	# Keep inside the octagon's square bounds with an inward corrective vector.
 	var p: Vector3 = cpu.position
@@ -80,11 +98,15 @@ func decide(dt: float, cpu, player) -> Dictionary:
 		blitz_timer=3.5
 		blitz_index=0
 		choice_left=0
-	# Queue through Fighter.request just as a key press would.
+	# Buffer one hand at a time through the same graph as the player.
 	var follow=(0 if distance>1.10 else 1) if cpu.attack==0 else 2
-	if distance<1.24 and cpu.pending<0 and (blitz_timer>0 or combo_count in [1,2]) and cpu.energy>=MOVES[follow][2]+8 and cpu.can_buffer(follow):
+	if cpu.attack==2: follow=1
+	if distance<1.24 and (blitz_timer>0 or extend_combo) and cpu.energy>=MOVES[follow][2]+8 and cpu.can_buffer(follow):
 		strike=follow
-		choice_left=MOVES[follow][1]+.15
+		choice_left=MOVES[follow][1]+(.12 if blitz_timer>0 else rng.randf_range(1.70,3.05))
+		extend_combo=cpu.chain<2 and rng.randf()<.34
+		press_inside=follow==1
+		reset_left=MOVES[follow][1]+rng.randf_range(.86,1.45)
 	if blitz_timer>0:
 		blitz_timer-=dt
 		if cpu.stun>0 or cpu.energy<24 or blitz_timer<=0:
@@ -97,42 +119,28 @@ func decide(dt: float, cpu, player) -> Dictionary:
 				choice_left=MOVES[strike][1]+.025
 			return {"move":move,"block":false,"strike":strike,"low":blitz_index==4,"defend_low":false}
 
-	# Use quick, low-cost hands often; mix in hooks and kicks, with stamina reserve.
-	if cpu.attack < 0 and cpu.stun <= 0.0 and not block and distance <= 1.52 and choice_left <= 0.0:
-		var available: Array[int] = []
-		for i in MOVES.size():
-			if cpu.energy >= MOVES[i][2] + 8.0 and distance <= MOVES[i][4] and (i<4 or distance>1.08):
-				available.append(i)
-		if not available.is_empty():
-			var weights := [3.1, 2.3, 1.35, 1.45, 0.60, 0.50, 0.18]
-			if distance > 1.27:
-				weights[4] = 1.65
-				weights[5] = 1.35
-			if cpu.energy < 42.0:
-				weights[0] = 4.2
-				weights[3] *= 0.45
-				weights[5] *= 0.35
-			var total := 0.0
-			for i in available:
-				var w: float = weights[i]
-				if i == previous_strike:
-					w *= 0.35
-				total += w
-			var roll := rng.randf() * total
-			for i in available:
-				var w: float = weights[i] * (0.35 if i == previous_strike else 1.0)
-				roll -= w
-				if roll <= 0.0:
-					strike = i
-					break
-			if strike >= 0:
-				previous_strike = strike
-				combo_count += 1
-				choice_left = MOVES[strike][1] + (rng.randf_range(0.05, 0.18) if combo_count < 3 and cpu.energy > 48.0 else rng.randf_range(0.65, 1.05))
-				if combo_count >= 3:
-					combo_count = 0
-		else:
-			choice_left = 0.25
+	if cpu.attack<0 and cpu.stun<=0 and not block and choice_left<=0 and distance<=1.50:
+		if kick_wait<=0 and distance>=1.13:
+			kick_wait=rng.randf_range(4.5,7.0)
+			if cpu.energy>42 and rng.randf()<.46:
+				strike=5 if rng.randf()<.50 else (4 if distance<1.36 else 6)
+		if strike<0 and distance<=aim_range+.08:
+			var roll=rng.randf()
+			if cpu.energy<29:
+				strike=0
+			elif distance<=1.055:
+				strike=2 if roll<.40 else (3 if roll<.72 else (0 if roll<.9 else 1))
+			else:
+				strike=0 if roll<.82 else 1
+			if strike==previous_strike and strike in [2,3]:
+				strike=5-strike
+		if strike>=0:
+			previous_strike=strike
+			extend_combo=strike<4 and cpu.energy>38 and rng.randf()<.36
+			press_inside=strike==0 and extend_combo
+			aim_range=.97 if rng.randf()<.48 else 1.16
+			choice_left=MOVES[strike][1]+rng.randf_range(1.55,2.98)
+			reset_left=MOVES[strike][1]+rng.randf_range(.80,1.43)
 
 	return {"move": move, "block": block, "strike": strike, "low":strike>=0 and rng.randf()<.24, "defend_low":defend_low}
 

@@ -177,11 +177,11 @@ func pass_guard(a,side):
 
 func punch(a,side,power):
 	var f=fighter(a,side)
-	var cost=11 if power else 6
+	var cost=(11 if power else 6)*f.STAMINA_SCALE
 	if f.energy<cost: return
 	f.energy-=cost
 	f.guard=false
-	if side==1: a.cpu.guard=a.brain.rng.randf()<.23
+	if side==1: a.cpu.guard=a.cpu.rocked<=0 and a.brain.rng.randf()<.23
 	striker=side
 	heavy=power
 	swing=0.
@@ -196,7 +196,7 @@ func resolve_punch(a):
 		a.audio.cue("swing",.45)
 		return
 	var covered=target.guard
-	var damage=(8.0 if heavy else 4.)*(1+stage*.18 if striker==top else .56)
+	var damage=source.DAMAGE_SCALE*(8.0 if heavy else 4.)*(1+stage*.18 if striker==top else .56)
 	if covered:
 		damage*=.15
 	target.hp=maxf(0,target.hp-damage)
@@ -245,7 +245,7 @@ func step(a,dt):
 		return true
 	else:
 		transition=minf(1,transition+dt/.36)
-		a.player.guard=Input.is_key_pressed(KEY_SHIFT) and striker!=1 and sub==0
+		a.player.guard=a.player.rocked<=0 and Input.is_key_pressed(KEY_SHIFT) and striker!=1 and sub==0
 		if striker==0: a.cpu.guard=false
 		cursor=pingpong(time*1.12,1.)
 		flinch=maxf(0,flinch-dt)
