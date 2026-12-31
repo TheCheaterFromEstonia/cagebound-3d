@@ -111,7 +111,7 @@ func _sample_pose() -> Dictionary:
 	for i in 2:
 		var side := float(i * 2 - 1)
 		var label := "L" if side < 0.0 else "R"
-		var shoulder: Vector3 = body.chest.transform * Vector3(0.194 * side, 0.488, 0.0)
+		var shoulder: Vector3 = body.arms[i][0].position
 		var elbow: Vector3 = body.arms[i][1].position
 		var wrist: Vector3 = body.arms[i][2].position
 		var hip: Vector3 = body.hips.transform * Vector3(0.098 * side, 0.0, 0.0)

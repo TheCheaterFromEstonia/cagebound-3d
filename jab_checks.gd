@@ -48,6 +48,8 @@ func trial(rate,distance,guard,body=false):
 	var peak=0.
 	var contact_gap=0.
 	var count=0
+	var max_angle=0.
+	var long_jab=distance==1.363 and guard=="open" and not body
 	var blocked=guard==("low" if body else "high")
 	a.start(0,body)
 	for i in rate:
@@ -59,6 +61,21 @@ func trial(rate,distance,guard,body=false):
 		if a.attack<0: continue
 		var e=a.sample_contact(b,dt)
 		a.stop_at_surface(b,e)
+		if long_jab and not a.landed:
+			var arm=a.body.arms[0]
+			var shoulder=arm[0].position
+			var elbow=arm[1].position
+			var wrist=arm[2].position
+			var angle=rad_to_deg((shoulder-elbow).angle_to(wrist-elbow))
+			# The hand travels out first. Don't lift it above the punch line
+			# with the elbow still folded, or re-bend before the impact.
+			if a.elapsed>=.065 and a.elapsed<=.12:
+				check(wrist.y-shoulder.y<.075,tag+" early hand lift")
+			if not e.is_empty():
+				print(tag," max prior ",max_angle," contact ",angle," wrist rise ",wrist.y-shoulder.y)
+				check(angle>=max_angle and angle>155 and angle<176,tag+" elbow timing")
+				check(absf(wrist.y-shoulder.y)<.115 and absf(wrist.y-elbow.y)<.08,tag+" punch line")
+			max_angle=maxf(max_angle,angle)
 		if e.is_empty(): continue
 		count+=1
 		a.landed=true
@@ -68,6 +85,7 @@ func trial(rate,distance,guard,body=false):
 	var n=0 if distance>=1.7 else 1
 	var cues=arena.audio.impacts
 	check(count==n and cues.size()==n and arena.history.size()==n,tag+" single event, closest gap "+str(a.min_gap))
+	check(absf(a.body.torso.get_blend_shape_value(0))<.001,tag+" shoulder recovery")
 	check(b.body.head_spring.length()<.001,tag+" settle")
 	if n==0 or cues.is_empty(): return [0.,0.]
 	check(cues[0][0]==("block" if blocked else ("body" if body else "punch")),tag+" cue")
@@ -90,6 +108,7 @@ func run():
 		var block=trial(rate,1.21,"high")
 		trial(rate,1.21,"low")
 		trial(rate,1.36,"open")
+		trial(rate,1.363,"open")
 		trial(rate,1.7,"open")
 		trial(rate,1.1,"low",true)
 		trial(rate,1.1,"high",true)

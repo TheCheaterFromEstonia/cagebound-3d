@@ -2,6 +2,11 @@ extends Node3D
 # Segmented Blender mesh in metres, local forward -Z. Joint origins are in fighter space.
 static var shapes := {}
 var chest := Node3D.new()
+var torso: MeshInstance3D
+# The upper chest follows the same local displacement as the lead socket.
+const LEAD_SOCKET=Vector3(-.194,.488,0)
+const CLAVICLE=Vector3(.020,.097,-.036)
+
 var hips := Node3D.new()
 var lower = preload("res://lower_body.gd").new()
 var head := MeshInstance3D.new()
@@ -118,6 +123,31 @@ var target_distance := 1.4
 var striking_point := Vector3.ZERO
 var max_error := 0.0
 
+func _shoulder(i):
+	return chest.transform*(LEAD_SOCKET+CLAVICLE*torso.get_blend_shape_value(0) if i==0 else Vector3(.194,.488,0))
+
+static func _shoulder_weight(p):
+	return smoothstep(.015,.194,-p.x)*smoothstep(.275,.488,p.y)
+
+static func _shoulder_shape(arrays):
+	var vertices=PackedVector3Array()
+	var normal=PackedVector3Array()
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		var p=arrays[Mesh.ARRAY_VERTEX][i]
+		var n=arrays[Mesh.ARRAY_NORMAL][i]
+		var w=_shoulder_weight(p)
+		vertices.append(p+CLAVICLE*w)
+		# Transform normals by the inverse transpose of the local stretch.
+		var dx=(_shoulder_weight(p+Vector3.RIGHT*.001)-w)*1000.
+		var dy=(_shoulder_weight(p+Vector3.UP*.001)-w)*1000.
+		var grad=Vector3(dx,dy,0.)
+		normal.append((n-grad*(CLAVICLE.dot(n)/(1.+grad.dot(CLAVICLE)))).normalized())
+	var shape=[]
+	shape.resize(Mesh.ARRAY_MAX)
+	shape[Mesh.ARRAY_VERTEX]=vertices
+	shape[Mesh.ARRAY_NORMAL]=normal
+	return shape
+
 func paint(col,rough=.7):
 	var m = StandardMaterial3D.new()
 	m.albedo_color = Color(col)
@@ -199,7 +229,12 @@ func load_shapes():
 			arrays[pair[0]]=pts
 		arrays[Mesh.ARRAY_INDEX]=PackedInt32Array(s.i)
 		var mesh = ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		if id=="torso":
+			mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+			mesh.add_blend_shape("LeadShoulder")
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[_shoulder_shape(arrays)])
+		else:
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		loaded[id]=mesh
 	shapes=loaded
 	return true
@@ -243,7 +278,7 @@ func build(red):
 			mat.albedo_color=mat.albedo_color.darkened(.3)
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		head.set_surface_override_material(j,mat)
-	piece(chest,"torso",skin)
+	torso=piece(chest,"torso",skin)
 	add_child(lower)
 	lower.build(shapes["lower"],skin,shorts)
 	for i in 2:
@@ -389,7 +424,11 @@ func animate(f,dt,_speed):
 	var center=gait.support_shift+Vector3(.018*rock_sway,.819+.005*breathing-.013*absf(sway)-level*.110,.002)
 	center.z-=drive*(.172 if hook else .14)
 	# Transfer weight onto the planted lead foot at the edge of jab range.
-	var long_jab=smoothstep(1.19,1.36,target_distance) if id==0 and not f.low else 0.
+	var head_jab=id==0 and not f.low
+	var long_jab=smoothstep(1.19,1.36,target_distance) if head_jab else 0.
+	var roll=smoothstep(.22,.85,u)*(1.-smoothstep(1.08,1.79,u))*cancel if head_jab else 0.
+	if repeat and head_jab: roll=maxf(roll,.56*carry)
+	torso.set_blend_shape_value(0,roll)
 	# Keep weight over the lead leg through the short double-jab reload.
 	var transfer_weight=maxf(snap,.65*carry) if repeat else snap
 	center.z-=.066*long_jab*transfer_weight
@@ -502,7 +541,7 @@ func animate(f,dt,_speed):
 		var rotate=smoothstep(.15,1.07,u)*(1-smoothstep(1.09,1.93,u))*cancel
 		twist=-.38+side*(rotate*(1.57 if rear else .79)-load_up*.25)
 	var lean=-.15-.16*level-.09*drive-.075*cover
-	lean-=.16*transfer_weight*long_jab
+	lean-=.05*transfer_weight*long_jab
 	if leg:
 		twist=-.38+drive*(1.04 if rear else .16)
 		lean=-.15+chamber*(.47 if high else .31)
@@ -562,7 +601,7 @@ func animate(f,dt,_speed):
 		legs[i][2].basis=foot_basis
 		if leg and s==side:
 			kick_pos=ankle+legs[i][2].basis.y*.155
-		var shoulder=chest.transform*Vector3(.194*s,.488,0)
+		var shoulder=_shoulder(i)
 		# Range-finding lead at upper chest height, rear hand just below
 		# the jaw. Only a deliberate high block closes the centre lane.
 		var rest=Vector3(-.18,-.204,-.36) if i==0 else Vector3(.157,-.142,-.142)
@@ -575,7 +614,7 @@ func animate(f,dt,_speed):
 		var active=not leg and id>=0 and s==side
 		var hook_weight=0.
 		if active:
-			var y=1.216 if f.low else (1.551 if id==0 else 1.536)
+			var y=1.216 if f.low else (1.512 if head_jab else 1.536)
 			if hook:
 				# Sweep around the shoulder on a compact arc. Keep the elbow bent
 				# even on a whiff, with the glove travelling inward past the cheek.
@@ -594,21 +633,27 @@ func animate(f,dt,_speed):
 				var flare=smoothstep(.12,.68,u)*(1-smoothstep(1.05,1.77,u))*cancel
 				pole=pole.lerp(Vector3(s,.36 if not f.low else -.15,.03),flare)
 			else:
-				# Clear the resting hands before extending. Retract along the
-				# same lane until the elbow folds back into the stance.
-				if id==0 and not f.low:
-					var lift=smoothstep(.08,.51,u)*(1.-smoothstep(1.38,1.96,u))*cancel
-					fist.y=lerpf(fist.y,neck.y-.018,lift)
+				if head_jab:
+					# Open the elbow forward as the shoulder rolls up. Keep
+					# the knuckles below the eye line until the last third.
+					pole=pole.lerp(Vector3(-1.,-.48,.04),roll)
+					snap=smoothstep(.23,1.,u)*(1.-smoothstep(1.04,1.76,u))*cancel
 				if repeat and carry>0 and f.stopped_at<0:
 					# Reload from the previous glove apex, even after a short contact.
 					var pump=1.-smoothstep(.48,.97,u)
 					fist=fist.lerp(Vector3(.075*s,y-.046,reload_z),pump)
 					snap=smoothstep(.47,1.,u)
-				var line=.04 if id==0 and not f.low else .012
+				var line=.04 if head_jab else .012
 				# Avoid hitting the IK extension limit halfway through a
 				# long jab. Reach the end of the arm as the shoulder turns.
-				var reach=clampf(target_distance-.21,.56,1.01+.095*smoothstep(.78,1.,u) if id==0 and not f.low else 1.28)
+				var reach=clampf(target_distance-.21,.56,1.027 if head_jab else 1.28)
+				var rest_height=fist.y
 				fist=fist.lerp(Vector3(line*s,y,-reach),snap)
+				if head_jab:
+					# At short range the hand has less time to clear the chest.
+					var gather=1.-smoothstep(.88,1.35,target_distance)
+					var rise=smoothstep(.22-.19*gather,.91-.38*gather,u)*(1.-smoothstep(1.05,1.84,u))*cancel
+					fist.y=lerpf(rest_height,y,rise)
 				if id==0 and f.phase==f.Phase.RECOVER and f.lead_extent<0 and not f.interrupt:
 					var tuck=smoothstep(f.release_time(),f.MOVES[id][1]-.015,f.elapsed)
 					fist.z=lerpf(minf(fist.z,f.lead_extent+.14),fist.z,tuck)
@@ -680,7 +725,13 @@ func _blend_pose(source: Array[Transform3D], weight: float, plant_feet:=true) ->
 	# around the blended wrist/ankle and the current shoulder/hip sockets.
 	for i in 2:
 		var side=i*2-1
-		var shoulder=chest.transform*Vector3(.194*side,.488,0)
+		if i==0:
+			# Recover the outgoing clavicle from the captured chest and arm,
+			# so it travels with the shoulder through a link or interruption.
+			var socket=source[1].affine_inverse()*source[3].origin
+			var start=clampf((socket-LEAD_SOCKET).dot(CLAVICLE)/CLAVICLE.length_squared(),0.,1.)
+			torso.set_blend_shape_value(0,lerpf(start,torso.get_blend_shape_value(0),weight))
+		var shoulder=_shoulder(i)
 		var hip=hips.transform*Vector3(.098*side,0,0)
 		var arm=arms[i]
 		var leg=legs[i]

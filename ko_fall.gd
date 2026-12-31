@@ -53,7 +53,7 @@ func begin(body, local_impulse: Vector3) -> void:
 	for i in 2:
 		var side := float(i * 2 - 1)
 		var suffix := "L" if side < 0.0 else "R"
-		_points["shoulder_" + suffix] = body.chest.transform * Vector3(0.194 * side, 0.488, 0.0)
+		_points["shoulder_" + suffix] = body.arms[i][0].position
 		_points["elbow_" + suffix] = body.arms[i][1].position
 		_points["wrist_" + suffix] = body.arms[i][2].position
 		_points["hip_" + suffix] = body.hips.transform * Vector3(0.098 * side, 0.0, 0.0)

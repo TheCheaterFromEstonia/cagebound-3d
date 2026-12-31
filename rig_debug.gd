@@ -39,7 +39,7 @@ func _draw_fighter(control: Control, camera: Camera3D, font: Font, fighter, acce
 	for side_index in 2:
 		var side := float(side_index * 2 - 1)
 		var side_name := "L" if side < 0.0 else "R"
-		var shoulder: Vector3 = body.chest.to_global(Vector3(0.194 * side, 0.488, 0.0))
+		var shoulder: Vector3 = body.arms[side_index][0].global_position
 		var elbow: Vector3 = body.arms[side_index][1].global_position
 		var wrist: Vector3 = body.arms[side_index][2].global_position
 		_draw_link(control, camera, shoulder, elbow, accent, BONE_WIDTH)
