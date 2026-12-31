@@ -128,6 +128,61 @@ func trial(rate,mode,seq,late=false):
 		var file=FileAccess.open(path,FileAccess.WRITE)
 		file.store_string(JSON.stringify({"starts":starts,"frames":frames,"neutral":frames[0]}))
 
+# Follow the same rear arm from a standing right click or a buffered one-two.
+func cross_trial(rate,distance,linked=false,guard=false,low=false):
+	scene.corners()
+	scene.audio.impacts=0
+	var a=scene.player
+	var b=scene.cpu
+	a.hp=100
+	b.hp=100
+	a.position=Vector3.ZERO
+	b.position=Vector3.FORWARD*distance
+	scene.face_opponent(1)
+	a.opponent_distance=distance
+	a.pose(0.,0.)
+	var dt=1./rate
+	for i in int(rate*.2):
+		b.tick(dt,guard,low)
+		b.pose(dt,0.)
+	var tag="%d Hz cross %.2f linked=%s guard=%s low=%s"%[rate,distance,linked,guard,low]
+	if low: a.request(1,true)
+	else: press(0 if linked else 1)
+	var crosses=0
+	var previous_angle=0.
+	var peak=0.
+	for i in rate:
+		if a.attack==0 and a.can_buffer(1): press(1)
+		a.tick(dt,false)
+		b.tick(dt,guard,low)
+		scene.advance(b,Vector3.ZERO,dt)
+		a.pose(dt,0.)
+		b.pose(dt,0.)
+		var e=a.sample_contact(b,dt)
+		a.stop_at_surface(b,e)
+		if a.attack==1 and not a.landed and not low:
+			var arm=a.body.arms[1]
+			var shoulder=arm[0].position
+			var elbow=arm[1].position
+			var wrist=arm[2].position
+			var angle=rad_to_deg((shoulder-elbow).angle_to(wrist-elbow))
+			peak=maxf(peak,wrist.y-shoulder.y)
+			if not e.is_empty() and not guard:
+				print(tag," angle %.1f rise %.3f forearm %.3f"%[angle,peak,wrist.y-elbow.y])
+				check(peak<.12 and absf(wrist.y-elbow.y)<.105,tag+" punch line")
+				check(angle>=previous_angle and angle>=(128 if linked else 145) and angle<176,tag+" extension")
+			previous_angle=maxf(previous_angle,angle)
+		if e.is_empty(): continue
+		a.landed=true
+		scene.contact(a,b,e)
+		if e.move==1:
+			crosses+=1
+			check(e.blocked==guard and (e.zone!=0)==low,tag+" target")
+	var expected=0 if distance>=1.6 else 1
+	check(crosses==expected and scene.audio.impacts==expected+int(linked),tag+" event count")
+	for i in 2:
+		check(absf(a.body.torso.get_blend_shape_value(i))<.001,tag+" shoulder recovery")
+
 func boundaries():
 	var f=scene.player
 	for reason in ["guard","energy","stun","cap"]:
@@ -179,6 +234,12 @@ func run():
 	press(1)
 	check(scene.player.pending==1,"Right click cross")
 	for rate in [30,60,120]:
+		cross_trial(rate,1.30)
+		cross_trial(rate,1.20,true)
+		cross_trial(rate,1.20,false,true)
+		cross_trial(rate,1.10,false,false,true)
+		cross_trial(rate,1.10,false,true,true)
+		cross_trial(rate,1.65)
 		for mode in ["hit","block","miss"]:
 			for seq in [[0,1,2],[0,0],[2,1,2],[3,2,1]]:
 				trial(rate,mode,seq)

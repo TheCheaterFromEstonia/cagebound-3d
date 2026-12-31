@@ -303,16 +303,16 @@ func targets():
 	return [body.head.global_position,body.chest.to_global(Vector3(0,.39,-.012)),body.chest.to_global(Vector3(0,.218,-.018))]
 
 func probe_radius():
-	return .074 if attack in [1,2,3] else .06
+	return .074 if attack in [2,3] else .06
 
-# A jab presents the front of the pad at a slight upward angle.
+# A straight punch presents the front of the pad at a slight upward angle.
 # Centre the sweep behind the knuckles so its leading edge meets the mesh.
 static func glove_center(move):
-	return .066 if move==0 else .102
+	return .066 if move in [0,1] else .102
 
 func contact_targets(other):
 	var centers=other.targets()
-	if attack==0 and not low and other.guard and not other.low_guard:
+	if attack in [0,1] and not low and other.guard and not other.low_guard:
 		centers[0]-=other.body.global_basis.z*.124*other.body.cover
 	return centers
 
@@ -457,7 +457,7 @@ func _constrain(chain,move,centers,previous):
 		var adjustment=Vector3.ZERO
 		var pole_shift=Vector3.ZERO
 		for i in samples.size():
-			var radius=.062 if leg or i<4 or (move==0 and i==5) else .076
+			var radius=.062 if leg or i<4 or (move in [0,1] and i==5) else .076
 			for j in centers.size():
 				var end=samples[i]-centers[j]
 				var start=end if previous.is_empty() else previous[0][i]-previous[1][j]
@@ -469,8 +469,8 @@ func _constrain(chain,move,centers,previous):
 			break
 		var inverse=body.global_basis.inverse()
 		# The wrist rotates the pad as the elbow folds. Iterate smaller
-		# corrections on jabs to avoid leaving daylight after a fast hit.
-		var goal=chain[2].position+inverse*adjustment*(.75 if move==0 else 1.)
+		# corrections on straights to avoid leaving daylight after a fast hit.
+		var goal=chain[2].position+inverse*adjustment*(.75 if move in [0,1] else 1.)
 		var origin=chain[0].position
 		var bend=chain[1].position-origin+inverse*pole_shift*1.6
 		var old_dir=chain[1].basis.y

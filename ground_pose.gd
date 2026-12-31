@@ -11,7 +11,7 @@ static func down(a,g):
 		var idx=int(f==a.cpu)
 		var upper=f==top
 		var b=f.body
-		b.torso.set_blend_shape_value(0,0.)
+		for i in 2: b.torso.set_blend_shape_value(i,0.)
 		var goal=Transform3D(g.heading*orientation,base+g.heading*offset) if upper else Transform3D(g.heading,base)
 		f.transform=g.origins[idx].interpolate_with(goal,g.transition)
 		var breath=sin(g.time*4.)*.012
