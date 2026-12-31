@@ -47,12 +47,16 @@ func run():
 	arena.brain.rng.seed=123
 	var start=arena.player.position
 	var t=Time.get_ticks_msec()
+	# Deliver both edges on the intended physics tick, even when a
+	# slow render frame batches several ticks together.
 	key(KEY_D)
+	Input.flush_buffered_events()
 	await wait_ticks(17)
 	key(KEY_D,false)
+	Input.flush_buffered_events()
 	await wait_ticks(7)
 	var dist=arena.player.position.distance_to(start)
-	check("move %.3f m in %d ms"%[dist,Time.get_ticks_msec()-t],dist>.4 and arena.player.travel.length()<.05)
+	check("move %.3f m in %d ms, end speed %.3f m/s"%[dist,Time.get_ticks_msec()-t,arena.player.travel.length()],dist>.4 and arena.player.travel.length()<.05)
 	await capture("play")
 	tap(KEY_F3)
 	tap(KEY_F)
