@@ -24,16 +24,23 @@ func hook(id,rate):
 	var b=fighter.body
 	fighter.start(id)
 	var chin=b.head.position.y-.065
+	var previous=b.arms[fighter.limb_index(id)][2].transform*(Vector3.UP*.102)
 	var top=-INF
 	var bottom=INF
 	var dt=1./rate
 	while fighter.elapsed<fighter.MOVES[id][3]:
 		fighter.tick(dt,false)
 		fighter.pose(dt,0.)
+		# Allow the lower resting hand to gather during startup only. It
+		# must reach chin height before the hook starts its inward arc.
+		if fighter.elapsed<.065:
+			check(b.striking_point.distance_to(previous)<dt*6.,"hook gather jumped")
+			previous=b.striking_point
+			continue
 		var h=b.striking_point.y
 		top=maxf(top,h)
 		bottom=minf(bottom,h)
-		if fighter.elapsed<=.05: check(absf(h-chin)<.045,"hook must load at chin")
+		if fighter.elapsed<=.10: check(absf(h-chin)<.045,"hook must load at chin")
 	print("%d Hz hook %d chin %.3f glove %.3f..%.3f"%[rate,id,chin,bottom,top])
 	check(top-bottom<.055 and chin-bottom<.05,"rising hook")
 

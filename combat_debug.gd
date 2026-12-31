@@ -192,7 +192,8 @@ func detail_card(x):
 func draw_volumes(f,tint):
 	var cam=arena.camera
 	if volumes:
-		var zones=f.targets()
+		var attacker=arena.cpu if f==arena.player else arena.player
+		var zones=attacker.contact_targets(f)
 		for i in zones.size():
 			var p=zones[i]
 			if cam.is_position_behind(p):

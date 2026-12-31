@@ -303,14 +303,25 @@ func targets():
 	return [body.head.global_position,body.chest.to_global(Vector3(0,.39,-.012)),body.chest.to_global(Vector3(0,.218,-.018))]
 
 func probe_radius():
-	return .074 if attack<4 else .06
+	return .074 if attack in [1,2,3] else .06
+
+# A jab presents the front of the pad at a slight upward angle.
+# Centre the sweep behind the knuckles so its leading edge meets the mesh.
+static func glove_center(move):
+	return .066 if move==0 else .102
+
+func contact_targets(other):
+	var centers=other.targets()
+	if attack==0 and not low and other.guard and not other.low_guard:
+		centers[0]-=other.body.global_basis.z*.124*other.body.cover
+	return centers
 
 func probes():
 	if attack<0:
 		return []
 	var side = limb_index(attack)
 	if attack<4:
-		return [body.arms[side][2].to_global(Vector3(0,.102,0))]
+		return [body.arms[side][2].to_global(Vector3(0,glove_center(attack),0))]
 	var limb=body.legs[side]
 	var ankle=limb[2].global_position
 	var knee=limb[1].global_position
@@ -338,7 +349,7 @@ func contact_power(other,extension,speed):
 # Test relative swept segments so fast fists cannot skip a moving target.
 func sample_contact(other,dt):
 	var points=probes()
-	var zones=other.targets()
+	var zones=contact_targets(other)
 	var event={}
 	var first_time=INF
 	var closest=INF
@@ -386,12 +397,12 @@ func sample_contact(other,dt):
 	last_targets=zones
 	return event
 
-func _limb_samples(chain):
+func _limb_samples(chain,move):
 	var start=chain[1].global_position
 	var end=chain[2].global_position
-	var tip=chain[2].to_global(Vector3.UP*(.102 if attack<4 else .125))
+	var tip=chain[2].to_global(Vector3.UP*(glove_center(move) if move<4 else .125))
 	var points=[start,start.lerp(end,.25),start.lerp(end,.58),start.lerp(end,.81),end,tip]
-	if attack>=4:
+	if move>=4:
 		points.append(chain[2].to_global(Vector3.UP*.078))
 	return points
 
@@ -423,14 +434,14 @@ func stop_at_surface(other,event):
 		return
 	var leg=attack>=4
 	var chain=body.legs[limb_index(attack)] if leg else body.arms[limb_index(attack)]
-	var centers=other.targets()
+	var centers=contact_targets(other)
 	centers.append(other.body.hips.global_position)
 	if not event.is_empty():
 		stopped_at=elapsed
 	if not return_surface.is_empty() and elapsed<.24:
 		var arm=body.arms[limb_index(link_from)]
-		return_surface=[_constrain(arm,false,centers,return_surface),centers]
-	var samples=_constrain(chain,leg,centers,previous_surface)
+		return_surface=[_constrain(arm,link_from,centers,return_surface),centers]
+	var samples=_constrain(chain,attack,centers,previous_surface)
 	previous_surface=[samples,centers]
 	if attack==0: lead_extent=minf(lead_extent,chain[2].position.z)
 	if leg:
@@ -438,14 +449,15 @@ func stop_at_surface(other,event):
 	body.striking_point=body.to_local(samples[-1])
 	prev=probes()
 
-func _constrain(chain,leg,centers,previous):
+func _constrain(chain,move,centers,previous):
+	var leg=move>=4
 	var radii=[.121,.186,.157,.15]
-	var samples=_limb_samples(chain)
+	var samples=_limb_samples(chain,move)
 	for attempt in 10:
 		var adjustment=Vector3.ZERO
 		var pole_shift=Vector3.ZERO
 		for i in samples.size():
-			var radius=.062 if leg or i<4 else .076
+			var radius=.062 if leg or i<4 or (move==0 and i==5) else .076
 			for j in centers.size():
 				var end=samples[i]-centers[j]
 				var start=end if previous.is_empty() else previous[0][i]-previous[1][j]
@@ -456,13 +468,15 @@ func _constrain(chain,leg,centers,previous):
 		if adjustment.length_squared()<.000001:
 			break
 		var inverse=body.global_basis.inverse()
-		var goal=chain[2].position+inverse*adjustment
+		# The wrist rotates the pad as the elbow folds. Iterate smaller
+		# corrections on jabs to avoid leaving daylight after a fast hit.
+		var goal=chain[2].position+inverse*adjustment*(.75 if move==0 else 1.)
 		var origin=chain[0].position
 		var bend=chain[1].position-origin+inverse*pole_shift*1.6
 		var old_dir=chain[1].basis.y
 		body.solve(chain,origin,goal,bend,.442 if leg else .315,.41 if leg else .269,leg)
 		chain[2].basis=Basis(Quaternion(old_dir.normalized(),chain[1].basis.y.normalized()))*chain[2].basis
-		samples=_limb_samples(chain)
+		samples=_limb_samples(chain,move)
 	return samples
 
 func receive(event):

@@ -1,4 +1,4 @@
 {
-  "at": "2026-12-31T06:04:40.1080204Z",
-  "task": "Footwork tested at 30, 60 and 120 Hz. All 126 movement and 168 strike-entry cases passed. Guarded advance now takes 10 steps over two seconds, down from 19. Human playtest pending."
+  "at": "2026-12-31T07:12:35.8689963Z",
+  "task": "Lowered resting hands and tuned jab contact, reach and head response. All ten automated suites passed. In 24 scripted CPU entries starting at 1.48 m, 19 landed and five were blocked. Human playtest and listening pending."
 }

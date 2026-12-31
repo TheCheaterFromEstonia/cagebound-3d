@@ -437,8 +437,13 @@ func contact(attacker,defender,event):
 	var impulse=forward
 	if i in [2,3,5,Fighter.HEAD_KICK]:
 		impulse=(forward+lateral*.85).normalized()
+	# A crisp jab kicks the head back and sounds sharp without increasing
+	# damage, pushback or stun. A crowded jab retains its soft contact.
+	var feedback=strength
 	if event.zone==0 and not event.blocked:
-		defender.body.impact(defender.body.global_basis.inverse()*impulse,strength)
+		if i==0:
+			feedback+=.42*smoothstep(.55,1.06,event.power)
+		defender.body.impact(defender.body.global_basis.inverse()*impulse,feedback)
 		defender.body.mark_face(defender.body.head.to_local(event.point).x,hp_before-defender.hp)
 	if defender.hp<=0:
 		defender.ragdoll.begin(defender.body,defender.body.global_basis.inverse()*impulse*strength*2.6)
@@ -450,6 +455,6 @@ func contact(attacker,defender,event):
 		"damage":hp_before-defender.hp,"posture":guard_before-defender.posture,
 		"cue":kind,"power":event.power,"strength":strength,"impulse":impulse,"speed":event.speed,
 		"probe":event.probe,"fraction":event.fraction,"stun":defender.stun})
-	audio.cue(kind,strength)
+	audio.cue(kind,feedback)
 	if not event.blocked and (event.zone==0 or defender.hp<=0):
 		fx.impact(event.point,impulse,"ko" if defender.hp<=0 else kind)

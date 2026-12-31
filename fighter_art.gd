@@ -325,9 +325,12 @@ func animate(f,dt,_speed):
 	shell=move_toward(shell,1 if f.low_guard else 0,dt*10)
 	velocity+=(-160*recoil-19*velocity)*dt
 	recoil+=velocity*dt
-	for j in 3:
-		head_speed+=(-465*head_spring-29*head_speed)*(dt/3)
-		head_spring+=head_speed*(dt/3)
+	# Keep spring damping consistent across simulation rates.
+	var substeps=clampi(ceili(dt*180.),1,12)
+	var h=dt/substeps
+	for j in substeps:
+		head_speed+=(-465*head_spring-29*head_speed)*h
+		head_spring+=head_speed*h
 	head_spring=head_spring.limit_length(.48)
 	var id=f.attack
 	var u=f.elapsed/f.MOVES[id][3] if id>=0 else 0.0
@@ -385,6 +388,11 @@ func animate(f,dt,_speed):
 	var level=drive if f.low and not leg else 0.0
 	var center=gait.support_shift+Vector3(.018*rock_sway,.819+.005*breathing-.013*absf(sway)-level*.110,.002)
 	center.z-=drive*(.172 if hook else .14)
+	# Transfer weight onto the planted lead foot at the edge of jab range.
+	var long_jab=smoothstep(1.19,1.36,target_distance) if id==0 and not f.low else 0.
+	# Keep weight over the lead leg through the short double-jab reload.
+	var transfer_weight=maxf(snap,.65*carry) if repeat else snap
+	center.z-=.066*long_jab*transfer_weight
 	center.z+=load_up*.038
 	center.z-=.054*carry
 	center.x+=.043*side*carry
@@ -494,6 +502,7 @@ func animate(f,dt,_speed):
 		var rotate=smoothstep(.15,1.07,u)*(1-smoothstep(1.09,1.93,u))*cancel
 		twist=-.38+side*(rotate*(1.57 if rear else .79)-load_up*.25)
 	var lean=-.15-.16*level-.09*drive-.075*cover
+	lean-=.16*transfer_weight*long_jab
 	if leg:
 		twist=-.38+drive*(1.04 if rear else .16)
 		lean=-.15+chamber*(.47 if high else .31)
@@ -554,17 +563,19 @@ func animate(f,dt,_speed):
 		if leg and s==side:
 			kick_pos=ankle+legs[i][2].basis.y*.155
 		var shoulder=chest.transform*Vector3(.194*s,.488,0)
-		var fist=neck+Vector3(.145*s,(-.136 if i==0 else -.098)+.139*cover-.275*shell,-(.331 if i==0 else .213)+.061*cover)
-		fist.y+=.014*sin(f.breath+i)
+		# Range-finding lead at upper chest height, rear hand just below
+		# the jaw. Only a deliberate high block closes the centre lane.
+		var rest=Vector3(-.18,-.204,-.36) if i==0 else Vector3(.157,-.142,-.142)
+		rest.y+=.014*sin(f.breath+i)
+		var shield=Vector3(.078*s,.016,-.208 if i==0 else -.181)
+		var low_shield=Vector3(.136*s,-.30,-.24)
+		var fist=neck+rest.lerp(shield,cover).lerp(low_shield,shell)
 		fist+=Vector3(.047*s,-.22,.07)*stagger
-		# Start the hook at the chin. A body hook changes level with the
-		# trunk. Keep the opposite glove close while the elbow comes up.
-		fist.y+=(.072 if i==0 else .046)*(1.-maxf(cover,shell))
 		var pole=Vector3(s*.285,-1,.18)
 		var active=not leg and id>=0 and s==side
 		var hook_weight=0.
 		if active:
-			var y=1.216 if f.low else 1.536
+			var y=1.216 if f.low else (1.551 if id==0 else 1.536)
 			if hook:
 				# Sweep around the shoulder on a compact arc. Keep the elbow bent
 				# even on a whiff, with the glove travelling inward past the cheek.
@@ -583,12 +594,21 @@ func animate(f,dt,_speed):
 				var flare=smoothstep(.12,.68,u)*(1-smoothstep(1.05,1.77,u))*cancel
 				pole=pole.lerp(Vector3(s,.36 if not f.low else -.15,.03),flare)
 			else:
+				# Clear the resting hands before extending. Retract along the
+				# same lane until the elbow folds back into the stance.
+				if id==0 and not f.low:
+					var lift=smoothstep(.08,.51,u)*(1.-smoothstep(1.38,1.96,u))*cancel
+					fist.y=lerpf(fist.y,neck.y-.018,lift)
 				if repeat and carry>0 and f.stopped_at<0:
 					# Reload from the previous glove apex, even after a short contact.
 					var pump=1.-smoothstep(.48,.97,u)
 					fist=fist.lerp(Vector3(.075*s,y-.046,reload_z),pump)
 					snap=smoothstep(.47,1.,u)
-				fist=fist.lerp(Vector3(.012*s,y,-clampf(target_distance-.21,.56,1.28)),snap)
+				var line=.04 if id==0 and not f.low else .012
+				# Avoid hitting the IK extension limit halfway through a
+				# long jab. Reach the end of the arm as the shoulder turns.
+				var reach=clampf(target_distance-.21,.56,1.01+.095*smoothstep(.78,1.,u) if id==0 and not f.low else 1.28)
+				fist=fist.lerp(Vector3(line*s,y,-reach),snap)
 				if id==0 and f.phase==f.Phase.RECOVER and f.lead_extent<0 and not f.interrupt:
 					var tuck=smoothstep(f.release_time(),f.MOVES[id][1]-.015,f.elapsed)
 					fist.z=lerpf(minf(fist.z,f.lead_extent+.14),fist.z,tuck)
@@ -597,8 +617,8 @@ func animate(f,dt,_speed):
 			fist=fist.lerp(shoulder+Vector3(s*.125,-.24,-.257),arm_swing)
 			pole=pole.lerp(Vector3(s*.66,-.81,.25),arm_swing)
 		else:
-			fist.y+=.042*drive
-			fist.z+=.035*drive
+			# Bring the free hand back to the cheek during an attack.
+			fist=fist.lerp(neck+Vector3(.145*s,-.064,-.148),drive*(1.-cover))
 		if not active and carry>0:
 			fist.y+=.045*carry
 			fist.z+=.048*carry
@@ -616,7 +636,7 @@ func animate(f,dt,_speed):
 		var turn=s*1.12*(1.0-(snap*(.55 if hook else 1.0) if active else 0.0))
 		arms[i][2].quaternion=Quaternion(Vector3.UP,dir)*Quaternion(Vector3.UP,turn)
 		if active:
-			hand_pos=wrist+dir*.102
+			hand_pos=wrist+dir*f.glove_center(id)
 	if not outgoing.is_empty():
 		blend_link(dt)
 	elif not _pose_transition_from.is_empty() and _pose_transition_elapsed < _pose_transition_duration:
@@ -626,7 +646,7 @@ func animate(f,dt,_speed):
 			_pose_transition_from.clear()
 	if id>=0:
 		var limb=legs[f.limb_index(id)] if leg else arms[f.limb_index(id)]
-		striking_point=limb[2].transform*Vector3(0,.155 if leg else .102,0)
+		striking_point=limb[2].transform*Vector3(0,.155 if leg else f.glove_center(id),0)
 	_pose_state_initialized = true
 	_pose_attack_state = f.attack
 	_pose_guard_state = f.guard
