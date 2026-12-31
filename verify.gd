@@ -52,11 +52,18 @@ func run():
 		scene._physics_process(.016)
 		print(scene.banner)
 		scene._input(key)
+	# A rematch creates a fresh brain. Restore the test seed so the
+	# scripted KO setup cannot randomly become a timed block.
+	scene.brain.rng.seed = 123
 	scene.cpu.hp = 1
 	scene.cpu.position = scene.player.position+Vector3.RIGHT
 	scene.player.start(1)
 	for i in 17:
 		scene._physics_process(1.0/60)
+		if i==0 and scene.cpu.body.head.global_position.y<1.3:
+			push_error("Relocation left the rematch fighter anchored at the old corner")
+			quit(1)
+			return
 	print(scene.banner)
 	var ok=scene.ended and scene.cpu.hp<=0
 	for i in 150:

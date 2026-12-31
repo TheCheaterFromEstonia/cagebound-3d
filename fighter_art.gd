@@ -25,19 +25,15 @@ var cancelled := false
 var cancel_u := 0.0
 var last_u := 0.0
 var shell := 0.0
-var anchors := []
-var swing_leg := -1
-var last_step := -1
-var step_time := 0.0
-var step_duration := 0.0
-var step_from := Vector3.ZERO
-var last_root := Vector3.ZERO
+const Footwork=preload("res://footwork.gd")
+var gait=Footwork.new()
+var swing_leg: int:
+	get: return gait.swing
 const BALL=Vector3(0,.178,-.044)
 var kick_anchor:=Vector3.ZERO
 var kick_anchor_set:=false
-var foot_offsets := [Vector3.ZERO,Vector3.ZERO]
-const BASE_FEET = [Vector3(-.174,.044,-.218),Vector3(.174,.044,.208)]
-const TOE_YAW = [.07,-.53]
+const BASE_FEET=Footwork.BASE
+const TOE_YAW=Footwork.YAW
 var _pose_state_initialized := false
 var _pose_attack_state := -2
 var _pose_guard_state := false
@@ -96,12 +92,8 @@ func reset_motion():
 	_pose_state_initialized=false
 	_pose_transition_from.clear()
 	_pose_transition_elapsed=1.0
-	anchors.clear()
+	gait.reset()
 	kick_anchor_set=false
-	swing_leg=-1
-	last_step=-1
-	phase=0
-	foot_offsets=[Vector3.ZERO,Vector3.ZERO]
 	head_speed=Vector3.ZERO
 	head_spring=Vector3.ZERO
 	cancelled=false
@@ -117,8 +109,6 @@ func impact(direction,power):
 
 var legs := []
 var arms := []
-var phase := 0.0
-var lift := 0.0
 var cover := 0.0
 var kick_pos := Vector3.ZERO
 var hand_pos := Vector3.ZERO
@@ -305,67 +295,7 @@ func solve(nodes,a,goal,pole,l1,l2,is_leg=false):
 	max_error=maxf(max_error,maxf(absf(joint.distance_to(a)-l1),absf(joint.distance_to(end)-l2)))
 	return end
 
-func step_feet(f,dt,speed):
-	var stance=BASE_FEET.duplicate()
-	var feet=[]
-	var tips=[]
-	for i in 2:
-		tips.append(Basis(Vector3.UP,TOE_YAW[i])*Vector3.FORWARD*.178)
-		feet.append(f.to_global(stance[i]+tips[i]))
-	if anchors.is_empty() or dt==0:
-		anchors=feet.duplicate()
-		last_root=f.position
-		return stance
-	var travel=(f.position-last_root)/dt
-	last_root=f.position
-	if f.attack>=4 or (f.attack in [2,3] and f.hook_stride>0):
-		# Ease the trailing shuffle into the strike's authored setup step.
-		swing_leg=-1
-		last_step=-1
-		for i in 2:
-			foot_offsets[i]=foot_offsets[i].move_toward(Vector3.ZERO,dt*1.6)
-			stance[i]+=foot_offsets[i]
-			anchors[i]=feet[i]
-		return stance
-	if swing_leg<0:
-		var error0=feet[0].distance_to(anchors[0])
-		var error1=feet[1].distance_to(anchors[1])
-		# Anticipate one tick of travel so the trailing foot has time to
-		# lift before its reach limit, especially on the first step.
-		if maxf(error0,error1)+travel.length()*dt>.038:
-			swing_leg=0 if error0>error1 else 1
-			if absf(error0-error1)<.01:
-				swing_leg=0 if travel.dot(feet[0]-feet[1])>=0 else 1
-			# A foot that just landed ahead of the moving root can have
-			# the larger absolute error. Let the trailing leg catch up first.
-			if last_step>=0 and travel.dot(anchors[last_step]-feet[last_step])>0 and travel.dot(feet[1-last_step]-anchors[1-last_step])>0:
-				swing_leg=1-last_step
-			step_from=anchors[swing_leg]
-			step_duration=clampf(.165/(speed+.55),.08,.17)
-			step_time=0
-	if swing_leg>=0:
-		step_time+=dt
-		var t=minf(1,step_time/step_duration)
-		var lead=(travel*step_duration*.63).limit_length(.135)
-		var landing=feet[swing_leg]+lead
-		anchors[swing_leg]=step_from.lerp(landing,smoothstep(0,1,t))
-		anchors[swing_leg].y+=sin(t*PI)*.043
-		if t>=1:
-			last_step=swing_leg
-			swing_leg=-1
-	for i in 2:
-		# Maintain two tracks even when a lateral step reverses halfway through.
-		# Preserve the ball in world space while facing changes. The ankle
-		# follows the new toe heading rather than spinning the toe about it.
-		var local=f.to_local(anchors[i])-tips[i]
-		var sign_side=i*2-1
-		local.x=sign_side*clampf(sign_side*local.x,.102,.325)
-		local.z=sign_side*clampf(sign_side*local.z,.09,.364)
-		foot_offsets[i]=(local-stance[i]).limit_length(.18)
-		stance[i]+=foot_offsets[i]
-	return stance
-
-func animate(f,dt,speed):
+func animate(f,dt,_speed):
 	if f.interrupt or f.link_from<0 or dt<=0:
 		outgoing.clear()
 	if dt>0 and f.attack in [0,1,2,3]: last_pose=_capture_pose()
@@ -379,7 +309,7 @@ func animate(f,dt,speed):
 			(f.attack<4 and (f.guard != _pose_guard_state or f.low_guard != _pose_low_guard_state))):
 		# Kick recovery already ramps the hands via cover. Restarting a
 		# full-body blend there would also pull the supporting leg off line.
-		_blend_plants=f.attack<4 and _pose_attack_state<4
+		_blend_plants=_pose_attack_state<4
 		_pose_transition_from = _capture_pose()
 		_pose_transition_elapsed = 0.0
 		if f.interrupt and not _pose_interrupt_state:
@@ -390,8 +320,7 @@ func animate(f,dt,speed):
 			_pose_transition_duration = 0.065
 		else:
 			_pose_transition_duration = 0.085
-	phase += speed*dt*5.7
-	lift=move_toward(lift,minf(speed,1),dt*8)
+	var stance=gait.step(f,dt)
 	cover=move_toward(cover,1 if f.guard else 0,dt*11)
 	shell=move_toward(shell,1 if f.low_guard else 0,dt*10)
 	velocity+=(-160*recoil-19*velocity)*dt
@@ -442,7 +371,8 @@ func animate(f,dt,speed):
 	var side=1 if rear else -1
 	var breathing=sin(f.breath)
 	var stagger=smoothstep(0,.14,f.rock_duration-f.rocked)*smoothstep(0,.52,f.rocked)
-	var sway=sin(phase)*lift+stagger*sin(f.rocked*6.2)
+	var rock_sway=stagger*sin(f.rocked*6.2)
+	var sway=gait.weight+rock_sway
 	var carry=0.
 	var repeat=f.link_from==0 and id==0
 	if f.link_from>=0 and not cancelled:
@@ -451,9 +381,9 @@ func animate(f,dt,speed):
 			drive=maxf(drive,.43*carry)
 		else:
 			drive=maxf(drive,.29*carry)
-	var yaw=-.32+side*(drive*(1.63 if id>=5 else (.47 if not rear else .97))-load_up*.20)
+	var yaw=-.32+.068*gait.weight+side*(drive*(1.63 if id>=5 else (.47 if not rear else .97))-load_up*.20)
 	var level=drive if f.low and not leg else 0.0
-	var center=Vector3(.018*sway,.819+.005*breathing-.013*absf(sway)-level*.110,.002)
+	var center=gait.support_shift+Vector3(.018*rock_sway,.819+.005*breathing-.013*absf(sway)-level*.110,.002)
 	center.z-=drive*(.172 if hook else .14)
 	center.z+=load_up*.038
 	center.z-=.054*carry
@@ -463,6 +393,9 @@ func animate(f,dt,speed):
 		center.x-=side*.143*chamber
 		center.z-=(.182 if rear else .015)*chamber
 		center.y+=(.078 if high else .045)*chamber
+		var kicking=f.limb_index(id)
+		var push=(stance[kicking]-BASE_FEET[kicking]).slide(Vector3.UP)
+		center+=push.limit_length(.18)*.65*(1.-smoothstep(.18,.5,f.elapsed/f.MOVES[id][3]))
 	# The action contains four one-second sections. Advance monotonically
 	# even when a blocked limb is rewinding from its contact pose.
 	var layer_time=-1.
@@ -487,7 +420,6 @@ func animate(f,dt,speed):
 		yaw+=rotation_offset.y*.52
 	var tilt=.28*chamber if high else 0.0
 	var pelvis_basis=Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,tilt)
-	var stance=step_feet(f,dt,speed)
 	if not leg or dt<=0 or id!=_pose_attack_state:
 		kick_anchor_set=false
 	transform=Transform3D.IDENTITY
@@ -503,45 +435,52 @@ func animate(f,dt,speed):
 		var s=i*2-1
 		var plant=stance[i]
 		var lift_height=maxf(0,plant.y-BASE_FEET[i].y)
-		if hook and f.hook_stride>0:
-			# Lift the lead foot with the step and keep the rear foot planted until recovery.
-			var follow=smoothstep(.55,1.18,f.elapsed/f.MOVES[id][3])
-			if i==0:
-				lift_height+=.037*sin(PI*f.hook_progress)*cancel
-			else:
-				plant.z+=f.hook_stride*f.hook_progress*(1.0-follow)*cancel
-				lift_height+=.035*sin(PI*follow)*cancel
-		plant.y=BASE_FEET[i].y+lift_height
+		var heel=gait.roll[i]
 		if i==1 and not leg:
-			plant.y+=(.056 if rear else .026)*drive
+			heel=maxf(heel,(.056 if rear else .026)*drive)
+		plant.y=BASE_FEET[i].y+lift_height+heel
 		if leg and s!=side:
-			var step=smoothstep(.0,.37,u)*(1-smoothstep(1.68,2.28,u))*cancel
+			var step=smoothstep(.0,Footwork.TAKEOFF,u)*(1-smoothstep(1.68,2.28,u))*cancel
 			plant.z-=(.018 if rear else .145)*step
 			plant.x-=.042*step if rear else 0.
 			# Place the forefoot before hip rotation. Hold it in world space
 			# through impact, including facing updates during the recoil.
-			var tip=Basis(Vector3.UP,TOE_YAW[i])*Vector3.FORWARD*.178
-			if not kick_anchor_set and u>=.5 and dt>0:
+			var tip=gait.tips[i]
+			if not kick_anchor_set and u>=Footwork.TAKEOFF and dt>0:
 				kick_anchor=f.to_global(plant+tip)
 				kick_anchor_set=true
 			if kick_anchor_set:
-				var release=smoothstep(.62,1.,replant)
-				if missed_high: release=smoothstep(1.82,2.29,u)
-				plant=plant.lerp(f.to_local(kick_anchor)-tip,(1.-release)*cancel)
-			plant.y=BASE_FEET[i].y+.034*chamber
+				# Carry the real pivot back into locomotion instead of
+				# dragging it to the neutral ankle on the way down.
+				plant=plant.lerp(f.to_local(kick_anchor)-tip,cancel)
+				if f.elapsed>=.65*f.MOVES[id][3]:
+					gait.anchors[i]=f.to_global(plant+tip)
+			plant.y=BASE_FEET[i].y+lift_height+.034*chamber
 		if not leg or s!=side:
 			var heading=TOE_YAW[i]
 			if leg: heading+=(1.42 if high else (1.22 if rear else -.16))*chamber
 			elif rear and s==1: heading+=drive*.61
 			elif hook and s==-1: heading-=drive*.32
-			var height=plant.y-lift_height if not leg else plant.y
+			var height=plant.y-lift_height
 			var pitch=-PI*.5-asin(clampf(height/BALL.length(),0,1))+atan2(.044,.178)
 			var flat=Basis(Vector3.UP,TOE_YAW[i])*Basis(Vector3.RIGHT,-PI*.5)
 			var turned=Basis(Vector3.UP,heading)*Basis(Vector3.RIGHT,pitch)
 			plant+=(flat*BALL-turned*BALL).slide(Vector3.UP)
 			legs[i][2].basis=turned
 		stance[i]=plant
-		if not leg or s!=side:
+	# A retreating fighter cannot project the hips indefinitely beyond
+	# the planted leg. Shorten the lean before forcing a deep squat.
+	if id in [0,1,2,3] and gait.drive>.01:
+		for i in 2:
+			var socket=pelvis_basis*Vector3((i*2-1)*.098,0,0)
+			var offset=(center+socket-stance[i]).slide(Vector3.UP)
+			var vertical=.746-.11*level-stance[i].y
+			var radius=sqrt(maxf(0.,.829*.829-vertical*vertical))
+			center+=(offset.limit_length(radius)-offset)*smoothstep(0.,.3,gait.drive)
+	for i in 2:
+		var s=i*2-1
+		var plant=stance[i]
+		if not leg or s!=side or (u<Footwork.TAKEOFF and f.phase==f.Phase.LOAD):
 			var delta=center+pelvis_basis*Vector3(s*.098,0,0)-plant
 			# Preserve a soft knee even at the far end of a shuffle.
 			var reach=.840 if leg else .829
@@ -558,8 +497,8 @@ func animate(f,dt,speed):
 	if leg:
 		twist=-.38+drive*(1.04 if rear else .16)
 		lean=-.15+chamber*(.47 if high else .31)
-	twist-=side*link_carry*carry
-	chest.rotation=rotation_offset+Vector3(lean+recoil.x,twist+recoil.y,side*(.42 if high else .21)*chamber*int(leg)+.045*sway)
+	twist-=side*link_carry*carry+.052*gait.weight
+	chest.rotation=gait.lean+rotation_offset+Vector3(lean+recoil.x,twist+recoil.y,side*(.42 if high else .21)*chamber*int(leg)+.045*sway)
 	# Rotate around the upper neck, with the chin tucked and eyes on the opponent.
 	var neck=chest.transform*Vector3(0,.627,-.012)
 	head.rotation=Vector3(-.14-.14*cover,twist*.18,.04*sway)+head_spring
@@ -573,6 +512,7 @@ func animate(f,dt,speed):
 		var pitch=-PI*.5
 		var toe_follow=0.0
 		if leg and side==s:
+			var swing=chamber*smoothstep(Footwork.TAKEOFF,.47,f.elapsed/f.MOVES[id][3])
 			if rear:
 				# Swing the bent knee around first, then release the lower leg.
 				var turn=smoothstep(.52 if high else .46,1.09,u)*(1-smoothstep(1.12,1.76,u))
@@ -582,23 +522,23 @@ func animate(f,dt,speed):
 				# Lift outside the guard before turning across the head.
 				var rise=smoothstep(.25,.79,u) if high else smoothstep(.32,.90,u)
 				var height=lerpf(-.30,.642 if high else .26,rise*(1-smoothstep(1.16,1.73,u)))
-				foot=foot.lerp(hip+arc*radius+Vector3.UP*height,chamber)
+				foot=foot.lerp(hip+arc*radius+Vector3.UP*height,swing)
 				if high:
 					# Aim across the near cheek. The leg solver still enforces physical reach.
 					var target=f.aim+Vector3(.012,-.028,.065)
 					var track=smoothstep(.46,.93,u)*(1.0-smoothstep(1.09,1.61,u))*cancel
 					target.x+=.22*(1.0-smoothstep(.55,1.02,u))
 					foot=foot.lerp(target,track)
-				knee_pole=knee_pole.lerp(Vector3(-cos(angle),.62,-sin(angle)),chamber)
-				pivot=lerpf(pivot,-angle-.26,chamber)
-				pitch+=chamber*(-.22+.39*turn)
-				toe_follow=chamber
+				knee_pole=knee_pole.lerp(Vector3(-cos(angle),.62,-sin(angle)),swing)
+				pivot=lerpf(pivot,-angle-.26,swing)
+				pitch+=swing*(-.22+.39*turn)
+				toe_follow=swing
 			else:
 				var folded=hip+Vector3(-.03,-.21,-.35)
-				foot=foot.lerp(folded,chamber)
+				foot=foot.lerp(folded,swing)
 				var extend=smoothstep(.55,1,u)*(1-smoothstep(1.08,1.55,u))*cancel
 				foot=foot.lerp(Vector3(.01,1.115,-1.15),extend)
-				knee_pole=knee_pole.lerp(Vector3(-.04,.94,-1),chamber)
+				knee_pole=knee_pole.lerp(Vector3(-.04,.94,-1),swing)
 				pitch+=.92*extend
 				pivot*=1-extend
 		else:

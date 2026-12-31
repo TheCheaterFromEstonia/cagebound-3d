@@ -111,7 +111,6 @@ func corners():
 		f.body.velocity=Vector2.ZERO
 		f.body.recoil=Vector2.ZERO
 		f.body.cover=0
-		f.body.lift=0
 		f.reset_exchange()
 		f.rocked=0.
 		f.rock_duration=0.
