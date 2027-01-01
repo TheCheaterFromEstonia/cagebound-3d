@@ -106,6 +106,7 @@ func _load_variant_cache() -> void:
 		var players: Array[AudioStreamPlayer2D] = []
 		for i in range(PLAYER_POOL_SIZE):
 			var player := AudioStreamPlayer2D.new()
+			player.bus = "Effects"
 			player.name = "Ringside_%s_%d" % [category, i]
 			player.top_level = true
 			player.panning_strength = 1.0
@@ -125,12 +126,14 @@ func _load_crowd_bed() -> void:
 			stream.loop=true
 			takes.append(stream)
 	roar=AudioStreamPlayer.new()
+	roar.bus="Crowd"
 	add_child(roar)
 	if takes.size()<2:
 		push_warning("Arena ambience unavailable")
 		return
 	for i in 2:
 		var bed=AudioStreamPlayer.new()
+		bed.bus="Crowd"
 		add_child(bed)
 		beds.append(bed)
 	_start_bed(beds[0])

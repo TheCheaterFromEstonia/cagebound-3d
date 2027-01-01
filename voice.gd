@@ -13,6 +13,7 @@ func _ready() -> void:
 		return
 	_player = AudioStreamPlayer.new()
 	_player.name = "FightAnnouncer"
+	_player.bus = "Announcer"
 	add_child(_player)
 
 func _exit_tree() -> void:

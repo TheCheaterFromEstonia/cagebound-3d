@@ -41,7 +41,7 @@ func run():
 	check("crowd takes", arena.audio.takes.size()==4)
 	check("impact clips", not arena.audio._variants.get("punch",[]).is_empty())
 	await capture("boot")
-	tap(KEY_ENTER)
+	if arena.banner!="": tap(KEY_ENTER)
 	await wait_ticks(4)
 	check("start",arena.banner=="")
 	arena.brain.rng.seed=123

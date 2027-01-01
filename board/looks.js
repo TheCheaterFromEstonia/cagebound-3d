@@ -34,9 +34,17 @@ const data=[
   blue+'<div class="career-meta"><strong>Player</strong><div>1 – 0 – 0 &nbsp; / &nbsp; Bantamweight</div></div><div class="sheet"><div>Next fight <b>Leo Varga</b></div><div>Balance <b>$430</b></div><div>Conditioning <b>2 / 10</b></div><div>Shorts <b>Cobalt</b></div><div class="go" data-screen="1">View bout &nbsp; →</div></div>',
   '<div class="prefs"><div class="subnav"><b>Audio</b><span>Display</span><span>Controls</span></div><div class="sheet"><div>Master volume <meter min="0" max="100" value="90"></meter>90</div><div>Arena crowd <meter min="0" max="100" value="64"></meter>64</div><div>Strike effects <meter min="0" max="100" value="82"></meter>82</div><div>Announcer <meter min="0" max="100" value="70"></meter>70</div></div></div><div class="go" data-screen="0">Apply &nbsp; ↵</div>',
   '<div class="roll">'+crest+'<strong>Cagebound</strong><div>Game direction &nbsp; / &nbsp; Valter</div><div>Engine &nbsp; / &nbsp; Godot</div><div>Character tools &nbsp; / &nbsp; Blender</div></div>',
-  art('fight')+'<div class="stats">'+['Player','Varga'].map(n=>'<div><b>'+n+'</b><span></span><span></span></div>').join('')+'</div><div class="score"><em>Player</em><strong>0:42</strong><em>Varga</em><div>R1 &nbsp; / &nbsp; Bantamweight</div></div>'
+  art('fight')
 ]
-function preview(id,screen){
+function preview(id,screen,frames){
+  const stage=screen===5?'Broadcast scorebug':id===8?'Clubhouse · '+screens[screen]:null
+  const shot=stage && frames.find(f=>f.stage===stage)
+  if(shot){
+    const img=make('img','cb')
+    img.alt=stage+' · Godot capture'
+    img.src='/'+shot.id+'.png'
+    return img
+  }
   const node=document.createElement('div')
   node.className='cb m'+id+' p'+screen
   node.innerHTML='<div class="canvas">'+(screen===0?home[id]:screen===5?data[5]:
@@ -49,7 +57,7 @@ function make(tag,cls,text=''){
   node.textContent=text
   return node
 }
-export function mount(host,card,events,article,previous){
+export function mount(host,card,events,article,previous,frames){
   const options=card.options, last=events.at(-1)
   const lastIndex=options.findIndex(o=>o[0]===last?.option)
   const saved=last?.action==='Approve'?lastIndex:-1
@@ -66,7 +74,7 @@ export function mount(host,card,events,article,previous){
   article.className='looks'
   article.replaceChildren()
   const head=make('div','choose-title')
-  head.append(make('h2','', 'Choose a menu & UI style'),make('small','','10 concepts  /  Godot artwork  /  UI mockups'))
+  head.append(make('h2','', 'Choose a menu style'),make('small','','10 menu concepts  /  Independent fight HUD'))
   const list=make('div','look-list')
   list.setAttribute('aria-label','Menu and UI styles')
   const right=make('div','look-right'), viewer=make('div','viewer'), tabs=make('div','screen-tabs')
@@ -86,14 +94,14 @@ export function mount(host,card,events,article,previous){
   const status=make('div','style-status')
   status.setAttribute('role','status')
   if(last){
-    status.textContent=saved>=0?'✓ Saved for all six screens · '+last.option:
+    status.textContent=saved>=0?'✓ Saved for menus · '+last.option:
       (last.action==='Reject'?'Rejected':'Revision requested')+' · '+last.option
   }
   if(previous)note.value=previous.querySelector('textarea').value
   right.append(viewer,detail,desc,status,grid,note,actions,message)
   const split=make('div','look-split')
   split.append(list,right)
-  const help=make('div','help','Choose one style for all six screens. Browsing and pinning won’t change your answer. All ten styles stay available after approval.')
+  const help=make('div','help','Your choice covers the five menu screens. The fight HUD keeps its dark broadcast scorebug across every style.')
   article.append(head,help,split,dialog)
   host.replaceChildren(article)
   const buttons=options.map(([label],i)=>{
@@ -101,13 +109,13 @@ export function mount(host,card,events,article,previous){
     b.setAttribute('aria-label','Preview '+label)
     const cap=make('span','tile-cap')
     cap.append(make('small','',num(i)),make('b','',label))
-    const sample=preview(i,0)
+    const sample=preview(i,0,frames)
     sample.setAttribute('aria-hidden','true')
     if(i===saved){
       b.setAttribute('aria-label','Preview '+label+', saved style')
       sample.append(make('span','saved-tag','✓ Saved'))
     }
-    if(!i)cap.append(make('span','star','★'))
+    if(i===8)cap.append(make('span','star','★'))
     b.append(sample,cap)
     b.onclick=()=>choose(i)
     list.append(b)
@@ -145,13 +153,20 @@ export function mount(host,card,events,article,previous){
     updateApproval()
     pin.textContent=pinned===null?'Pin to compare':'Unpin'
     pin.setAttribute('aria-pressed',String(pinned!==null))
-    detail.replaceChildren(make('b','',fonts),make('small','',pick===0?'★ Astra’s pick':''))
-    desc.textContent=copy+(pick===0?' '+card.why:'')
-    const ids=pinned===null?[pick]:[pinned,pick]
+    detail.replaceChildren(make('b','',fonts),make('small','',pick===8?'★ In game':''))
+    desc.textContent=copy+(pick===8?' '+card.why:'')
+    const fight=screen===5
+    actions.hidden=note.hidden=message.hidden=pin.hidden=prev.hidden=next.hidden=fight
+    if(fight){
+      name.textContent='Fight HUD  /  Fixed'
+      detail.replaceChildren(make('b','','Dark broadcast scorebug'),make('small','','Godot render'))
+      desc.textContent='Shorts colors on the ends, a white clock and a gold round marker. The division stays below.'
+    }
+    const ids=fight||pinned===null?[pick]:[pinned,pick]
     stages.replaceChildren(...ids.map(i=>{
       const cell=make('div','stage-cell')
       if(ids.length===2)cell.append(make('small','',(i===pinned?'Pinned · ':'Selected · ')+options[i][0]))
-      cell.append(preview(i,screen))
+      cell.append(preview(i,screen,frames))
       return cell
     }))
   }

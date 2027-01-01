@@ -154,7 +154,8 @@ function formatAnswers(events){
   if(!latest.size)return ''
   const sections=['CAGEBOUND — Design decisions']
   for(const entry of latest.values()){
-    const lines=[entry.title,'- '+entry.action+' — '+entry.option]
+    const title=entry.card==='menu-style-1'?'Menu style only · keep the dark broadcast fight HUD':entry.title
+    const lines=[title,'- '+entry.action+' — '+entry.option]
     if(entry.note)lines.push('  '+entry.note.replaceAll('\n','\n  '))
     sections.push(lines.join('\n'))
   }
@@ -253,7 +254,7 @@ async function refresh(){
       if(!previous || +previous.dataset.version!==events.length || previous.dataset.card!==JSON.stringify(gallery)){
         const article=renderCard(gallery)
         article.dataset.card=JSON.stringify(gallery)
-        mount(host,gallery,events,article,previous)
+        mount(host,gallery,events,article,previous,current.frames)
       }
     }else $('showcase').replaceChildren()
     signature=key

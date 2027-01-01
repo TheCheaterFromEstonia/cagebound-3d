@@ -143,11 +143,6 @@ class Overlay extends Control:
 			result += "  " if character == " " else character + " "
 		return result.strip_edges()
 
-	func rank_square(x: float, y: float) -> void:
-		box(x, y, 19, 19, Color("171b23"))
-		draw_rect(Rect2(x, y, 19, 19), Color("a2aab8"), false, 1.0)
-		txt("U", x + 9.5, y + 14, 11, Color("d0d5de"), 0, true)
-
 	func opponent_short() -> String:
 		if not career_enabled or career == null:
 			return "VARGA"
@@ -195,29 +190,34 @@ class Overlay extends Control:
 			txt("POSTURE",edge+dir*148,101,11,GRAY,-dir)
 
 	func scoreboard():
-		# Flat two-tier broadcast scorebug: shorts colors, unranked squares,
-		# original CB mark, black-backed clock and round progress ticks.
-		box(365,638,550,35,Color("090b10e8"))
-		box(365,638,5,35,fighters[0].body.lower.shorts_material.albedo_color)
-		box(910,638,5,35,fighters[1].body.lower.shorts_material.albedo_color)
-		box(516,644,1,23,Color("bfc5d044"))
-		box(576,644,1,23,Color("bfc5d044"))
-		box(667,644,1,23,Color("bfc5d044"))
-		box(761,644,1,23,Color("bfc5d044"))
-		rank_square(379,646)
-		txt("PLAYER",451,662,17,PEARL,0,true,.17)
-		txt("CB",546,665,27,PEARL,0,true,.22)
-		box(580,642,82,27,Color("050609"))
-		txt("%d:%02d" % [seconds/60,seconds%60],621,661,20,PEARL,0,true,.12)
-		box(675,644,37,23,Color("c28b34"))
-		txt("R%d" % round_no,693.5,661,14,Color("16130d"),0,true)
-		for i in 3:
-			box(720+i*10,651,5,10,Color("e9b64d") if i<round_no else Color("655331"))
-		rank_square(778,646)
-		txt(opponent_short(),848,662,17,PEARL,0,true,.17)
-		box(430,675,420,18,Color("090b10e8"))
-		var strap: String = "BANTAMWEIGHT BOUT"
-		txt(spaced_label(strap),640,688,10,Color("c9ced7"))
+		# Deliberately independent of the menu theme. One marker per actual round.
+		var gold = Color("ffcb12")
+		var paper = Color("f9f9f9")
+		var strip = Color("0b0b0cf9")
+		box(358,634,564,42,strip)
+		box(358,634,564,1,Color("ffffff2a"))
+		for i in 2:
+			var kit = fighters[i].body.lower.shorts_material.albedo_color
+			box(366+i*538,639,10,32,kit)
+			txt("PLAYER" if i==0 else opponent_short(),445+i*390,663,20,paper,0,true,.14)
+		txt("CB",548,667,31,paper,0,true,.23)
+		txt("%d:%02d" % [seconds/60,seconds%60],618,666,31,paper)
+		var x = 678
+		for i in range(1,4):
+			if i==round_no:
+				var outline = PackedVector2Array()
+				for corner in [Vector2(9,0),Vector2(25,0),Vector2(34,9),Vector2(34,25),
+						Vector2(25,34),Vector2(9,34),Vector2(0,25),Vector2(0,9)]:
+					outline.append(Vector2(x,638)+corner)
+				draw_colored_polygon(outline,gold)
+				txt("R%d" % i,x+17,661,16,Color("101010"))
+				x+=40
+			else:
+				box(x,642,5,26,gold if i<round_no else Color("767678"))
+				x+=11
+		box(494,679,292,21,strip)
+		box(494,679,292,1,Color("ffffff32"))
+		txt(spaced_label("BANTAMWEIGHT BOUT"),640,694,12,paper)
 
 	func draw_controls() -> void:
 		if show_controls:
@@ -283,7 +283,7 @@ class Overlay extends Control:
 		elif intro:
 			txt("C   /   CAREER MODE      TAB   /   CONTROLS      F3   /   DEBUG",640,699,15,GRAY)
 		else:
-			txt("TAB    /    CONTROLS",640,699,15,GRAY)
+			txt("M    /    MENU        TAB    /    CONTROLS" if banner.begins_with("PAUSED") or action in ["REMATCH","CAREER"] else "TAB    /    CONTROLS",640,699,15,GRAY)
 
 	func draw_ko_result() -> void:
 		var panel := Rect2(380, 18, 520, 67)
@@ -294,7 +294,7 @@ class Overlay extends Control:
 		var parts: PackedStringArray = banner.split("\n")
 		var result_label: String = str(parts[0]).strip_edges().to_upper().replace("   /   ", "  /  ")
 		txt(result_label, 640, 49, 22, PEARL, 0, true, .10)
-		txt("ENTER  /  REMATCH       M  /  MENU", 640, 71, 11, GRAY, 0, true)
+		txt(("ENTER  /  CAREER" if career_enabled else "ENTER  /  REMATCH")+"       M  /  MENU", 640, 71, 11, GRAY, 0, true)
 
 	func top_fade():
 		draw_set_transform_matrix(Transform2D(Vector2.RIGHT,Vector2.UP,Vector2(0,173)))

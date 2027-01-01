@@ -51,11 +51,16 @@ func _ready():
 	if not hud or not venue or not camera or not player or not cpu or not audio or not fx or not voice:
 		push_error("Arena initialization failed. Check the first script error in the startup log.")
 		return
+	var from_menu = get_tree().has_meta("bout_mode")
+	if from_menu:
+		ranked = get_tree().get_meta("bout_mode") == "career"
+		get_tree().remove_meta("bout_mode")
 	add_child(audio)
 	add_child(voice)
 	add_child(fx)
 	add_child(venue)
-	voice.say("intro")
+	if not from_menu:
+		voice.say("intro")
 	add_child(camera)
 	camera.fov = 37
 	for f in [player,cpu]:
@@ -75,6 +80,8 @@ func _ready():
 	failure.queue_free()
 	set_process_input(true)
 	set_physics_process(true)
+	if from_menu:
+		begin_round()
 	if OS.get_environment("CAGEBOUND_PLAYTEST") == "1":
 		add_child(load("res://live_test.gd").new())
 
@@ -161,6 +168,17 @@ func debug_key(code):
 			step_once=true
 	return true
 
+func begin_round():
+	player.stamina_bonus = career.stamina_bonus() if ranked else 0
+	rival = hud.overlay.opponent_short()
+	audio.cue("bell")
+	voice.say("round_%d" % round_no)
+	corners()
+	angle = 0
+	banner = ""
+	frame(1)
+	camera.reset_physics_interpolation()
+
 func _input(e):
 	if not e.is_pressed() or e.is_echo():
 		return
@@ -181,7 +199,7 @@ func _input(e):
 				career.train()
 				return
 		if (e.keycode==KEY_M and (paused or ended)) or (e.keycode==KEY_ESCAPE and ended):
-			get_tree().reload_current_scene()
+			get_tree().change_scene_to_file("res://Menu.tscn")
 			return
 		if e.keycode == KEY_TAB:
 			hud.overlay.show_controls = not hud.overlay.show_controls
@@ -201,18 +219,10 @@ func _input(e):
 				ended = false
 				choose_kits()
 				if ranked:
-					banner = "HARBOR FIGHT LEAGUE\nENTER   /   START BOUT"
-					corners()
+					get_tree().set_meta("menu_page","career")
+					get_tree().change_scene_to_file("res://Menu.tscn")
 					return
-			player.stamina_bonus = career.stamina_bonus() if ranked else 0
-			rival = hud.overlay.opponent_short()
-			audio.cue("bell")
-			voice.say("round_%d" % round_no)
-			corners()
-			angle = 0
-			banner = ""
-			frame(1)
-			camera.reset_physics_interpolation()
+			begin_round()
 			return
 	if banner != "":
 		return

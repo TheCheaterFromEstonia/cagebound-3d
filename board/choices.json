@@ -1,8 +1,8 @@
 [
   {
     "id": "menu-style-1",
-    "area": "Menus · Typography · Fight HUD",
-    "title": "Which visual style should CAGEBOUND use for menus and fight UI?",
+    "area": "Menus · Typography",
+    "title": "Which visual style should CAGEBOUND use for the menus?",
     "options": [
       [
         "Main Event",
@@ -46,7 +46,7 @@
       ],
       [
         "Clubhouse",
-        "Rounded tiles give all four destinations a large target. The softer palette feels less aggressive.",
+        "Rounded tiles give all four destinations a large target. The black and red layout keeps the next opponent and record visible on the home screen.",
         "Trebuchet MS / Segoe UI"
       ],
       [
@@ -55,6 +55,6 @@
         "Cascadia Mono / Impact"
       ]
     ],
-    "why": "The broadcast lettering carries into the scorebug, and the red bar keeps the selected mode easy to spot."
+    "why": "The red Career tile gives more emphasis to progression."
   }
 ]

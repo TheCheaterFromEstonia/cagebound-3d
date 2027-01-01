@@ -21,7 +21,7 @@ TEMPLATE = Path(os.getenv("GODOT_WINDOWS_TEMPLATE", TEMPLATE)).resolve()
 
 # Only copy runtime data. Keep notes, private decisions, tests and raw takes out.
 FILES = """
-Arena.tscn arena.gd build_tag.gd canvas_mat.gd career.gd chain.gdshader
+Menu.tscn menu.gd game_settings.gd Arena.tscn arena.gd build_tag.gd canvas_mat.gd career.gd chain.gdshader
 combat_debug.gd crowd.gd facial_damage.gdshader fight_audio.gd fight_fx.gd
 fighter_art.gd fighter.gd footwork.gd fighter_fade.glb ground_game.gd ground_pose.gd
 hud.gd impact_debug.gd ko_fall.gd live_test.gd lower_body.gd lower_body.json
@@ -48,6 +48,12 @@ def build(output):
             if name.endswith(".glb"):
                 # Fighter meshes are decoded at runtime by GLTFDocument.
                 (stage / (name + ".import")).write_text('[remap]\nimporter="keep"\n')
+        # Only the three game renders used in the front end, never panel data.
+        (stage / "board").mkdir()
+        for art in ("blue", "red", "arena"):
+            name = f"board/art-{art}.webp"
+            shutil.copyfile(ROOT / name, stage / name)
+            Path(str(stage / name) + ".import").write_text('[remap]\nimporter="keep"\n')
         for folder in ("audio/ringside", "audio/voices"):
             for source in (ROOT / folder).rglob("*"):
                 if source.suffix.lower() not in (".wav", ".mp3"):
@@ -64,7 +70,7 @@ name="CAGEBOUND"
 platform="Windows Desktop"
 runnable=true
 export_filter="all_resources"
-include_filter="*.glb,*.wav,*.mp3,*.json"
+include_filter="*.glb,*.wav,*.mp3,*.json,*.webp"
 exclude_filter=""
 script_export_mode=2
 
