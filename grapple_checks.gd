@@ -152,6 +152,63 @@ func check_sprawls():
 			if clip<-.001: print("Sprawl ",hz," ",when," ",snappedf(clip,.001)," t ",float(tick)/hz)
 			check(g.state==g.STANDING and clip>=-.001,"Sprawl release %.3f m at %d Hz, input %.2f s"%[clip,hz,when])
 
+func position_at(pos,controller):
+	setup()
+	g.top=controller
+	g.stage=pos
+	g.heading=Basis.looking_at(g.fighter(arena,-controller).position.direction_to(g.fighter(arena,controller).position),Vector3.UP)
+	g.anchor=Vector3.ZERO
+	g.state=g.DOWN
+	g.save_pose(arena)
+	g.transition=1.
+	g.cpu_wait=20
+	g.POSE.down(arena,g)
+
+func check_routes():
+	var count=0
+	for pos in g.POSITIONS.size():
+		for controller in [1,-1]:
+			position_at(pos,controller)
+			var options=g.links(1)
+			for code in options:
+				position_at(pos,controller)
+				arena.cpu.energy=0
+				var spec=options[code]
+				key(code)
+				check(g.attempt==1 and arena.player.energy<100,"Start "+spec[0])
+				for k in 115:
+					g.step(arena,dt)
+					if g.state==g.STANDING or (g.state==g.DOWN and g.attempt==0 and g.moving<=0): break
+				var owner=-controller if spec.size()>3 else controller
+				check(g.top==owner and g.attempt==0 and g.moving<=0,"Ownership "+spec[0])
+				if spec[1]==g.EXIT: check(not g.active(),"Exit "+str(pos))
+				elif spec[1]==g.POST: check(g.raised==(controller==1),"Posture "+str(pos))
+				else: check(g.stage==spec[1],"Complete "+spec[0])
+				count+=1
+				position_at(pos,-controller)
+				g.start_move(arena,-1,code)
+				g.step(arena,.12)
+				key(code)
+				check(g.attempt==0 and g.stage==pos and g.top==-controller and arena.cpu.energy<100 and arena.player.energy<100,"Counter "+spec[0])
+	position_at(g.MOUNT,-1)
+	key(KEY_S)
+	check(g.attempt==0,"Pinned stand up")
+	arena.player.energy=2
+	key(KEY_A)
+	check(g.attempt==0,"Exhausted sweep")
+	position_at(g.HALF,1)
+	g.start_move(arena,-1,KEY_D)
+	key(KEY_A)
+	key(KEY_D)
+	check(g.attempt==-1 and g.denied,"Only one denial")
+	for pos in [g.TURTLE,g.BACK]:
+		for power in [true,false]:
+			position_at(pos,1)
+			g.punch(arena,1,power)
+			advance(42)
+			check(arena.cpu.hp<100,"Ride contact %d %s"%[pos,power])
+	print("Checked ",count," routes for completion and matching CPU denials.")
+
 func run():
 	physics_interpolation=false
 	arena=load("res://Arena.tscn").instantiate()
@@ -160,6 +217,7 @@ func run():
 	g=arena.ground
 	check_shots()
 	check_sprawls()
+	check_routes()
 	setup()
 	arena.brain.blitz_cooldown=0
 	advance(1)
@@ -181,8 +239,8 @@ func run():
 	g.shot_wait=0
 	advance(ceili(g.SHOT_POSE.FINISH/dt)+4)
 	check(g.state==g.DOWN and g.top==-1,"Bottom")
-	timed(KEY_Q)
-	advance(42)
+	key(KEY_S)
+	advance(85)
 	check(not g.active(),"Guard escape")
 	setup()
 	arena.cpu.energy=25
@@ -191,8 +249,9 @@ func run():
 	check(g.state==g.DOWN and g.top==1 and arena.player.energy<80,"Shoot")
 	for pos in 4:
 		if pos>0:
-			timed(KEY_T)
-			advance(23)
+			arena.cpu.energy=1
+			key(KEY_W)
+			advance(99)
 		g.cpu_wait=20
 		check(g.stage==pos,"Pass %d"%pos)
 		for f in [arena.cpu,arena.player]:

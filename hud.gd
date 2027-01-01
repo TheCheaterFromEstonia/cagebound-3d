@@ -212,18 +212,31 @@ class Overlay extends Control:
 			vitals(0)
 			vitals(1)
 			if ground and ground.active():
-				box(351,567,578,58,Color("090b10eb"))
-				txt(ground.prompt(),640,591,15,PEARL,0,true)
-				if ground.state==ground.DOWN or ground.show_sprawl_meter():
-					box(465,605,350,6,Color("535964"))
-					box(465+350*(ground.center-ground.width),605,700*ground.width,6,Color("34ce91"))
-					box(463+350*ground.cursor,601,4,14,PEARL)
+				var g=ground
+				var meter=g.sub!=0 or g.show_sprawl_meter()
+				var picking=g.state==g.DOWN and g.sub==0 and g.attempt==0 and g.moving<=0
+				box(314,551,652,70,Color("090b10df"))
+				txt(g.prompt(),640,574,18,Color("ffd384") if g.attempt==-1 else PEARL,0,true)
+				if picking:
+					txt(g.controls(),640,595,15,PEARL)
+					var strikes="LMB / RMB   STRIKE      " if g.top==1 or g.stage<4 else ""
+					txt(strikes+"SHIFT   COVER      MATCH DIRECTION TO DENY",640,613,12,GRAY)
+				elif meter:
+					box(465,596,350,7,Color("535964"))
+					box(465+350*(g.center-g.width),596,700*g.width,7,Color("34ce91"))
+					box(463+350*g.cursor,592,4,15,PEARL)
+				elif g.attempt!=0 or g.moving>0:
+					var portion=g.elapsed/g.window if g.attempt!=0 else g.transition
+					box(465,595,350,6,Color("535964"))
+					box(465,595,350*minf(1,portion),6,Color("ffd384") if g.attempt==-1 else PEARL)
+				else:
+					txt("SHIFT   COVER       LMB / RMB   STRIKE",640,603,13,GRAY)
 			elif blitz:
 				txt("BLITZ    /    CIRCLE OR COUNTER",640,611,16,Color("ffd384"),0,true)
 			elif show_controls:
 				draw_controls()
 			if ground and ground.notice_time>0:
-				txt(ground.notice,640,552,16,PEARL,0,true)
+				txt(ground.notice,640,538,16,PEARL,0,true)
 			return
 		logo(615,61,42)
 		var league_title = career.league().to_upper() if career_enabled and career != null else "H A R B O R    F I G H T    L E A G U E"

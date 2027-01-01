@@ -1,7 +1,184 @@
 extends RefCounted
 
 enum { STANDING, SHOT, DOWN, RISING }
-const POSITIONS=["CLOSED GUARD","HALF GUARD","SIDE CONTROL","MOUNT"]
+enum { GUARD, HALF, SIDE, MOUNT, TURTLE, BACK }
+const POSITIONS=["CLOSED GUARD","HALF GUARD","SIDE CONTROL","MOUNT","TURTLE","BACK CONTROL"]
+const EXIT=-1
+const POST=-2
+# Each link specifies the technique, destination, stamina cost and reversal.
+const TOP_LINKS=[
+	{KEY_W:["Open guard",HALF,10],KEY_A:["Stack pass",SIDE,17]},
+	{KEY_W:["Knee cut",SIDE,10],KEY_A:["Knee slide",MOUNT,16]},
+	{KEY_W:["Step over",MOUNT,11],KEY_A:["Take back",BACK,16]},
+	{KEY_W:["Take back",BACK,13],KEY_A:["Side control",SIDE,7]},
+	{KEY_W:["Take back",BACK,11],KEY_A:["Spin to side",SIDE,10]},
+	{KEY_W:["Roll to mount",MOUNT,13],KEY_A:["Follow to knees",TURTLE,8]}
+]
+const BOTTOM_LINKS=[
+	{KEY_W:["Hip bump",MOUNT,18,true],KEY_A:["Scissor sweep",MOUNT,15,true],KEY_D:["Break posture",POST,6]},
+	{KEY_W:["Knee shield",GUARD,9],KEY_A:["Underhook sweep",HALF,16,true],KEY_D:["Turn to knees",TURTLE,9]},
+	{KEY_W:["Hip escape",GUARD,13],KEY_A:["Turn to knees",TURTLE,9],KEY_D:["Recover half",HALF,9]},
+	{KEY_W:["Elbow escape",HALF,13],KEY_A:["Trap and roll",GUARD,19,true],KEY_D:["Turn to knees",TURTLE,10]},
+	{KEY_W:["Roll to guard",GUARD,10],KEY_A:["Sit-out reversal",SIDE,17,true],KEY_D:["Recover half",HALF,12]},
+	{KEY_W:["Strip hooks",TURTLE,11],KEY_A:["Turn into guard",GUARD,18,true],KEY_D:["Hip escape",HALF,16]}
+]
+const DIRECTIONS=[KEY_W,KEY_A,KEY_D,KEY_S]
+const LETTERS={KEY_W:"W",KEY_A:"A",KEY_D:"D",KEY_S:"S"}
+var attempt=0
+var direction=0
+var elapsed=0.
+var window=0.
+var technique=""
+var move_duration=.72
+var moving=0.
+var previous=0
+var reverse=false
+var edge=0.
+var raised=false
+var posture_amount=0.
+var deny_at=-1.
+var denied=false
+var last_cpu_key=0
+var last_player_key=0
+var idle=0.
+var initiative=0.
+var strike_queue=-1
+var next_hit=0.
+var last_striker=0
+var flinch_side=0
+
+func clear_actions():
+	attempt=0
+	moving=0.
+	edge=0.
+	technique=""
+	raised=false
+	posture_amount=0.
+	idle=0.
+	initiative=0.
+	last_cpu_key=0
+	previous=-1
+	last_player_key=0
+	strike_queue=-1
+	next_hit=0.
+	last_striker=0
+	flinch_side=0
+	reverse=false
+
+func links(side):
+	var result=(TOP_LINKS if side==top else BOTTOM_LINKS)[stage].duplicate()
+	if side==top and stage<=MOUNT:
+		result[KEY_D]=["Settle" if raised else "Posture up",POST,4]
+	if side==top or stage in [GUARD,HALF,TURTLE]:
+		result[KEY_S]=["Stand up",EXIT,4 if side==top else 13]
+	return result
+
+func start_move(a,side,key):
+	if state!=DOWN or attempt!=0 or moving>0 or sub!=0 or striker!=0: return
+	var options=links(side)
+	if not options.has(key):
+		if side==1 and key==KEY_S: show_note("CLEAR THE PIN FIRST")
+		return
+	var spec=options[key]
+	var f=fighter(a,side)
+	if f.energy<spec[2]:
+		if side==1: show_note("LOW STAMINA")
+		return
+	f.energy-=spec[2]
+	f.guard=false
+	attempt=side
+	direction=key
+	technique=spec[0]
+	elapsed=0.
+	idle=0.
+	denied=false
+	deny_at=-1.
+	var opponent=fighter(a,-side)
+	var advantage=clampf((f.energy-opponent.energy)*.004+initiative*side,-.26,.26)
+	window=.60-advantage*.48
+	if side==1:
+		var chance=.25-advantage+(.23 if last_player_key==key else 0.)
+		if key==KEY_S and top==1: chance=0.
+		if a.brain.rng.randf()<clampf(chance,0.,.78): deny_at=window*.64
+		last_player_key=key
+	else:
+		last_cpu_key=key
+	notice_time=0.
+
+func deny(a,side,key):
+	if attempt!=-side or denied: return
+	denied=true
+	var f=fighter(a,side)
+	if key!=direction or f.energy<7 or f.rocked>0:
+		if side==1: show_note("WRONG DIRECTION" if key!=direction else "CAN'T DENY")
+		return
+	f.energy-=7
+	edge=0.
+	attempt=0
+	cooldown=.16
+	cpu_wait=.95 if side==1 else .26
+	initiative=.25*side
+	show_note("DENIED  /  "+technique.to_upper() if side==1 else "COUNTERED  /  CHANGE DIRECTION")
+
+func commit_move(a):
+	var side=attempt
+	var spec=links(side)[direction]
+	attempt=0
+	edge=0.
+	cpu_wait=a.brain.rng.randf_range(.8,1.35)
+	initiative=0.
+	if spec[1]==EXIT:
+		show_note("BACK TO FEET")
+		rise(a)
+		return
+	if spec[1]==POST:
+		raised=side==top and not raised
+		initiative=side*.16
+		show_note("POSTURED UP" if raised else "LOW POSTURE")
+		return
+	save_pose(a)
+	previous=stage
+	stage=spec[1]
+	reverse=spec.size()>3 and spec[3]
+	if reverse:
+		top=-top
+		var base=fighter(a,-top)
+		heading=base.basis.orthonormalized()
+		anchor=(base.position-heading.z*.08).limit_length(2.94)
+	raised=false
+	move_duration=.99 if reverse else (.84 if stage in [MOUNT,BACK] else .74)
+	moving=move_duration
+	a.venue.crowd.react(.55 if reverse else .23)
+
+func choose_cpu(a):
+	var cpu=a.cpu
+	cpu_wait=a.brain.rng.randf_range(.88,1.58)
+	if cpu.energy<12: return
+	var roll=a.brain.rng.randf()
+	var on_top=top==-1
+	if can_submit(-1) and cpu.energy>=22 and roll<(.32 if stage==BACK else .16):
+		submit(-1)
+		return
+	if on_top and roll<(.69 if stage in [MOUNT,SIDE,BACK] or raised else .38):
+		punch(a,-1,cpu.energy>21 and (raised or a.player.hp<24 or roll>.28))
+		return
+	if not on_top and stage in [GUARD,HALF] and roll>.82:
+		punch(a,-1,false)
+		return
+	var choices=[]
+	var options=links(-1)
+	for key in DIRECTIONS:
+		if not options.has(key) or options[key][2]>cpu.energy: continue
+		var weight=2
+		if key==KEY_S: weight=1 if on_top else 6
+		if key==KEY_W: weight=4
+		if key==KEY_D and on_top: weight=0 if raised else 3
+		if key==last_cpu_key: weight=mini(weight,1)
+		if options[key][1]==previous: weight=mini(weight,1)
+		for j in weight: choices.append(key)
+	if not choices.is_empty():
+		start_move(a,-1,choices[a.brain.rng.randi_range(0,choices.size()-1)])
+
 const SHOT_POSE=preload("res://takedown.gd")
 const POSE=preload("res://ground_pose.gd")
 var state=STANDING
@@ -37,6 +214,7 @@ var stuffed=false
 var seated=false
 
 func reset():
+	clear_actions()
 	state=STANDING
 	winner=0
 	finish=""
@@ -80,6 +258,7 @@ func shoot(a,side):
 		return
 	save_pose(a)
 	top=side
+	clear_actions()
 	state=SHOT
 	seated=false
 	stage=0
@@ -101,7 +280,9 @@ func shoot(a,side):
 	shot_wait=randf_range(15,26)
 
 func rise(a):
+	clear_actions()
 	stuffed=state==SHOT
+	if not stuffed and stage in [BACK,TURTLE]: heading*=Basis(Vector3.UP,PI)
 	if stuffed: anchor=((a.player.position+a.cpu.position)*.5).limit_length(2.94)
 	save_pose(a)
 	rise_from=blend
@@ -136,25 +317,31 @@ func handle(a,key):
 				progress-=10*sub
 			check_sub(a)
 		return true
-	if striker!=0 or transition<1: return true
+	if attempt!=0:
+		if attempt==-1 and key in DIRECTIONS: deny(a,1,key)
+		return true
+	if moving>0: return true
+	if striker!=0:
+		if striker==1 and swing>.70 and key in [KEY_J,KEY_K]:
+			strike_queue=int(key==KEY_K)
+		return true
 	if key in [KEY_J,KEY_K]:
 		punch(a,1,key==KEY_K)
 	elif key==KEY_G and can_submit(1):
-		submit(1)
-	elif key in [KEY_T,KEY_Q,KEY_E]:
-		if stage==3 and top==1: return true
-		cooldown=.36
-		if timed and a.player.energy>=6:
-			a.player.energy-=6
-			pass_guard(a,1)
+		if a.player.energy<16:
+			show_note("LOW STAMINA")
 		else:
-			show_note("MISSED WINDOW" if not timed else "LOW STAMINA")
+			submit(1)
+	else:
+		var action={KEY_T:KEY_S if top==-1 and stage==GUARD else KEY_W,KEY_Q:KEY_A,KEY_E:KEY_D}.get(key,key)
+		start_move(a,1,action)
 	return true
 
 func can_submit(side):
-	return (side==top and stage>=1) or (side!=top and stage==0)
+	return (side==top and stage in [HALF,SIDE,MOUNT,BACK]) or (side!=top and stage==GUARD)
 
 func submit(side):
+	idle=0.
 	sub=side
 	progress=18 if sub==1 else 28
 	cooldown=.18
@@ -171,20 +358,17 @@ func check_sub(a):
 		show_note("SUBMISSION ESCAPED")
 		a.audio.cue("cheer",.5)
 
-func pass_guard(a,side):
-	if side!=top and stage==0:
-		show_note("BACK TO FEET")
-		rise(a)
-		return
-	save_pose(a)
-	stage=clampi(stage+(1 if side==top else -1),0,3)
-	center=.3 if center>.5 else .7
-	cpu_wait=1.5
-
 func punch(a,side,power):
 	var f=fighter(a,side)
 	var cost=(11 if power else 6)*f.STAMINA_SCALE
-	if f.energy<cost: return
+	if f.energy<cost:
+		if side==1: show_note("LOW STAMINA")
+		return
+	if side!=top and stage in [TURTLE,BACK]:
+		if side==1: show_note("FACE YOUR OPPONENT FIRST")
+		return
+	idle=0.
+	last_striker=side
 	f.energy-=cost
 	f.guard=false
 	if side==1: a.cpu.guard=a.cpu.rocked<=0 and a.brain.rng.randf()<.23
@@ -202,13 +386,15 @@ func resolve_punch(a):
 		a.audio.cue("swing",.45)
 		return
 	var covered=target.guard
-	var damage=source.DAMAGE_SCALE*(8.0 if heavy else 4.)*(1+stage*.18 if striker==top else .56)
+	var damage=source.DAMAGE_SCALE*(8.0 if heavy else 4.)*([.84,1.,1.12,1.26,.94,.9][stage]*(1.+.27*posture_amount) if striker==top else .56)
 	if covered:
 		damage*=.15
 	target.hp=maxf(0,target.hp-damage)
 	a.audio.cue("block" if covered else "punch",damage/10.)
 	if not covered:
 		flinch=.2
+		flinch_side=-striker
+		initiative=striker*.16
 		target.body.mark_face(target.body.head.to_local(knuckle).x,damage)
 	if target.hp<=0:
 		winner=striker
@@ -257,35 +443,54 @@ func step(a,dt):
 				f.pose(0,0)
 		return true
 	else:
-		transition=minf(1,transition+dt/.36)
-		a.player.guard=a.player.rocked<=0 and Input.is_key_pressed(KEY_SHIFT) and striker!=1 and sub==0
+		idle+=dt
+		flinch=maxf(0,flinch-dt)
+		initiative=move_toward(initiative,0.,dt*.08)
+		posture_amount=move_toward(posture_amount,float(raised),dt*3.6)
+		a.player.guard=a.player.rocked<=0 and Input.is_key_pressed(KEY_SHIFT) and striker!=1 and sub==0 and attempt!=1 and moving<=0
 		if striker==0: a.cpu.guard=false
 		cursor=pingpong(time*1.12,1.)
-		flinch=maxf(0,flinch-dt)
-		for f in [a.player,a.cpu]:
-			f.energy=minf(100,f.energy+dt*(3. if striker!=0 else 8.))
-		cpu_wait-=dt
-		if sub!=0:
+		for side in [1,-1]:
+			var f=fighter(a,side)
+			if side!=striker and side!=attempt and moving<=0 and sub==0:
+				f.energy=minf(100,f.energy+dt*(4. if f.guard else 8.))
+		if moving>0:
+			moving=maxf(0.,moving-dt)
+			transition=smoothstep(0.,1.,1.-moving/move_duration)
+			if moving<=0:
+				if reverse: show_note("REVERSAL")
+				reverse=false
+		elif attempt!=0:
+			elapsed+=dt
+			edge=sin(PI*clampf(elapsed/window,0.,1.))
+			if attempt==1 and deny_at>=0 and elapsed>=deny_at and not denied:
+				deny(a,-1,direction)
+			if attempt!=0 and elapsed>=window:
+				commit_move(a)
+				if state==RISING: return true
+		elif sub!=0:
 			progress+=dt*(-8 if sub==1 else 14)
 			check_sub(a)
 		elif striker!=0:
 			swing=minf(1.,swing+dt/(.65 if heavy else .45))
-		elif cpu_wait<=0 and transition>=1:
-			cpu_wait=a.brain.rng.randf_range(1.05,1.9)
-			var roll=a.brain.rng.randf()
-			if roll<.18 and can_submit(-1):
-				submit(-1)
-			elif roll<.52 and (top==1 or stage<3):
-				pass_guard(a,-1)
-				if state==RISING: return true
-			else:
-				punch(a,-1,roll>.75)
+		elif idle>9.:
+			show_note("REFEREE STAND-UP")
+			rise(a)
+			return true
+		else:
+			cpu_wait-=dt
+			if cpu_wait<=0: choose_cpu(a)
 	POSE.down(a,self)
 	if striker!=0:
 		if not hit and swing>=.5:
 			hit=true
 			resolve_punch(a)
-		if swing>=1: striker=0
+		if swing>=1:
+			striker=0
+			if strike_queue>=0:
+				var power=strike_queue==1
+				strike_queue=-1
+				punch(a,1,power)
 	return true
 
 func show_sprawl_meter():
@@ -295,6 +500,14 @@ func prompt():
 	if state==SHOT: return "T   SPRAWL IN GREEN" if show_sprawl_meter() else "TAKEDOWN"
 	if state==RISING: return "RETURNING TO STANCE"
 	if sub!=0: return ("FINISH" if sub==1 else "ESCAPE")+"   /   G IN GREEN   ·   %d%%"%int(progress)
-	var action="T  PASS" if top==1 else "T  ESCAPE"
-	if top==1 and stage==3: action="HOLD MOUNT"
-	return POSITIONS[stage]+("  ·  TOP     " if top==1 else "  ·  BOTTOM     ")+action+"     J / K  STRIKE     SHIFT  COVER"+("     G  SUB" if can_submit(1) else "")
+	if attempt==-1: return ("TOO LATE" if denied else LETTERS[direction]+"   DENY")+"   /   "+technique.to_upper()
+	if attempt==1 or moving>0: return technique.to_upper()
+	return POSITIONS[stage]+("   /   TOP" if top==1 else "   /   BOTTOM")+("   /   POSTURED" if raised else "")
+
+func controls():
+	var list=PackedStringArray()
+	var options=links(1)
+	for key in DIRECTIONS:
+		if options.has(key): list.append(LETTERS[key]+"  "+options[key][0])
+	if can_submit(1): list.append("G  Submit")
+	return "     ".join(list)
