@@ -1,6 +1,6 @@
 """Run blender -b models/Striker.blend --python-exit-code 1 -P models/athlete.py.
 Upper body in millimetres. Original bone parenting, scale and pivots are retained.
-The continuous lower-body skin is generated separately by tools/lower_body.mjs.
+The lower-body Blender skin is built separately in models/legs.py.
 """
 import bpy
 from pathlib import Path
@@ -13,14 +13,14 @@ assert rig.type == 'ARMATURE' and len(rig.data.bones) == 15
 # Longitudinal position, half width, depth. +Y in Blender faces -Z in Godot.
 profiles = {
     'torso': [(0,157,110),(75,159,108),(125,148,103),(175,144,99),
-              (230,151,104),(280,166,113),(335,192,122),(385,211,129),
-              (430,220,132),(475,226,119),(504,207,105),(536,152,90),
+              (230,151,104),(280,166,113),(335,192,122),(385,207,126),
+              (430,213,128),(475,216,116),(504,200,101),(536,152,90),
               (570,92,76),(595,72,70),(635,65,66),(680,60,62)],
-    'arm': [(-65,20,20),(-45,64,61),(0,91,86),(46,93,89),(86,84,81),
-            (126,73,71),(179,71,75),(213,65,69),(266,51,51),(308,45,46),
+    'arm': [(-61,17,17),(-44,52,49),(0,78,74),(46,78,76),(86,72,69),
+            (126,65,63),(179,65,68),(213,60,63),(266,51,51),(308,45,46),
             (342,29,30),(355,6,6)],
-    'forearm': [(-33,23,20),(0,46,46),(36,57,56),(77,60,59),
-                (123,54,49),(177,43,38),(234,34,32),(279,34,32)]
+    'forearm': [(-33,23,20),(0,46,46),(36,54,53),(77,56,55),
+                (123,50,47),(177,43,38),(234,34,32),(279,34,32)]
 }
 
 def bell(x, center, spread):
@@ -43,7 +43,7 @@ def contour(name, h, w, d, a):
     if name == 'torso':
         front,back = max(s,0),max(-s,0)
         # Paired pecs, lower fold and curved collarbone.
-        relief = 27*bell(u,89,82)*g(419+0.12*u,55)
+        relief = 22*bell(u,89,82)*g(419+0.12*u,55)
         relief -= 6*bell(u,80,87)*g(368+.0009*(u-75)**2,11)
         relief -= 5*bell(u,0,13)*g(421,62)
         relief += 5*g(497+.09*u,10)*bell(u,92,79)
@@ -62,11 +62,11 @@ def contour(name, h, w, d, a):
         # In the arm solver local +Z faces the inside of the elbow.
         flex,ext = max(-s,0),max(s,0)
         if name == 'arm':
-            y += 12*ext**2*g(151,79)-14*flex**2*g(185,58)
-            x *= 1+.08*g(60,47)-.046*g(127,23)+.045*g(205,46)
+            y += 9*ext**2*g(151,79)-10*flex**2*g(185,58)
+            x *= 1+.043*g(60,47)-.03*g(127,23)+.035*g(205,46)
             y += 5*g(304,24)
         else:
-            x *= 1+.072*g(94-24*s,55)
+            x *= 1+.05*g(94-24*s,55)
             y -= 6*flex*g(74,49)
     return x*.001,y*.001,h*.001
 
@@ -116,6 +116,6 @@ for name,rows in profiles.items():
         ob.select_set(True)
     print(name,len(verts),[o.parent_bone for o in targets])
 
-bpy.ops.wm.save_as_mainfile(filepath=str(root/'models/Athlete.blend'),copy=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(root/'models/StrikerLean.blend'),copy=True)
 bpy.ops.export_scene.gltf(filepath=str(root/'athlete.glb'),use_selection=True,use_active_scene=True,
                           export_vertex_color="ACTIVE",export_animations=False,export_yup=True)

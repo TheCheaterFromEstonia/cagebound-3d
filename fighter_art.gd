@@ -195,13 +195,17 @@ func load_shapes():
 		return false
 	loaded["head"]=face.meshes[0].mesh.get_mesh()
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://striker.json"))
-	var parts = ["arm","forearm","foot","tape","torso"]
+	var parts = ["arm","forearm","tape","torso"]
 	if not data is Dictionary or not data.has_all(parts):
 		push_error("Missing or incomplete striker.json")
 		return false
 	var garment = JSON.parse_string(FileAccess.get_file_as_string("res://lower_body.json"))
-	if not garment is Dictionary or not garment.has_all(["shorts","legs"]):
+	if not garment is Dictionary or not garment.has("shorts"):
 		push_error("Missing lower_body.json. Rebuild with node tools/lower_body.mjs.")
+		return false
+	garment["legs"]=preload("res://lower_body.gd").load_legs()
+	if garment.legs.is_empty():
+		push_error("Missing or incomplete legs.glb")
 		return false
 	loaded["lower"]=garment
 	var athlete=GLTFState.new()
@@ -226,12 +230,6 @@ func load_shapes():
 			var source = sculpt[id][pair[0]] if sculpt.has(id) else pair[1]
 			for p in source:
 				var point=Vector3(p[0],p[1],p[2])
-				if id=="foot" and pair[0]==Mesh.ARRAY_VERTEX:
-					# +Y is along the toes. Local Z becomes height in a flat plant.
-					var sole=clampf(-point.z/.020,0,1)
-					var pad=smoothstep(.067,.136,point.y)*(1-smoothstep(.178,.197,point.y))
-					var heel=1.0-smoothstep(-.029,.018,point.y)
-					point.z=lerpf(point.z,-.044,sole*sole*maxf(pad,heel))
 				if id=="torso" and pair[0]==Mesh.ARRAY_VERTEX:
 					# Keep the hidden abdominal ring inside the waistband during lean.
 					var width=lerpf(.78,1.0,smoothstep(0,.075,point.y))
@@ -300,8 +298,6 @@ func build(red):
 	var trunk_skin=skin.duplicate()
 	trunk_skin.vertex_color_use_as_albedo=true
 	torso=piece(chest,"torso",trunk_skin)
-	add_child(lower)
-	lower.build(shapes["lower"],skin,shorts)
 	for i in 2:
 		var arm = piece(self,"arm",skin)
 		var forearm = piece(self,"forearm",skin)
@@ -322,7 +318,11 @@ func build(red):
 		var calf = Node3D.new()
 		add_child(thigh)
 		add_child(calf)
-		legs.append([thigh,calf,piece(self,"foot",skin)])
+		var foot = Node3D.new()
+		add_child(foot)
+		legs.append([thigh,calf,foot])
+	add_child(lower)
+	lower.build(shapes["lower"],skin,shorts)
 	return true
 
 # Solve the hinge in the plane selected by its pole. A small bend avoids lockout.

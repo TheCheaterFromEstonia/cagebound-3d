@@ -14,6 +14,61 @@ var report := {}
 var bad_plants := 0
 var worst_tracking := 1.0
 
+var soles := [PackedVector3Array(),PackedVector3Array()]
+var low := INF
+var high := -INF
+
+func check_legs() -> bool:
+	var state := GLTFState.new()
+	var doc := GLTFDocument.new()
+	if doc.append_from_file("res://legs.glb",state)!=OK:
+		return false
+	var scene := doc.generate_scene(state)
+	if scene==null:
+		return false
+	var rigs := scene.find_children("*","Skeleton3D",true,false)
+	var valid: bool = rigs.size()==1 and rigs[0].get_bone_count()==6
+	var lower = fighter.body.lower
+	var legs = lower.get_node("legs")
+	if legs.mesh.get_surface_count()!=2 or legs.get_surface_override_material(0)==legs.get_surface_override_material(1):
+		valid = false
+	for surface in legs.mesh.get_surface_count():
+		valid = check_surface(legs,surface) and valid
+	scene.free()
+	print("Blender legs: ",valid," sole samples ",soles[0].size(),"/",soles[1].size())
+	return valid and not soles[0].is_empty() and not soles[1].is_empty()
+
+func check_surface(legs: MeshInstance3D,surface: int) -> bool:
+	var valid := true
+	var arrays = legs.mesh.surface_get_arrays(surface)
+	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	for i in positions.size():
+		var p := positions[i]
+		var side := int(p.x>0)
+		var total := 0.
+		for j in 4:
+			var k := i*4+j
+			if weights[k]<=0: continue
+			var index: int = legs.skin.get_bind_bone(joints[k])
+			if index%2!=side and index>=8: valid=false
+			if index<8 and int((index-4)/2)!=side: valid=false
+			total+=weights[k]
+		if absf(total-1.)>.001: valid=false
+		if p.y<-.889:
+			var bind := joints[i*4]
+			if weights[i*4]<.999 or legs.skin.get_bind_bone(bind)!=8+side: valid=false
+			soles[side].append(legs.skin.get_bind_pose(bind)*p)
+	return valid
+
+func sole_height(side: int) -> float:
+	var pose: Transform3D = fighter.body.lower.get_bone_pose(8+side)
+	var h := INF
+	for p in soles[side]:
+		h=minf(h,(pose*p).y)
+	return h
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -47,6 +102,9 @@ func _run() -> void:
 	fighter = load("res://fighter.gd").new()
 	root.add_child(fighter)
 	fighter.build(true)
+	if not check_legs():
+		quit(1)
+		return
 	fighter.body.animate(fighter, DT, 0.0)
 	var setup := _sample_pose()
 	previous_dirs = setup.directions
@@ -67,7 +125,8 @@ func _run() -> void:
 		print(_format_stats(attack_stats))
 	print("TOTAL frames=%d support_ankle_y=[%.3f, %.3f]m max_joint_error=%.3fm pole_inversions=%d" % [frame_index, report.get("support_min", 999.0), report.get("support_max", -999.0), report.get("joint_error", 0.0), report.get("inversions", 0)])
 	print("Planted knee tracking: minimum dot %.4f, invalid samples %d" % [worst_tracking,bad_plants])
-	quit(1 if bad_plants>0 or report.get("inversions",0)>0 or report.get("joint_error",0.0)>.0001 else 0)
+	print("Lowest sole vertex across both feet: ",low," to ",high," m")
+	quit(1 if low<-.002 or high>.003 or bad_plants>0 or report.get("inversions",0)>0 or report.get("joint_error",0.0)>.0001 else 0)
 
 func _new_stats() -> Dictionary:
 	return {
@@ -105,6 +164,11 @@ func _sample_frame(stats: Dictionary) -> void:
 			stats.joint_where = item.name
 		if item.error > float(report.get("joint_error", 0.0)):
 			report["joint_error"] = item.error
+	# The future support foot takes a setup step before the kick lifts.
+	# Check both rendered soles so the grounded foot can change during setup.
+	var grounded := minf(sole_height(0),sole_height(1))
+	low=minf(low,grounded)
+	high=maxf(high,grounded)
 	var support_indices: Array[int] = [0, 1]
 	if fighter.attack >= 4:
 		support_indices = [1 - fighter.limb_index(fighter.attack)]

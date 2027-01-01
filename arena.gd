@@ -66,7 +66,7 @@ func _ready():
 	for f in [player,cpu]:
 		add_child(f)
 		if not f.build(f == cpu):
-			label.text = "Check fighter_fade.glb, mma_glove.glb, striker.json and lower_body.json.\n" + label.text
+			label.text = "Check athlete.glb, legs.glb, fighter_fade.glb, mma_glove.glb, striker.json and lower_body.json.\n" + label.text
 			return
 	add_child(hud)
 	hud.overlay.ground=ground
