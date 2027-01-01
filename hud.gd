@@ -61,9 +61,14 @@ func set_career(career_data, enabled: bool) -> void:
 	career_enabled = enabled
 	overlay.career = career_data
 	overlay.career_enabled = enabled
+	# Lock the broadcaster mark to this bout, even if its result unlocks a new promotion.
+	var promotion = career_data.promotion() if enabled and career_data != null else Overlay.EXHIBITION
+	overlay.promotion_mark = promotion.mark
 	overlay.queue_redraw()
 
 class Overlay extends Control:
+	const EXHIBITION = preload("res://career.gd").EXHIBITION
+	var promotion_mark: String = EXHIBITION.mark
 	const RED = Color("ed2339")
 	const BLUE = Color("1f88ff")
 	const INK = Color("101115")
@@ -200,7 +205,7 @@ class Overlay extends Control:
 			var kit = fighters[i].body.lower.shorts_material.albedo_color
 			box(366+i*538,639,10,32,kit)
 			txt("PLAYER" if i==0 else opponent_short(),445+i*390,663,20,paper,0,true,.14)
-		txt("CB",548,667,31,paper,0,true,.23)
+		txt(promotion_mark,544,666,28,paper,0,true,.23)
 		txt("%d:%02d" % [seconds/60,seconds%60],618,666,31,paper)
 		var x = 678
 		for i in range(1,4):

@@ -13,10 +13,11 @@ const SAVE_PATH := "user://career.cfg"
 const TRAINING_COST := 50
 const MAX_CONDITIONING := 10
 const PROMOTIONS := [
-	{"name": "Harbor Fight League", "opponent": "Leo Varga", "wins": 0, "win_purse": 180, "loss_purse": 80, "draw_purse": 100},
-	{"name": "Northstar Combat", "opponent": "Marek Volkov", "wins": 2, "win_purse": 280, "loss_purse": 120, "draw_purse": 150},
-	{"name": "Apex Championship", "opponent": "Tomas Rook", "wins": 5, "win_purse": 450, "loss_purse": 180, "draw_purse": 225},
+	{"name": "Harbor Fight League", "mark": "HFL", "opponent": "Leo Varga", "wins": 0, "win_purse": 180, "loss_purse": 80, "draw_purse": 100},
+	{"name": "Northstar Combat", "mark": "NC", "opponent": "Marek Volkov", "wins": 2, "win_purse": 280, "loss_purse": 120, "draw_purse": 150},
+	{"name": "Apex Championship", "mark": "APEX", "opponent": "Tomas Rook", "wins": 5, "win_purse": 450, "loss_purse": 180, "draw_purse": 225},
 ]
+const EXHIBITION = PROMOTIONS[0]
 
 var wins := 0
 var losses := 0
@@ -44,8 +45,11 @@ func _promotion_index() -> int:
 func opponent_name() -> String:
 	return str(PROMOTIONS[_promotion_index()].opponent)
 
+func promotion() -> Dictionary:
+	return PROMOTIONS[_promotion_index()]
+
 func league() -> String:
-	return str(PROMOTIONS[_promotion_index()].name)
+	return str(promotion().name)
 
 func record_text() -> String:
 	return "%d-%d-%d | $%d purse" % [wins, losses, draws, total_purse]

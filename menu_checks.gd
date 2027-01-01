@@ -86,6 +86,7 @@ func run():
 	if visual:
 		check(arena.audio.roar.bus=="Crowd" and arena.audio._players_by_category["punch"][0].bus=="Effects" and arena.voice._player.bus=="Announcer","Live mix routing")
 	arena.set_physics_process(false)
+	check(arena.hud.overlay.promotion_mark=="HFL","Harbor exhibition")
 	for i in 3:
 		arena.round_no=i+1
 		arena.seconds=39
@@ -104,6 +105,21 @@ func run():
 	arena=current_scene
 	check(arena.ranked and arena.banner=="" and arena.hud.career_enabled,"Career live")
 	check(arena.player.body.lower.shorts_material.albedo_color.is_equal_approx(Color(arena.career.SHORTS[arena.career.shorts_index][1])),"Career kit")
+	# Simulate promotion thresholds without finishing a bout or writing the career save.
+	arena.set_physics_process(false)
+	var original_wins=arena.career.wins
+	for wins in [0,1,2,4,5]:
+		arena.career.wins=wins
+		arena.hud.set_career(arena.career,true)
+		var expected="HFL" if wins<2 else ("NC" if wins<5 else "APEX")
+		check(arena.hud.overlay.promotion_mark==expected,"Promotion at %d wins: %s"%[wins,expected])
+		if wins in [0,2,5]:
+			arena.frame(1)
+			await shot("promotion-"+expected)
+	arena.hud.set_career(arena.career,false)
+	check(arena.hud.overlay.promotion_mark=="HFL","Exhibition independent of career progress")
+	arena.career.wins=original_wins
+	arena.hud.set_career(arena.career,true)
 	arena.ended=true
 	arena.banner="DECISION\nENTER   /   REMATCH"
 	await tap(KEY_ENTER)

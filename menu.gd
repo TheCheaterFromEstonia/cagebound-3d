@@ -107,7 +107,11 @@ func button(parent,id,x,y,w,h,color,callback,caption="",size_px=20):
 		node.add_theme_color_override("font_"+state+"_color",WHITE)
 	node.add_theme_color_override("font_color",WHITE)
 	node.pressed.connect(callback)
-	node.mouse_entered.connect(func(): node.grab_focus())
+	# A stationary cursor over a new screen must not steal its default Enter action.
+	node.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and not event.relative.is_zero_approx():
+			node.grab_focus()
+	)
 	return add_at(parent,node,x,y,w,h)
 
 func arrow(parent,x,y):
@@ -180,7 +184,7 @@ func exhibition():
 	wash(stage,762,0,300,477,Color("1c1d2200"),Color("1c1d22"),true)
 	pic(stage,"blue",27,88,309,389)
 	pic(stage,"red",870,88,211,389)
-	text(stage,"Harbor Fight League",0,46,1152,48,WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
+	text(stage,career.EXHIBITION.name,0,46,1152,48,WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
 	text(stage,"Bantamweight    /    3 × 1 min",0,121,1152,20,WHITE,false,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(stage,260,203,632,86,Color("101115ed"),16)
 	text(stage,"Player",290,217,220,38,WHITE,true,HORIZONTAL_ALIGNMENT_RIGHT)
