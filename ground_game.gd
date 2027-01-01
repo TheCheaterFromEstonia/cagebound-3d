@@ -2,6 +2,7 @@ extends RefCounted
 
 enum { STANDING, SHOT, DOWN, RISING }
 const POSITIONS=["CLOSED GUARD","HALF GUARD","SIDE CONTROL","MOUNT"]
+const SHOT_POSE=preload("res://takedown.gd")
 const POSE=preload("res://ground_pose.gd")
 var state=STANDING
 var stage=0
@@ -32,6 +33,8 @@ var origins=[]
 var poses=[]
 var transition=0.
 var rise_from=0.
+var stuffed=false
+var seated=false
 
 func reset():
 	state=STANDING
@@ -78,10 +81,11 @@ func shoot(a,side):
 	save_pose(a)
 	top=side
 	state=SHOT
+	seated=false
 	stage=0
 	view_angle=a.angle
 	heading=Basis.looking_at(defender.position.direction_to(attacker.position),Vector3.UP)
-	anchor=((attacker.position+defender.position)*.5).limit_length(2.94)
+	anchor=(defender.position+heading.z*.19).limit_length(2.94)
 	attacker.energy-=24
 	a.brain.end_blitz()
 	for f in [attacker,defender]:
@@ -97,6 +101,8 @@ func shoot(a,side):
 	shot_wait=randf_range(15,26)
 
 func rise(a):
+	stuffed=state==SHOT
+	if stuffed: anchor=((a.player.position+a.cpu.position)*.5).limit_length(2.94)
 	save_pose(a)
 	rise_from=blend
 	state=RISING
@@ -112,7 +118,7 @@ func handle(a,key):
 	if cooldown>0 or state==RISING: return true
 	var timed=absf(cursor-center)<=width
 	if state==SHOT:
-		if top==-1 and key==KEY_T:
+		if show_sprawl_meter() and key==KEY_T:
 			if timed and a.player.energy>=8:
 				a.player.energy-=8
 				show_note("SPRAWL")
@@ -218,20 +224,27 @@ func step(a,dt):
 		if not active(): return false
 	time+=dt
 	if state==SHOT:
-		cursor=minf(1,time/.72)
-		blend=smoothstep(.04,1,cursor)
-		transition=blend
-		if top==1 and cursor>=.55 and cursor-dt/.72<.55 and a.cpu.energy>32 and a.brain.rng.randf()<.18:
-			show_note("SHOT DEFENDED")
-			rise(a)
-			return true
-		if cursor>=1:
+		var duration=SHOT_POSE.WINDOW
+		cursor=minf(1,time/duration)
+		blend=smoothstep(.22,SHOT_POSE.FINISH,time)
+		if not seated:
+			SHOT_POSE.entry(a,self,minf(time,SHOT_POSE.SEATED))
+			if top==1 and time>=.55*duration and time-dt<.55*duration and a.cpu.energy>32 and a.brain.rng.randf()<.18:
+				show_note("SHOT DEFENDED")
+				rise(a)
+				return true
+			if time<SHOT_POSE.SEATED: return true
+			save_pose(a)
+			seated=true
+			heading*=Basis(Vector3.UP,SHOT_POSE.TURN)
+			a.audio.cue("mat",.9)
+			a.venue.crowd.react(.45)
+		transition=smoothstep(SHOT_POSE.SEATED,SHOT_POSE.FINISH,time)
+		if time>=SHOT_POSE.FINISH:
 			state=DOWN
 			time=0.
 			width=.14
 			cpu_wait=1.65
-			a.audio.cue("mat",.9)
-			a.venue.crowd.react(.45)
 	elif state==RISING:
 		transition=smoothstep(0,.63,time)
 		blend=rise_from*(1.-transition)
@@ -275,8 +288,11 @@ func step(a,dt):
 		if swing>=1: striker=0
 	return true
 
+func show_sprawl_meter():
+	return state==SHOT and top==-1 and cursor<=center+width
+
 func prompt():
-	if state==SHOT: return "T   SPRAWL IN GREEN" if top==-1 else "TAKEDOWN"
+	if state==SHOT: return "T   SPRAWL IN GREEN" if show_sprawl_meter() else "TAKEDOWN"
 	if state==RISING: return "RETURNING TO STANCE"
 	if sub!=0: return ("FINISH" if sub==1 else "ESCAPE")+"   /   G IN GREEN   ·   %d%%"%int(progress)
 	var action="T  PASS" if top==1 else "T  ESCAPE"

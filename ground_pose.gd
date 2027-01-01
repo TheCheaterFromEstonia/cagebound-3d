@@ -1,4 +1,5 @@
 extends RefCounted
+const SHOT_POSE=preload("res://takedown.gd")
 
 # The bottom fighter's hips define a stable local frame for both bodies.
 static func down(a,g):
@@ -22,9 +23,9 @@ static func down(a,g):
 		if upper and g.striker!=0: lean=lerpf(lean,-1.27,sin(g.swing*PI))
 		b.chest.basis=Basis(Vector3.RIGHT,lean if upper else PI*.5+breath)
 		b.chest.position=b.hips.position+b.chest.basis.y*.035
-		b.head.position=b.chest.transform*Vector3(0,.66+breath,-.026)
 		var snap=g.flinch if g.fighter(a,g.striker)!=f else 0.
 		b.head.quaternion=(b.chest.basis*Basis(Vector3.RIGHT,(-.17 if upper else -.12)+snap*.6)*Basis(Vector3.UP,snap*1.35)).get_rotation_quaternion()
+		SHOT_POSE.attach_head(b)
 		for i in 2:
 			var s=i*2-1
 			var hip=b.hips.transform*Vector3(.098*s,0,0)
@@ -33,10 +34,15 @@ static func down(a,g):
 			if not upper:
 				ankle=Vector3(.24*s,.09,-.76)
 				if g.stage==0 or (g.stage==1 and i==1):
-					ankle=Vector3(.29*s,.47,-.5)
-				pole=Vector3(.68*s,1,.04)
+					ankle=Vector3(.056*s,.67+.023*s,-.578+.049*s) if g.stage==0 else Vector3(.29*s,.47,-.5)
+				pole=Vector3(s,.58,.04) if g.stage==0 else Vector3(.68*s,1,.04)
 			b.solve(b.legs[i],hip,ankle,pole,.442,.41,true)
-			b.legs[i][2].basis=Basis(Vector3.UP,PI)*Basis(Vector3.RIGHT,-1.5) if upper else Basis(Vector3.BACK,-.39*s)*Basis(Vector3.RIGHT,-.23)
+			if upper:
+				b.legs[i][2].basis=Basis(Vector3.RIGHT,-4.47)
+			elif g.stage==0:
+				b.legs[i][2].basis=Basis(Vector3.BACK,.72*s)*Basis(Vector3.RIGHT,-.32)
+			else:
+				b.legs[i][2].basis=Basis(Vector3.BACK,-.39*s)*Basis(Vector3.RIGHT,-.23)
 	for f in [bottom,top]:
 		var idx=int(f==a.cpu)
 		var upper=f==top
@@ -68,7 +74,8 @@ static func down(a,g):
 			if g.striker!=0 and g.fighter(a,g.striker)==f and i==int(g.heavy):
 				var aim=hand.position.direction_to(target)
 				hand.basis=Basis(Quaternion(hand.basis.y,aim))*hand.basis
-		if g.transition<1: b._blend_pose(g.poses[idx],g.transition)
+		if g.transition<1: b._blend_pose(g.poses[idx],g.transition,false)
+		SHOT_POSE.attach_head(b)
 		b.lower.follow(b)
 
 static func stand(a,g):
@@ -78,5 +85,7 @@ static func stand(a,g):
 		var goal=Transform3D(g.heading*Basis(Vector3.UP,PI if upper else 0.),g.anchor+g.heading.z*(-.72 if upper else .72))
 		f.transform=g.origins[idx].interpolate_with(goal,g.transition)
 		f.pose(0,0)
-		f.body._blend_pose(g.poses[idx],g.transition)
+		f.body._blend_pose(g.poses[idx],g.transition,false)
+		if g.stuffed: SHOT_POSE.sprawl(f.body,upper,g.time)
+		SHOT_POSE.attach_head(f.body)
 		f.body.lower.follow(f.body)

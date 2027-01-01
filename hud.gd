@@ -214,7 +214,7 @@ class Overlay extends Control:
 			if ground and ground.active():
 				box(351,567,578,58,Color("090b10eb"))
 				txt(ground.prompt(),640,591,15,PEARL,0,true)
-				if ground.state==ground.DOWN or (ground.state==ground.SHOT and ground.top==-1):
+				if ground.state==ground.DOWN or ground.show_sprawl_meter():
 					box(465,605,350,6,Color("535964"))
 					box(465+350*(ground.center-ground.width),605,700*ground.width,6,Color("34ce91"))
 					box(463+350*ground.cursor,601,4,14,PEARL)

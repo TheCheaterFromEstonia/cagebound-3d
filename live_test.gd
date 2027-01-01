@@ -91,6 +91,20 @@ func run():
 	await wait_ticks(4)
 	check("Shift + F head kick (attack %d)" % arena.player.attack,arena.player.attack==arena.Fighter.HEAD_KICK and not arena.player.guard)
 	key(KEY_SHIFT,false)
+	Input.flush_buffered_events()
+	arena.corners()
+	arena.cpu.position=arena.player.position+Vector3.RIGHT*1.3
+	arena.cpu.energy=12
+	arena.face_opponent(1)
+	tap(KEY_T)
+	await wait_ticks(28)
+	var g=arena.ground
+	check("double leg entry",g.state==g.SHOT and g.top==1 and arena.player.body.hips.position.y<.59)
+	await capture("penetration")
+	await wait_ticks(49)
+	var bottom=arena.cpu.body
+	check("ground guard",g.state==g.DOWN and bottom.head.position.y<.21 and bottom.chest.to_local(bottom.head.global_position).y>.68)
+	await capture("guard")
 	var file=FileAccess.open(output+"playtest.log",FileAccess.WRITE)
 	file.store_line("\n".join(checks))
 	file.close()
