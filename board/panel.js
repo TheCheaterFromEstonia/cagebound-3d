@@ -238,19 +238,24 @@ async function refresh(){
     }
     show(selected||frames[0])
     const approved=new Map(current.events.map(e=>[e.card,e.action==='Approve']))
-    current.cards=current.cards.filter(card=>!approved.get(card.id))
     const key=JSON.stringify([current.events,current.cards,current.copied])
     if(key===signature)return
+    // A style approval closes the question, but its comparison gallery stays available.
     const gallery=current.cards.find(c=>c.id==='menu-style-1')
+    current.cards=current.cards.filter(c=>!approved.get(c.id))
+    const total=current.cards.length
+    current.cards=current.cards.filter(c=>c!==gallery)
     if(gallery){
       const {mount}=await import('./looks.js')
       const host=$('showcase')
       const events=current.events.filter(e=>e.card===gallery.id)
-      if(!host.firstChild || +host.firstChild.dataset.version!==events.length)
-        mount(host,gallery,events,renderCard(gallery))
+      const previous=host.firstElementChild
+      if(!previous || +previous.dataset.version!==events.length || previous.dataset.card!==JSON.stringify(gallery)){
+        const article=renderCard(gallery)
+        article.dataset.card=JSON.stringify(gallery)
+        mount(host,gallery,events,article,previous)
+      }
     }else $('showcase').replaceChildren()
-    const total=current.cards.length
-    current.cards=current.cards.filter(c=>c!==gallery)
     signature=key
     showBatch()
     const history=current.events.slice().reverse()
@@ -276,7 +281,7 @@ async function refresh(){
     if(!current.cards.length){
       const empty=el('article','')
       if(gallery){
-        const link=el('a','Review the 10 menu and UI styles ↑')
+        const link=el('a',approved.get(gallery.id)?'View or change your saved style ↑':'Review the 10 menu and UI styles ↑')
         link.href='#showcase'
         empty.append(link)
       }else empty.append(el('h3','All caught up'),el('p','No decisions waiting. Your saved answers are in the decision log.'))

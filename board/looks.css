@@ -13,6 +13,9 @@ body:has(.looks) .report{font-size:13px;border-radius:12px;padding:8px 12px}
 .look-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .looks .tile{padding:0;min-width:0;border:2px solid var(--line);border-radius:10px;background:var(--field);overflow:hidden;text-align:left}
 .tile .cb{pointer-events:none}
+.saved-tag{position:absolute;top:5px;right:5px;padding:3px 7px;border-radius:6px;color:#0c3124;background:#87f1c8;font-size:11px;font-weight:800}
+.style-status:not(:empty){font-size:14px;font-weight:700;color:var(--positive);margin:8px 0}
+.looks .actions button:first-child:disabled{background:var(--field);color:var(--positive);cursor:default}
 .tile-cap{flex-wrap:nowrap;gap:6px;padding:8px 7px;font-size:clamp(12px,1vw,15px)}
 .tile-cap b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .star{margin-left:auto;color:var(--accent)}

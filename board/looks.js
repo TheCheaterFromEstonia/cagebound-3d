@@ -49,9 +49,13 @@ function make(tag,cls,text=''){
   node.textContent=text
   return node
 }
-export function mount(host,card,events,article){
+export function mount(host,card,events,article,previous){
   const options=card.options, last=events.at(-1)
-  let pick=Math.max(0,options.findIndex(o=>o[0]===last?.option)), screen=0, pinned=null
+  const lastIndex=options.findIndex(o=>o[0]===last?.option)
+  const saved=last?.action==='Approve'?lastIndex:-1
+  // Refresh binds a new revision to the form. Keep the same comparison on screen.
+  const view=previous?.view
+  let pick=view?.pick??Math.max(0,lastIndex), screen=view?.screen??0, pinned=view?.pinned??null
   const grid=article.querySelector('.options')
   const radios=[...grid.querySelectorAll('input')]
   const note=article.querySelector('textarea'), actions=article.querySelector('.actions')
@@ -79,10 +83,17 @@ export function mount(host,card,events,article){
   viewer.append(tabs,stages,toolbar)
   note.rows=2
   note.placeholder='Optional feedback · for a revision, tell Astra what you would change'
-  right.append(viewer,detail,desc,grid,note,actions,message)
+  const status=make('div','style-status')
+  status.setAttribute('role','status')
+  if(last){
+    status.textContent=saved>=0?'✓ Saved for all six screens · '+last.option:
+      (last.action==='Reject'?'Rejected':'Revision requested')+' · '+last.option
+  }
+  if(previous)note.value=previous.querySelector('textarea').value
+  right.append(viewer,detail,desc,status,grid,note,actions,message)
   const split=make('div','look-split')
   split.append(list,right)
-  const help=make('div','help','Preview a style, then approve your favorite. Pin one to compare it with another. Sample data only.')
+  const help=make('div','help','Choose one style for all six screens. Browsing and pinning won’t change your answer. All ten styles stay available after approval.')
   article.append(head,help,split,dialog)
   host.replaceChildren(article)
   const buttons=options.map(([label],i)=>{
@@ -92,6 +103,10 @@ export function mount(host,card,events,article){
     cap.append(make('small','',num(i)),make('b','',label))
     const sample=preview(i,0)
     sample.setAttribute('aria-hidden','true')
+    if(i===saved){
+      b.setAttribute('aria-label','Preview '+label+', saved style')
+      sample.append(make('span','saved-tag','✓ Saved'))
+    }
     if(!i)cap.append(make('span','star','★'))
     b.append(sample,cap)
     b.onclick=()=>choose(i)
@@ -110,7 +125,15 @@ export function mount(host,card,events,article){
     if(pick===pinned)pinned=null
     draw()
   }
+  function updateApproval(){
+    const same=pick===saved
+    approve.disabled=same&&!note.value.trim()
+    approve.textContent=same?(approve.disabled?'✓ Approved':'Update feedback'):
+      (saved>=0?'Switch to ':'Approve ')+options[pick][0]
+  }
+  note.oninput=updateApproval
   function draw(){
+    article.view={pick,screen,pinned}
     const [label,copy,fonts]=options[pick]
     radios[pick].checked=true
     buttons.forEach((b,i)=>{
@@ -119,10 +142,10 @@ export function mount(host,card,events,article){
     })
     tabButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===screen)))
     name.textContent=num(pick)+'  /  '+label
-    approve.textContent='Approve '+label
+    updateApproval()
     pin.textContent=pinned===null?'Pin to compare':'Unpin'
     pin.setAttribute('aria-pressed',String(pinned!==null))
-    detail.replaceChildren(make('b','',fonts),make('small','',pick===0?'★ Astra’s pick':last?last.action+' · '+last.option:''))
+    detail.replaceChildren(make('b','',fonts),make('small','',pick===0?'★ Astra’s pick':''))
     desc.textContent=copy+(pick===0?' '+card.why:'')
     const ids=pinned===null?[pick]:[pinned,pick]
     stages.replaceChildren(...ids.map(i=>{
