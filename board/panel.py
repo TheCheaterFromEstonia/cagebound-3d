@@ -205,7 +205,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(preview(route[1:-4]),200,'audio/wav')
         static={'/':('index.html','text/html; charset=utf-8'),'/sunny.css':('sunny.css','text/css'),
                 '/panel.js':('panel.js','text/javascript')}
-        if self.path in static:
+        static.update({'/looks.js':('looks.js','text/javascript; charset=utf-8'),
+                       '/looks.css':('looks.css','text/css; charset=utf-8')})
+        for asset in ('arena','blue','red','fight'):
+            static[f'/art-{asset}.webp']=(f'art-{asset}.webp','image/webp')
+        if self.path in static and (BASE/static[self.path][0]).is_file():
             name,mime=static[self.path]
             return self.reply((BASE/name).read_bytes(),200,mime)
         if re.fullmatch('/[a-f0-9]{64}.png',self.path):

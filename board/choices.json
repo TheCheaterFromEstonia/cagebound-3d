@@ -1,1 +1,60 @@
-[]
+[
+  {
+    "id": "menu-style-1",
+    "area": "Menus · Typography · Fight HUD",
+    "title": "Which visual style should CAGEBOUND use for menus and fight UI?",
+    "options": [
+      [
+        "Main Event",
+        "A red selection bar and a large fighter portrait make the next action obvious. The portrait leaves less room for stats.",
+        "Impact Italic / Bahnschrift"
+      ],
+      [
+        "Title Night",
+        "A gold crest frames a centered menu. The quieter serif type needs more room at small sizes.",
+        "Georgia / Segoe UI"
+      ],
+      [
+        "Weigh-In",
+        "A bright blue split layout keeps each option in a fixed row. The white background is bright in a dark room.",
+        "Arial Black / Arial"
+      ],
+      [
+        "Night Shift",
+        "Glowing octagons frame a face-off above a horizontal menu. Strong atmosphere, with a busier backdrop.",
+        "Bahnschrift / Cascadia Mono"
+      ],
+      [
+        "Fight Weekly",
+        "A paper fight poster puts the matchup first. The print texture makes small type less crisp.",
+        "Impact / Georgia"
+      ],
+      [
+        "Film Room",
+        "Numbered rows and a technical grid give stats room to breathe. The interface feels more like coaching software.",
+        "Consolas / Bahnschrift"
+      ],
+      [
+        "Arena Lights",
+        "A wide arena view and a slim top menu put the venue first. Secondary choices are smaller.",
+        "Segoe UI Light / Segoe UI"
+      ],
+      [
+        "Street Rules",
+        "A yellow slash and oversized tilted labels favor quick navigation. Long labels need careful fitting.",
+        "Arial Black Italic / Impact"
+      ],
+      [
+        "Clubhouse",
+        "Rounded tiles give all four destinations a large target. The softer palette feels less aggressive.",
+        "Trebuchet MS / Segoe UI"
+      ],
+      [
+        "Sunset Circuit",
+        "A striped sunset, stepped panels and monospaced labels recall arcade cabinets. The retro look is a bigger break from broadcast styling.",
+        "Cascadia Mono / Impact"
+      ]
+    ],
+    "why": "The broadcast lettering carries into the scorebug, and the red bar keeps the selected mode easy to spot."
+  }
+]

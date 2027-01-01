@@ -241,6 +241,16 @@ async function refresh(){
     current.cards=current.cards.filter(card=>!approved.get(card.id))
     const key=JSON.stringify([current.events,current.cards,current.copied])
     if(key===signature)return
+    const gallery=current.cards.find(c=>c.id==='menu-style-1')
+    if(gallery){
+      const {mount}=await import('./looks.js')
+      const host=$('showcase')
+      const events=current.events.filter(e=>e.card===gallery.id)
+      if(!host.firstChild || +host.firstChild.dataset.version!==events.length)
+        mount(host,gallery,events,renderCard(gallery))
+    }else $('showcase').replaceChildren()
+    const total=current.cards.length
+    current.cards=current.cards.filter(c=>c!==gallery)
     signature=key
     showBatch()
     const history=current.events.slice().reverse()
@@ -262,10 +272,14 @@ async function refresh(){
       $(c.id).dataset.card=JSON.stringify(c)
     })
     $('jump').hidden=current.cards.length===0
-    $('count').textContent='Design choices · '+current.cards.length+' open'
+    $('count').textContent='Design choices · '+total+' open'
     if(!current.cards.length){
       const empty=el('article','')
-      empty.append(el('h3','All caught up'),el('p','No decisions waiting. Your saved answers are in the decision log.'))
+      if(gallery){
+        const link=el('a','Review the 10 menu and UI styles ↑')
+        link.href='#showcase'
+        empty.append(link)
+      }else empty.append(el('h3','All caught up'),el('p','No decisions waiting. Your saved answers are in the decision log.'))
       $('cards').replaceChildren(empty)
     }
   }catch(e){$('error').textContent='Offline · launch Swarm Board.cmd to reconnect. Displayed data may be stale.'}
