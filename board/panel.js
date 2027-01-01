@@ -148,6 +148,69 @@ function renderCard(c){
   article.id=c.id
   return article
 }
+// The sheet holds five Godot scorebug crops from one 1920 × 1080 camera.
+function fontComparison(card,article,last,previous){
+  const grid=article.querySelector('.options')
+  const note=article.querySelector('textarea')
+  const actions=article.querySelector('.actions'), message=actions.nextElementSibling
+  const approve=actions.firstChild
+  const labels=[...grid.children]
+  const radios=labels.map(l=>l.querySelector('input'))
+  const saved=last?.action==='Approve'?last.option:null
+  const crop=i=>{
+    const clip=el('span','','font-crop sample-'+i)
+    const sheet=el('img','')
+    sheet.alt=''
+    sheet.src='/'+card.sheet+'.png'
+    clip.append(sheet)
+    return clip
+  }
+  const header=el('div','','font-header')
+  header.append(el('h2','Choose a scorebug font'),el('small','GODOT   /   72% BACKGROUND OPACITY'))
+  const status=el('div','','font-state')
+  status.setAttribute('role','status')
+  status.textContent=saved?'✓ Saved · '+saved:last?last.action+' · '+last.option:'Preview all five, then approve your favorite. The menu font stays separate.'
+  const body=el('div','','font-layout')
+  const preview=el('div','','font-preview'), detail=el('div','','font-detail')
+  const field=el('div','','font-field'), arena=el('img','')
+  arena.src='/art-fight.webp'
+  arena.alt='Harbor Fight League with a translucent dark scorebug'
+  const zoom=el('div','','font-zoom')
+  const title=el('b',''), weight=el('small','')
+  const caption=el('p','','font-copy')
+  detail.append(title,weight)
+  field.append(arena)
+  note.placeholder='Optional feedback on lettering or transparency'
+  if(previous)note.value=previous.querySelector('textarea').value
+  preview.append(field,zoom,detail,caption,note,actions,message)
+  const update=()=>{
+    const i=radios.findIndex(r=>r.checked)
+    const [name,desc,style]=card.options[i]
+    field.replaceChildren(arena,crop(i))
+    zoom.replaceChildren(crop(i))
+    title.textContent=name
+    weight.textContent=style+(i===1?'   ·   Astra’s pick':'')
+    caption.textContent=desc
+    approve.disabled=saved===name&&!note.value.trim()
+    approve.textContent=saved===name?(approve.disabled?'✓ Approved':'Update feedback'):(saved?'Switch to ':'Approve ')+name
+  }
+  grid.setAttribute('role','radiogroup')
+  grid.setAttribute('aria-label',card.title)
+  labels.forEach((label,i)=>{
+    const name=card.options[i][0]
+    const row=el('span','','font-row')
+    row.append(radios[i],el('b',name),el('small',name===saved?'✓ Saved':i===1?'Recommended':card.options[i][2]))
+    label.replaceChildren(row,crop(i))
+    radios[i].onchange=update
+  })
+  if(!last)radios[1].checked=true
+  note.oninput=update
+  article.className='font-picker'
+  body.append(grid,preview)
+  article.replaceChildren(header,status,body)
+  update()
+}
+
 function formatAnswers(events){
   const latest=new Map()
   for(const entry of events)latest.set(entry.card,entry)
@@ -243,9 +306,21 @@ async function refresh(){
     if(key===signature)return
     // A style approval closes the question, but its comparison gallery stays available.
     const gallery=current.cards.find(c=>c.id==='menu-style-1')
+    const fonts=current.cards.find(c=>c.id==='score-font-1')
     current.cards=current.cards.filter(c=>!approved.get(c.id))
     const total=current.cards.length
-    current.cards=current.cards.filter(c=>c!==gallery)
+    current.cards=current.cards.filter(c=>c!==gallery && c!==fonts)
+    const typeHost=$('type-choice')
+    if(fonts){
+      const events=current.events.filter(e=>e.card===fonts.id)
+      const prev=typeHost.firstElementChild
+      if(!prev || +prev.dataset.version!==events.length || prev.dataset.card!==JSON.stringify(fonts)){
+        const article=renderCard(fonts)
+        article.dataset.card=JSON.stringify(fonts)
+        fontComparison(fonts,article,events.at(-1),prev)
+        typeHost.replaceChildren(article)
+      }
+    }else typeHost.replaceChildren()
     if(gallery){
       const {mount}=await import('./looks.js')
       const host=$('showcase')
@@ -281,11 +356,16 @@ async function refresh(){
     $('count').textContent='Design choices · '+total+' open'
     if(!current.cards.length){
       const empty=el('article','')
+      if(fonts){
+        const link=el('a','Compare the five scorebug fonts ↑')
+        link.href='#type-choice'
+        empty.append(link)
+      }
       if(gallery){
         const link=el('a',approved.get(gallery.id)?'View or change your saved style ↑':'Review the 10 menu and UI styles ↑')
         link.href='#showcase'
-        empty.append(link)
-      }else empty.append(el('h3','All caught up'),el('p','No decisions waiting. Your saved answers are in the decision log.'))
+        empty.append(el('p',''),link)
+      }else if(!fonts)empty.append(el('h3','All caught up'),el('p','No decisions waiting. Your saved answers are in the decision log.'))
       $('cards').replaceChildren(empty)
     }
   }catch(e){$('error').textContent='Offline · launch Swarm Board.cmd to reconnect. Displayed data may be stale.'}

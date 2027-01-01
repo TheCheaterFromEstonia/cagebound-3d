@@ -152,3 +152,43 @@ audio{display:block;width:100%;height:42px;margin:9px 0 14px}
 .proof .score-1 strong{font-size:14px}
 .proof .score-1 strong span{font-size:11px}
 @media(max-width:900px){#log{max-height:160px}#feed{max-height:46vh}}
+
+/* Five snapshots from the same scorebug camera. */
+.font-picker{padding:clamp(12px,1.3vw,20px)}
+.font-header,.font-detail,.font-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.font-detail,.font-header{justify-content:space-between}
+.font-header h2{margin:0;font-size:clamp(20px,1.7vw,27px)}
+.font-header small{letter-spacing:.08em}
+.font-state{margin:6px 0 16px;font-size:14px;color:var(--muted)}
+.font-layout{display:grid;grid-template-columns: minmax(0,42%) minmax(0,1fr);gap:clamp(15px,2vw,28px);align-items:start}
+.font-picker .options{grid-template-columns:1fr;gap:9px;display:grid}
+.font-picker label{display:block;background:var(--field);padding:9px 12px}
+.font-picker label:has(:checked){background:var(--lilac);border-color:var(--accent)}
+.font-row{margin-bottom:7px;line-height:1.25}
+.font-row input{margin:0;accent-color:var(--accent)}
+.font-row small{margin-left:auto}
+.font-crop,.font-field{position:relative;display:block;width:100%;overflow:hidden;border-radius:6px;aspect-ratio:900/135}
+.font-crop img,.font-field>img{display:block;width:100%;height:auto;max-width:none;pointer-events:none}
+.font-crop img{position:absolute;inset:0 auto auto 0}
+.sample-1 img{transform:translateY(-20%)}
+.sample-2 img{transform:translateY(-40%)}
+.sample-3 img{transform:translateY(-60%)}
+.sample-4 img{transform:translateY(-80%)}
+.font-field{aspect-ratio:16/9;border-radius:12px}
+.font-field .font-crop{position:absolute;top:86.666667%;left:26.5625%;width:46.875%;border-radius:0}
+.font-zoom{margin:12px 0}
+.font-detail{font-size:18px}
+.font-detail small{color:var(--positive);font-size:13px}
+.font-copy{font-size:14px;margin:6px 0 12px;color:var(--muted)}
+.font-picker textarea{font-size:14px;min-height:48px}
+.font-picker .actions button{font-size:14px}
+.font-picker .actions button:first-child{background:var(--accent);color:var(--on-accent)}
+.font-picker .actions button:disabled{opacity:.68}
+.font-picker .actions+small{color:var(--error)}
+@media(max-width:850px){
+  .font-layout{display:flex;flex-direction:column}
+  .font-layout>*{width:100%}
+  .font-picker .options{display:flex;overflow-x:auto;padding:5px 3px 10px}
+  .font-picker label{flex:0 0 min(82vw,330px)}
+  .font-row small{font-size:11px}
+}

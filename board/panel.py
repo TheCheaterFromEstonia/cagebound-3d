@@ -214,6 +214,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply((BASE/name).read_bytes(),200,mime)
         if re.fullmatch('/[a-f0-9]{64}.png',self.path):
             p=DATA/self.path[1:]
+            if not p.exists(): p=BASE/'previews'/self.path[1:]
             if p.exists():return self.reply(p.read_bytes(),200,'image/png')
         return self.reply({},404)
     def do_POST(self):
