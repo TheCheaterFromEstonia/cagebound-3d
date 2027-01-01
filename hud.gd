@@ -2,6 +2,7 @@ extends CanvasLayer
 
 var haze := ColorRect.new()
 var overlay := Overlay.new()
+var scorebug := preload("res://scorebug.gd").new()
 var build_tag = preload("res://build_tag.gd").new()
 var career = null
 var career_enabled := false
@@ -19,6 +20,8 @@ func _ready():
 	add_child(haze)
 	haze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(overlay)
+	overlay.add_child(scorebug)
+	scorebug.hide()
 	add_child(build_tag)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -29,8 +32,10 @@ func refresh(player,cpu,round_no,seconds,message,banner):
 		var fade=smoothstep(0,.12,player.rock_duration-player.rocked)*smoothstep(0,.6,player.rocked)
 		haze.material.set_shader_parameter("amount",fade)
 	overlay.fighters=[player,cpu]
-	overlay.round_no=round_no
-	overlay.seconds=ceili(seconds)
+	scorebug.visible = banner.is_empty()
+	if scorebug.visible:
+		scorebug.sync(overlay.promotion_mark,overlay.opponent_short(),round_no,ceili(seconds),
+			player.body.lower.shorts_material.albedo_color,cpu.body.lower.shorts_material.albedo_color)
 	overlay.message=message
 	overlay.banner=banner
 	build_tag.visible = banner.is_empty()
@@ -41,6 +46,8 @@ func refresh(player,cpu,round_no,seconds,message,banner):
 
 func _process(dt: float) -> void:
 	overlay.step(dt)
+	if scorebug.visible:
+		scorebug.advance(dt)
 
 func set_career(career_data, enabled: bool) -> void:
 	if career_data != null and enabled and _career_cash >= 0 and enabled == _career_was_enabled and career_data.record_text() == _career_record:
@@ -77,8 +84,6 @@ class Overlay extends Control:
 	var title = SystemFont.new()
 	var text_font = SystemFont.new()
 	var fighters=[]
-	var round_no = 1
-	var seconds = 60
 	var message = ""
 	var banner = ""
 	var ground
@@ -141,13 +146,6 @@ class Overlay extends Control:
 				hp_tail[side] = hp_target[side]
 		queue_redraw()
 
-	func spaced_label(value: String) -> String:
-		var result := ""
-		for i in value.length():
-			var character := value.substr(i, 1)
-			result += "  " if character == " " else character + " "
-		return result.strip_edges()
-
 	func opponent_short() -> String:
 		if not career_enabled or career == null:
 			return "VARGA"
@@ -194,36 +192,6 @@ class Overlay extends Control:
 		elif f.posture<95:
 			txt("POSTURE",edge+dir*148,101,11,GRAY,-dir)
 
-	func scoreboard():
-		# Deliberately independent of the menu theme. One marker per actual round.
-		var gold = Color("ffcb12")
-		var paper = Color("f9f9f9")
-		var strip = Color("0b0b0cf9")
-		box(358,634,564,42,strip)
-		box(358,634,564,1,Color("ffffff2a"))
-		for i in 2:
-			var kit = fighters[i].body.lower.shorts_material.albedo_color
-			box(366+i*538,639,10,32,kit)
-			txt("PLAYER" if i==0 else opponent_short(),445+i*390,663,20,paper,0,true,.14)
-		txt(promotion_mark,544,666,28,paper,0,true,.23)
-		txt("%d:%02d" % [seconds/60,seconds%60],618,666,31,paper)
-		var x = 678
-		for i in range(1,4):
-			if i==round_no:
-				var outline = PackedVector2Array()
-				for corner in [Vector2(9,0),Vector2(25,0),Vector2(34,9),Vector2(34,25),
-						Vector2(25,34),Vector2(9,34),Vector2(0,25),Vector2(0,9)]:
-					outline.append(Vector2(x,638)+corner)
-				draw_colored_polygon(outline,gold)
-				txt("R%d" % i,x+17,661,16,Color("101010"))
-				x+=40
-			else:
-				box(x,642,5,26,gold if i<round_no else Color("767678"))
-				x+=11
-		box(494,679,292,21,strip)
-		box(494,679,292,1,Color("ffffff32"))
-		txt(spaced_label("BANTAMWEIGHT BOUT"),640,694,12,paper)
-
 	func draw_controls() -> void:
 		if show_controls:
 			txt("WASD MOVE   SPACE + STRIKE / BODY   SHIFT GUARD   SHIFT + SPACE / BODY GUARD   LMB JAB   RMB CROSS   Q/E HOOKS   R/F KICKS   SHIFT + F HEAD KICK   T SHOOT / SPRAWL",640,713,13,GRAY)
@@ -243,9 +211,8 @@ class Overlay extends Control:
 		if banner=="":
 			vitals(0)
 			vitals(1)
-			scoreboard()
 			if ground and ground.active():
-				box(351,567,578,61,Color("090b10eb"))
+				box(351,567,578,58,Color("090b10eb"))
 				txt(ground.prompt(),640,591,15,PEARL,0,true)
 				if ground.state==ground.DOWN or (ground.state==ground.SHOT and ground.top==-1):
 					box(465,605,350,6,Color("535964"))

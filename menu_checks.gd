@@ -1,6 +1,7 @@
 extends SceneTree
 
 var failed = false
+var capture_size := Vector2i.ZERO
 var visual = DisplayServer.get_name()!="headless"
 
 func _initialize():
@@ -35,6 +36,11 @@ func shot(label):
 	if not visual: return
 	await RenderingServer.frame_post_draw
 	var pic=root.get_texture().get_image()
+	if capture_size == Vector2i.ZERO:
+		capture_size = pic.get_size()
+		print("Capture size ",capture_size)
+	if capture_size != pic.get_size():
+		check(false,"Unexpected resolution change at "+label)
 	check(pic.save_png("res://dist/"+label+".png")==OK,label)
 
 func run():
@@ -87,6 +93,18 @@ func run():
 		check(arena.audio.roar.bus=="Crowd" and arena.audio._players_by_category["punch"][0].bus=="Effects" and arena.voice._player.bus=="Announcer","Live mix routing")
 	arena.set_physics_process(false)
 	check(arena.hud.overlay.promotion_mark=="HFL","Harbor exhibition")
+	arena.hud.set_process(false)
+	var bug = arena.hud.scorebug
+	check(bug.face.get_font_name()=="Chakra Petch","Broadcast typeface")
+	arena.begin_round()
+	bug.advance(.23)
+	check(bug.wings[0].position.x==192 and bug.wings[1].position.x==-192,"Names start clipped")
+	await shot("score-center")
+	bug.advance(.13)
+	check(bug.wings[0].position.x>0 and bug.wings[0].position.x<192 and bug.wings[1].position.x==-bug.wings[0].position.x,"Names slide out together")
+	await shot("score-enter")
+	bug.advance(.60)
+	check(bug.wings[0].position.x==0 and bug.wings[1].position.x==0,"Names settled")
 	for i in 3:
 		arena.round_no=i+1
 		arena.seconds=39
@@ -94,6 +112,12 @@ func run():
 		await shot("score"+str(i+1))
 	await tap(KEY_ESCAPE)
 	check(arena.paused,"Pause")
+	arena.frame(1)
+	check(not bug.visible,"Scorebug hidden on pause")
+	await tap(KEY_ESCAPE)
+	arena.frame(1)
+	check(bug.visible and bug.elapsed==bug.DURATION,"Resume without replay")
+	await tap(KEY_ESCAPE)
 	await tap(KEY_M)
 	for i in 3: await process_frame
 	menu=current_scene
@@ -107,6 +131,7 @@ func run():
 	check(arena.player.body.lower.shorts_material.albedo_color.is_equal_approx(Color(arena.career.SHORTS[arena.career.shorts_index][1])),"Career kit")
 	# Simulate promotion thresholds without finishing a bout or writing the career save.
 	arena.set_physics_process(false)
+	arena.hud.scorebug.advance(1.)
 	var original_wins=arena.career.wins
 	for wins in [0,1,2,4,5]:
 		arena.career.wins=wins

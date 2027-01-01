@@ -169,6 +169,7 @@ func debug_key(code):
 	return true
 
 func begin_round():
+	hud.scorebug.enter()
 	player.stamina_bonus = career.stamina_bonus() if ranked else 0
 	rival = hud.overlay.opponent_short()
 	audio.cue("bell")

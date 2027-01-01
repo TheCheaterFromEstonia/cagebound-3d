@@ -56,39 +56,5 @@
       ]
     ],
     "why": "The red Career tile gives more emphasis to progression."
-  },
-  {
-    "id": "score-font-1",
-    "area": "Fight HUD · Typography",
-    "title": "Which font should the fight scorebug use?",
-    "sheet": "094a8adda6121b50c54587e548f309cc72d31b336f667e7a53c8472445499c22",
-    "options": [
-      [
-        "Barlow Condensed",
-        "Narrow letters leave the most room for longer fighter names. The clock looks slimmer too.",
-        "Bold"
-      ],
-      [
-        "Saira Semi Condensed",
-        "The broad, squared numbers stand out without crowding the promotion.",
-        "Bold"
-      ],
-      [
-        "Archivo Black",
-        "The heaviest lettering reads well at a distance. Longer names will need more room.",
-        "Regular"
-      ],
-      [
-        "Chakra Petch",
-        "Clipped corners give the clock a distinctive digital look. The lighter strokes put more emphasis on the round badge.",
-        "Bold"
-      ],
-      [
-        "Rajdhani",
-        "Compact, angular letters give the canvas more space. The division line is the smallest of the five.",
-        "Bold"
-      ]
-    ],
-    "why": "Saira keeps the timer easy to scan and the fighter names distinct."
   }
 ]

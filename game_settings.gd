@@ -15,7 +15,7 @@ func _init(config_path: String = "user://settings.cfg"):
 		fullscreen = cfg.get_value("display","fullscreen",false)
 		vsync = cfg.get_value("display","vsync",true)
 	apply_audio()
-	if OS.get_environment("CAGEBOUND_PLAYTEST")!="1" and not OS.get_cmdline_args().has("--position"):
+	if OS.get_environment("CAGEBOUND_PLAYTEST")!="1" and OS.get_environment("CAGEBOUND_OFFSCREEN")!="1" and not OS.get_cmdline_args().has("--position"):
 		apply_display()
 
 func apply_audio():

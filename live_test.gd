@@ -38,6 +38,7 @@ func _ready():
 func run():
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
 	check("build ID", arena.hud.build_tag.text.contains(" · "))
+	check("broadcast font", arena.hud.scorebug.face.get_font_name()=="Chakra Petch")
 	check("crowd takes", arena.audio.takes.size()==4)
 	check("impact clips", not arena.audio._variants.get("punch",[]).is_empty())
 	await capture("boot")
