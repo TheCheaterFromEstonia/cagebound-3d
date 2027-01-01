@@ -1,8 +1,7 @@
 // Rebuild the runtime lower-body skin without overwriting Striker.blend or striker.json.
 // Run node tools/lower_body.mjs from the repository root. Coordinates are in metres.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-const source = JSON.parse(readFileSync('striker.json','utf8'));
 const N = 32, half = N/2;
 const ring = fn => Array.from({length:N}, (_,j) => fn(j,2*Math.PI*j/N));
 const round = v => Math.round(v*1e6)/1e6;
@@ -88,23 +87,45 @@ for(let side=0;side<2;side++){
     cloth.join(row,next);
     row=next;
   }
-  // Loft through a common knee ring. Model the patella in front and the calf to the rear.
-  const profile=(id,index)=>[source[id].v[N*index][0],-source[id].v[N*index+8][2]];
+  // Distances in mm from the hip. The common hinge is at 442 mm.
+  // Last column transfers load gradually from thigh to shin.
+  const stations = [
+    [148,83,89,0,0],[180,88,96,0,0],[211,92,99,-1,0],
+    [248,89,94,-2,0],[282,84,86,-2,0],[320,77,79,-3,0],
+    [352,70,72,-4,.01],[383,61,64,-4,.06],[401,56,60,-4,.14],
+    [421,56,58,-5,.29],[442,55,56,-6,.50],[459,53,54,-5,.72],
+    [479,49,52,-2,.91],[500,51,55,4,1],[532,58,62,11,1],
+    [565,63,69,16,1],[593,62,67,16,1],[622,57,62,14,1],
+    [660,48,54,10,1],[706,39,45,6,1],[754,32,39,3,1],
+    [790,30,36,1,1],[811,34,37,0,1],[834,32,39,0,1],[866,24,29,0,1]
+  ];
   let previous;
-  for(const [length,x,z,back,w] of [
-    [.148,.083,.089,0,0],[.187,...profile('thigh',3),0,0],
-    [.247,...profile('thigh',4),-.002,0],[.350,...profile('thigh',5),-.002,0],
-    [.396,.056,.061,-.004,.08],[.425,.055,.060,-.006,.30],
-    [.442,.054,.060,-.006,.50],[.462,.052,.056,-.004,.75],
-    [.483,.051,.054,.001,.95],[.510,.055,.061,.008,1],
-    [.564,.060,.068,.013,1],[.599,.059,.067,.013,1],
-    [.663,...profile('calf',5),.008,1],[.758,...profile('calf',6),.002,1],
-    [.840,...profile('calf',7),0,1],[.866,...profile('calf',8),0,1]
-  ]){
-    const next=ring((j,a)=>skin.vertex([.098*s+x*Math.cos(a),-length,back+z*Math.sin(a)],
-      {[thigh]:1-w,[shin]:w}));
-    if(previous) skin.join(previous,next);
-    previous=next;
+  for(let i=0;i<stations.length-1;i++){
+    const a=stations[i], b=stations[i+1];
+    const steps=Math.ceil((b[0]-a[0])/11);
+    for(let k=0;k<steps+Number(i===stations.length-2);k++){
+      const t=k/steps;
+      const [h,x,z,back,w]=a.map((p,j)=>p+(b[j]-p)*t);
+      const g=(v,m,r)=>Math.exp(-(((v-m)/r)**2));
+      const next=ring((j,angle)=>{
+        const c=Math.cos(angle), f=-Math.sin(angle), outer=s*c;
+        // Outer quad peaks high, inner teardrop lower. Avoid expanding the cuff.
+        const lateral=g(outer,.78,.43)*g(h,274,64);
+        const medial=g(outer,-.68,.37)*g(h,352,40);
+        const quad=(9*lateral+10*medial)*Math.max(0,f+.38)
+          +8*g(outer,.09,.38)*g(h,282,76)*Math.max(f,0);
+        const patella=10*g(h,433,24)*g(outer,0,.55)*Math.max(f,0);
+        const tibia=4*g(h,594,111)*g(outer,-.18,.24)*Math.max(f,0);
+        // Paired calf heads and narrow Achilles tendon.
+        const calf=(8*g(h,584,58)*g(outer,-.53,.39)
+          +6*g(h,553,53)*g(outer,.56,.4))*Math.max(-f,0);
+        const r=quad+patella+tibia+calf+5*g(h,764,47)*Math.max(-f,0)**9;
+        return skin.vertex([.098*s+(x+r)*c/1000,-h/1000,(back-(z+r)*f)/1000],
+          {[thigh]:1-w,[shin]:w});
+      });
+      if(previous) skin.join(previous,next);
+      previous=next;
+    }
   }
 }
 cloth.finish(3);

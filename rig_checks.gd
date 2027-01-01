@@ -17,7 +17,33 @@ var worst_tracking := 1.0
 func _initialize() -> void:
 	call_deferred("_run")
 
+func check_athlete() -> bool:
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_file("res://athlete.glb",state)!=OK:
+		return false
+	var scene := doc.generate_scene(state)
+	if scene==null:
+		return false
+	var rigs := scene.find_children("*","Skeleton3D",true,false)
+	var valid := rigs.size()==1
+	if valid:
+		var rig: Skeleton3D = rigs[0]
+		valid = rig.get_bone_count()==15
+		for bone in ["hips","spine","head","arm","forearm","hand","thigh","calf","foot"]:
+			for suffix in ([""] if bone in ["hips","spine","head"] else [".L",".R"]):
+				valid = valid and rig.find_bone(bone+suffix)>=0
+	var pieces := scene.find_children("*","MeshInstance3D",true,false)
+	valid = valid and pieces.size()==5
+	print("Athlete rig and five upper body pieces: ",valid)
+	scene.free()
+	return valid
+
 func _run() -> void:
+	if not check_athlete():
+		push_error("Unexpected athlete export")
+		quit(1)
+		return
 	fighter = load("res://fighter.gd").new()
 	root.add_child(fighter)
 	fighter.build(true)

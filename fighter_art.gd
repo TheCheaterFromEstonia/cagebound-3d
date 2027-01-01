@@ -204,13 +204,27 @@ func load_shapes():
 		push_error("Missing lower_body.json. Rebuild with node tools/lower_body.mjs.")
 		return false
 	loaded["lower"]=garment
+	var athlete=GLTFState.new()
+	if doc.append_from_file("res://athlete.glb",athlete)!=OK:
+		push_error("Missing athlete.glb")
+		return false
+	# Keep the procedural IK and shoulder morphs. Use Blender's local
+	# segment coordinates, without the preview armature's rest transforms.
+	var sculpt={}
+	for i in athlete.meshes.size():
+		var key=athlete.json.meshes[i].name.trim_prefix("Athlete_")
+		sculpt[key]=athlete.meshes[i].mesh.get_mesh().surface_get_arrays(0)
+	if not sculpt.has_all(["arm","forearm","torso"]):
+		push_error("Incomplete athlete.glb")
+		return false
 	for id in parts:
 		var s = data[id]
 		var arrays = []
 		arrays.resize(Mesh.ARRAY_MAX)
 		for pair in [[Mesh.ARRAY_VERTEX,s.v],[Mesh.ARRAY_NORMAL,s.n]]:
 			var pts=PackedVector3Array()
-			for p in pair[1]:
+			var source = sculpt[id][pair[0]] if sculpt.has(id) else pair[1]
+			for p in source:
 				var point=Vector3(p[0],p[1],p[2])
 				if id=="foot" and pair[0]==Mesh.ARRAY_VERTEX:
 					# +Y is along the toes. Local Z becomes height in a flat plant.
@@ -229,9 +243,10 @@ func load_shapes():
 					point.x*=1-.15*taper
 				pts.append(point)
 			arrays[pair[0]]=pts
-		arrays[Mesh.ARRAY_INDEX]=PackedInt32Array(s.i)
+		arrays[Mesh.ARRAY_INDEX]=sculpt[id][Mesh.ARRAY_INDEX] if sculpt.has(id) else PackedInt32Array(s.i)
 		var mesh = ArrayMesh.new()
 		if id=="torso":
+			arrays[Mesh.ARRAY_COLOR]=sculpt[id][Mesh.ARRAY_COLOR]
 			mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
 			mesh.add_blend_shape("LeadShoulder")
 			mesh.add_blend_shape("RearShoulder")
@@ -282,7 +297,9 @@ func build(red):
 			mat.albedo_color=mat.albedo_color.darkened(.3)
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		head.set_surface_override_material(j,mat)
-	torso=piece(chest,"torso",skin)
+	var trunk_skin=skin.duplicate()
+	trunk_skin.vertex_color_use_as_albedo=true
+	torso=piece(chest,"torso",trunk_skin)
 	add_child(lower)
 	lower.build(shapes["lower"],skin,shorts)
 	for i in 2:
