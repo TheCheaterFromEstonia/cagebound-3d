@@ -86,6 +86,6 @@ static func stand(a,g):
 		f.transform=g.origins[idx].interpolate_with(goal,g.transition)
 		f.pose(0,0)
 		f.body._blend_pose(g.poses[idx],g.transition,false)
-		if g.stuffed: SHOT_POSE.sprawl(f.body,upper,g.time)
+		if g.stuffed: SHOT_POSE.sprawl(f.body,upper,g.time,g.poses[idx])
 		SHOT_POSE.attach_head(f.body)
 		f.body.lower.follow(f.body)

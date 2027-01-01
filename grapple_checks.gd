@@ -38,6 +38,23 @@ func timed(code):
 		advance(1)
 	key(code)
 
+# Capsule clearances in metres, measured on the final solved limbs.
+func arm_clearance(arm,leg):
+	var hand=arm[2]
+	var points=[arm[0].global_position,arm[1].global_position,hand.global_position,hand.to_global(Vector3.UP*.117)]
+	var gap=INF
+	var pad=INF
+	for i in 3:
+		for j in 2:
+			var start=leg[j].global_position
+			var end=leg[j+1].global_position
+			var pair=Geometry3D.get_closest_points_between_segments(points[i],points[i+1],start,end)
+			var radius=.058 if j else lerpf(.093,.066,start.distance_to(pair[1])/.442)
+			var distance=pair[0].distance_to(pair[1])-radius-[.064,.052,.076][i]
+			gap=minf(gap,distance)
+			if i==2 and j==0: pad=distance
+	return Vector2(gap,pad)
+
 func check_shots():
 	# Sample the actual pose, including the first tick and the landing handoff.
 	for hz in [30,60,120]:
@@ -58,6 +75,10 @@ func check_shots():
 				var neck_ok=true
 				var feet_ok=true
 				var lock_ok=false
+				var worst_clip=0.
+				var closest_grip=INF
+				var clip_time=0.
+				var bend=0.
 				var seated=false
 				var min_y=1.
 				var worst_y=""
@@ -84,6 +105,15 @@ func check_shots():
 					if sec<=.4:
 						for i in 2:
 							feet_ok=feet_ok and defender.legs[i][2].global_position.distance_to(feet[i])<.012
+					var hand_gap=0.
+					for i in 2:
+						var arm=shooter.arms[i]
+						var clearance=arm_clearance(arm,defender.legs[1-i])
+						bend=maxf(bend,rad_to_deg(arm[1].basis.y.angle_to(arm[2].basis.y)))
+						hand_gap=maxf(hand_gap,clearance.y)
+						if clearance.x<worst_clip:
+							worst_clip=clearance.x
+							clip_time=sec
 					if sec>=.4 and sec<=.54:
 						low_knee=minf(low_knee,shooter.legs[0][1].global_position.y)
 						var outside=absf(defender.to_local(shooter.head.global_position).x)
@@ -91,14 +121,36 @@ func check_shots():
 						for i in 2:
 							wrap=maxf(wrap,shooter.arms[i][2].global_position.distance_to(defender.legs[1-i][1].global_position))
 						if outside>.24 and wrap<.22: lock_ok=true
+					if sec>=.47 and sec<=.69: closest_grip=minf(closest_grip,hand_gap)
 					if sec>=.90 and sec<.99 and defender.hips.position.y<.20 and defender.head.position.y>.45: seated=true
 				var label="%d Hz side %d %.2f m"%[hz,side,gap]
+				check(bend<55.,label+" excessive wrist bend %.1f"%bend)
+				check(worst_clip>=-.001 and closest_grip<.02,label+" arm clearance %.4f m at %.3f s, grip gap %.3f m"%[worst_clip,clip_time,closest_grip])
 				check(neck_ok,label+" head attachment")
 				check(feet_ok,label+" defender plant")
 				check(lock_ok and low_knee<.095,label+" outside head, knee and leg capture")
 				check(seated and g.state==g.DOWN and defender.head.position.y<.21,label+" seated roll to guard")
 				check(max_speed<11. and min_y>.02,label+" peak %.2f m/s at %s, minimum height %.3f at %s"%[max_speed,worst,min_y,worst_y])
 	print("Double-leg entries tested at 30, 60 and 120 Hz, both roles and three ranges.")
+
+func check_sprawls():
+	for hz in [30,60,120]:
+		for when in [.29,.33,.36,.39,.42,.45,.48,.51]:
+			setup()
+			g.shoot(arena,-1)
+			for k in roundi(when*hz): g.step(arena,1./hz)
+			g.handle(arena,KEY_T)
+			var clip=0.
+			var tick=0
+			for k in ceili(.64*hz):
+				g.step(arena,1./hz)
+				for i in 2:
+					var d=arm_clearance(arena.cpu.body.arms[i],arena.player.body.legs[1-i]).x
+					if d<clip:
+						clip=d
+						tick=k+1
+			if clip<-.001: print("Sprawl ",hz," ",when," ",snappedf(clip,.001)," t ",float(tick)/hz)
+			check(g.state==g.STANDING and clip>=-.001,"Sprawl release %.3f m at %d Hz, input %.2f s"%[clip,hz,when])
 
 func run():
 	physics_interpolation=false
@@ -107,6 +159,7 @@ func run():
 	arena.set_physics_process(false)
 	g=arena.ground
 	check_shots()
+	check_sprawls()
 	setup()
 	arena.brain.blitz_cooldown=0
 	advance(1)

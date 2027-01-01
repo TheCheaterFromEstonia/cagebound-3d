@@ -120,10 +120,18 @@ static func arms(b,other,t,attacking):
 		var pole = Vector3(s,-.72,.45)
 		if attacking:
 			var knee = b.to_local(other.legs[1-i][1].global_position)
-			var wrap = knee+Vector3(.094*s,.093,-.095)
-			pole = Vector3(s,-1,.74)
-			wrist = wrist.lerp(wrap,smoothstep(.15,.43,t))
-			wrist = wrist.lerp(Vector3(.31*s,.34,-.53),smoothstep(.72,.90,t))
+			var hip = b.to_local(other.legs[1-i][0].global_position)
+			# Reach around the outside first. Follow the moving thigh through
+			# the turn instead of cutting straight across it to the far side.
+			var curl = smoothstep(.34,.54,t)*(1.-smoothstep(.69,.85,t))
+			var target = knee.lerp(hip,.22)
+			var wrap = target + Vector3((.234-.093*curl)*s,0,.115-.242*curl)
+			if i==1: wrap += Vector3(.002,.066,.081)*smoothstep(.26,.41,t)
+			pole = Vector3(1.3*s,-.68,.8)
+			wrist = wrist.lerp(wrap,smoothstep(.095,.33,t))
+			var release = smoothstep(.70,.90,t)
+			wrist = wrist.lerp(Vector3(.31*s,.34,-.53),release)
+			wrist.x += .093*s*sin(PI*release)
 		elif other:
 			var back = b.to_local(other.to_global(other._shoulder(1-i)))
 			wrist = wrist.lerp(back+Vector3(.065*s,.11,-.115),smoothstep(.47,.59,t))
@@ -133,15 +141,29 @@ static func arms(b,other,t,attacking):
 		glove.basis = b.arms[i][1].basis
 		if attacking:
 			# Curl the glove behind the thigh, then release for the landing.
-			var grip = smoothstep(.29,.48,t)*(1.-smoothstep(.72,.89,t))
-			var aim = Vector3(-s,.22,-.44).normalized()
+			var grip = smoothstep(.38,.57,t)*(1.-smoothstep(.72,.89,t))
+			var aim = Vector3(-s,.18,-.56).normalized()
 			var arc = Quaternion(glove.basis.y,aim)
-			glove.basis = Basis(Quaternion.IDENTITY.slerp(arc,grip*.58))*glove.basis
+			var turn = minf(grip*.82,.90/maxf(.001,arc.get_angle()))
+			glove.basis = Basis(Quaternion.IDENTITY.slerp(arc,turn))*glove.basis
+			# Steer the pad clear of the bent knee, using the closest point
+			# on each tapered leg segment rather than the knee pivot alone.
+			var leg = other.legs[1-i]
+			for j in 2:
+				var p = b.to_local(leg[j].global_position)
+				var q = b.to_local(leg[j+1].global_position)
+				var pad = glove.position+glove.basis.y*.117
+				var near = Geometry3D.get_closest_points_between_segments(glove.position,pad,p,q)
+				var diff = near[0]-near[1]
+				var radius = .144 if j else lerpf(.173,.147,p.distance_to(near[1])/.442)
+				if diff.length()<radius:
+					var direction = (pad-glove.position+diff.normalized()*(radius-diff.length())*1.44).normalized()
+					glove.basis = Basis(Quaternion(glove.basis.y,direction))*glove.basis
 
 # A timely denial pushes the defender's hips back over a widening base.
 # Blend out before handing control back to the standing footwork solver.
-static func sprawl(b,attacking,t):
-	var pressure = smoothstep(0,.15,t)*(1.-smoothstep(.20,.56,t))
+static func sprawl(b,attacking,t,source):
+	var pressure = smoothstep(0 if attacking else .066,.19,t)*(1.-smoothstep(.20,.56,t))
 	if pressure<=0.: return
 	var original = b._capture_pose()
 	b.hips.position = Vector3(0,.50 if attacking else .65,.0 if attacking else .12)
@@ -164,3 +186,14 @@ static func sprawl(b,attacking,t):
 		b.solve(b.arms[i],b._shoulder(i),wrist,elbow,.315,.269)
 		b.arms[i][2].basis = b.arms[i][1].basis
 	b._blend_pose(original,pressure,false)
+
+	if attacking and t<.24:
+		# Open both elbows as the knees retreat through the grip.
+		var release = smoothstep(0,.080,t)*(1.-smoothstep(.12,.24,t))
+		for i in 2:
+			var s = i*2-1
+			var arm = b.arms[i]
+			var wrist = arm[2].position+Vector3(s*.174,.07,.15)*release
+			var pole = (arm[1].position-arm[0].position).normalized()
+			b.solve(arm,b._shoulder(i),wrist,pole.lerp(Vector3(s,-.5,.4),release),.315,.269)
+			arm[2].basis = source[5+i*6].basis.slerp(arm[1].basis,smoothstep(0,.15,t))
