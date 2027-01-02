@@ -192,3 +192,20 @@ audio{display:block;width:100%;height:42px;margin:9px 0 14px}
   .font-picker label{flex:0 0 min(82vw,330px)}
   .font-row small{font-size:11px}
 }
+
+/* Example bookings in the two career proposals. */
+.mock:is(.career-offers-1,.career-belt-1){
+  --photo:url('/art-arena.webp');
+  background:linear-gradient(90deg,#090b10f7,#0b0c14ad),var(--photo) center/cover;
+  min-height:104px;aspect-ratio:auto;align-content:center;justify-items:start;
+  text-align:left;padding:14px;border-left:4px solid #ffd370
+}
+.mock.career-belt-1{--photo:url('/art-fight.webp')}
+.mock:is(.career-offers-1,.career-belt-1).v1{border-left-color:#8fbdff}
+.mock:is(.career-offers-1,.career-belt-1)>b{
+  font:italic 700 clamp(19px,1.65vw,26px)/1.08 'Bahnschrift',sans-serif;
+  color:#fff;text-transform:uppercase
+}
+.mock:is(.career-offers-1,.career-belt-1)>span{color:#ffe2a5;font:600 13px/1.35 'Bahnschrift',sans-serif}
+.mock:is(.career-offers-1,.career-belt-1).v1>span{color:#bbdaff}
+#count{scroll-margin-top:24px}

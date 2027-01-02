@@ -332,6 +332,10 @@ async function refresh(){
         mount(host,gallery,events,article,previous,current.frames)
       }
     }else $('showcase').replaceChildren()
+    // The saved menu gallery above the queue loads asynchronously.
+    if(!signature && location.hash==='#count'){
+      requestAnimationFrame(()=>$('count').scrollIntoView({block:'start'}))
+    }
     signature=key
     showBatch()
     const history=current.events.slice().reverse()

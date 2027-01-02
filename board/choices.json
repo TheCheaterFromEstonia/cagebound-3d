@@ -56,5 +56,45 @@
       ]
     ],
     "why": "The red Career tile gives more emphasis to progression."
+  },
+  {
+    "id": "career-offers-1",
+    "area": "Career · Matchmaking",
+    "title": "Who picks your next fight?",
+    "options": [
+      [
+        "Choose an offer",
+        "Take a full camp against #6 Varga for $180, or face #3 Reed in ten days for $320. The bigger payday gives you less time to prepare.",
+        "2 contracts",
+        "6 weeks · $180   /   10 days · $320"
+      ],
+      [
+        "Promoter books you",
+        "HFL books Varga in six weeks. Use your one veto this season to wait for another opponent. You can’t pick who replaces him.",
+        "#6 Varga",
+        "6 weeks · $180   /   1 veto"
+      ]
+    ],
+    "why": "Two offers let you weigh money against preparation in one click. Turning down a rival could also give him a reason to call you out."
+  },
+  {
+    "id": "career-belt-1",
+    "area": "Career · Rankings & belts",
+    "title": "You’re ranked #4 and just knocked out your rival. Who gets the title shot?",
+    "options": [
+      [
+        "Win an eliminator",
+        "The #1 contender fights for the belt. Beat #2 in a guaranteed title eliminator to get the next shot. Your knockout raises your purse.",
+        "#4 vs #2",
+        "Winner faces the champion"
+      ],
+      [
+        "Let hype count",
+        "A top-five fighter who sells out a rivalry fight can leapfrog #1. You get the shot now, but the contender you skipped can call you out.",
+        "#4 vs champion",
+        "Main event · Title fight"
+      ]
+    ],
+    "why": "A guaranteed shot makes the rankings easier to trust. Rivalries can still affect your pay and who wants to fight you."
   }
 ]
