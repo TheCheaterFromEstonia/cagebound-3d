@@ -132,7 +132,6 @@ func arrow(parent,x,y):
 
 func show_page(target):
 	if target not in ["career","tape"]:
-		hub.drill=-1
 		hub.tab="Office" if career.slot else "Saves"
 		hub.confirm=false
 		hub.deleting=0
@@ -194,13 +193,6 @@ func home():
 
 func career_screen():
 	hub.draw(self)
-
-func _process(dt):
-	if page=="career": hub.tick(dt)
-
-func _input(event):
-	if page=="career" and event is InputEventKey and event.pressed and not event.echo and hub.key(event.keycode):
-		get_viewport().set_input_as_handled()
 
 func settings_screen():
 	var audio = panel(screen,64,140,653,470)

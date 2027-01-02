@@ -8,6 +8,7 @@ var picks=[9,0]
 var cards=[]
 var kits=[]
 var ranked=false
+var levels=[]
 
 # Render at double resolution once per portrait. The same imported meshes,
 # accents, profile and shorts are used when the arena is built.
@@ -53,17 +54,18 @@ func cycle(m,side,delta):
 func enter(m):
 	if ranked: m.start(true)
 	else:
-		m.get_tree().set_meta("matchup",{"cards":cards,"division":division,"kits":kits})
+		m.get_tree().set_meta("matchup",{"cards":cards,"division":division,"kits":kits,"levels":levels})
 		m.start(false)
 
 func tape(m,career_fight):
+	if ranked and not career_fight: kits=[]
 	ranked=career_fight
 	var p=m.screen
 	var world=m.career
 	var weight=world.d.division if ranked else division
 	var brand=world.promotion().mark if ranked else "HFL"
 	var title=ranked and world.d.contract.belt
-	var levels=[]
+	levels=[]
 	var positions=[]
 	var records=[]
 	if ranked:
@@ -106,7 +108,8 @@ func tape(m,career_fight):
 		m.panel(p,x,501,502,47,Color("080b0f"),0)
 		var name_size=36 if f.name.length()<=16 else 27
 		var color=Color("70b5ff") if i==0 else Color("ff776f")
-		m.text(p,"%s    /    %s"%[positions[i].to_upper(),C.COUNTRIES[f.country].to_upper()],x+16,429,470,16,color,true,HORIZONTAL_ALIGNMENT_CENTER)
+		m.panel(p,x+68,422,366,33,Color("080b0fdb"),3)
+		m.text(p,"%s    /    %s"%[positions[i].to_upper(),C.COUNTRIES[f.country].to_upper()],x+69,426,364,15,color,true,HORIZONTAL_ALIGNMENT_CENTER)
 		m.text(p,f.name.to_upper(),x,456,502,name_size,m.WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
 		m.text(p,C.STYLES[f.style].to_upper(),x,515,502,16,m.MUTED,true,HORIZONTAL_ALIGNMENT_CENTER)
 		if not ranked:

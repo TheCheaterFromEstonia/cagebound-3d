@@ -16,21 +16,10 @@ var division=3
 var deleting=0
 var target_slot=0
 var name_field
-var drill=-1
-var reps=0
-var score=0
-var elapsed=0.
-var cue=0
-var marker
-var prompt
-var tally
-var last_result=""
-var early=false
 var confirm=false
 var offset=0
 
 func go(where="Office",note=""):
-	drill=-1
 	deleting=0
 	confirm=false
 	offset=0
@@ -59,9 +48,6 @@ func draw(menu):
 	if c.slot:
 		line("%s    /    %s    /    %d-%d-%d    /    $%d"%[d.player.name,c.promotion().mark,c.wins,c.losses,c.draws,c.cash],363,59,687,19,m.WHITE,true)
 		line("%d OVR"%c.overall(-1),247,57,116,22,Color("f7c568"),true)
-		if drill>=0:
-			practice()
-			return
 		for i in TABS.size():
 			var x=64+i*165
 			m.button(p,"Tab"+str(i),x,117,161,45,m.TILE if tab==TABS[i] else Color.TRANSPARENT,go.bind(TABS[i]),TABS[i].to_upper(),16)
@@ -268,9 +254,10 @@ func camp():
 			var y=306+i*79
 			var label=C.DRILLS[i] if i<3 else "Rest"
 			var extra=["Punch power","Guard strength","Stamina","Reduce fatigue"][i]
-			if i==gym[2]: extra+="   + coach"
+			if i==gym[2]: extra+="   +%d XP"%C.COACH_XP[d.gym]
 			line(extra,570,y+17,285,17,m.MUTED)
-			btn("Drill"+str(i),label,870,y,346,start_drill.bind(i),i==gym[2],62)
+			btn("Drill"+str(i),label,838,y,217 if i<3 else 378,start_drill.bind(i),i==gym[2],60)
+			if i<3: btn("Sim"+str(i),"Sim   /   %d XP"%mini(30-d.skills[i],2+(C.COACH_XP[d.gym] if i==gym[2] else 0)),1067,y,149,action.bind(c.train_session.bind(i,2)),false,60)
 	m.message.text=d.log[0]
 
 func event_card():
@@ -398,80 +385,17 @@ func rivals():
 	pages(d.history.size())
 	m.message.text="Rivalry heat raises the purse and can put a rematch on the table."
 
-func start_drill(i):
-	if i==3:
+func start_drill(index):
+	if index==3:
 		action(c.train_session.bind(3,0))
 		return
-	drill=i
-	reps=0
-	score=0
-	last_result=""
-	reset_cue()
-	m.show_page("career")
-
-func reset_cue():
-	elapsed=0.
-	early=false
-	cue=randi_range(0,2)
-
-func practice():
-	var gym=C.GYMS[d.coach]
-	line(C.DRILLS[drill],85,151,563,39,m.WHITE,true)
-	line("Coach "+gym[1]+"    /    "+gym[4],85,218,1102,19,m.MUTED)
-	m.panel(p,85,275,1110,324)
-	prompt=line("",126,309,1034,27,m.WHITE,true)
-	prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	m.panel(p,235,405,810,8,INK,4)
-	if drill==0: m.panel(p,560,389,160,40,GREEN,8)
-	marker=m.panel(p,235,382,16,54,m.RED,6)
-	if drill==1:
-		for i in 3:
-			btn("Read"+str(i),["A    Left","W    Center","D    Right"][i],268+i*256,483,233,respond.bind(i),true,67)
-	else:
-		btn("Tap","Space    /    "+("Punch" if drill==0 else "Jump"),416,483,448,respond.bind(0),true,67)
-	tally=line("",815,167,380,21,GREEN,true)
-	m.message.text=["Punch once as the marker passes through green.","Match the cue before the timer runs out.","Jump once on each beat as the marker reaches the right edge."][drill]
-	tick(0.)
-
-func duration():
-	return [1.68-reps*.13,1.9-reps*.09,.94][drill]
-
-func tick(dt):
-	if drill<0: return
-	elapsed+=dt
-	var t=elapsed/duration()
-	if t>=1.:
-		finish_rep(false)
-		return
-	marker.position.x=227+810*t
-	tally.text="Rep %d / 5     •     Score %d     %s"%[reps+1,score,last_result]
-	if drill==0: prompt.text="Hit the green zone"
-	elif drill==1: prompt.text="Read the hips…" if t<.33 else ["LEFT    /    A","CENTER    /    W","RIGHT    /    D"][cue]
-	else: prompt.text="JUMP" if t>=.77 else "Wait for the beat…"
-
-func key(code):
-	if drill<0: return false
-	if drill==1 and code in [KEY_A,KEY_W,KEY_D]:
-		respond([KEY_A,KEY_W,KEY_D].find(code))
-	elif drill!=1 and code==KEY_SPACE: respond(0)
-	else: return false
-	return true
-
-func respond(value):
-	if drill<0: return
-	var t=elapsed/duration()
-	if drill==2 and t<.77:
-		early=true
-		last_result="Early"
-		return
-	finish_rep([absf(t-.5)<=.10,t>=.33 and value==cue,not early][drill])
-
-func finish_rep(correct):
-	if correct: score+=1
-	last_result="Clean" if correct else "Miss"
-	reps+=1
-	if reps>=5:
-		var completed=drill
-		drill=-1
-		action(c.train_session.bind(completed,score))
-	else: reset_cue()
+	if m.starting or c.d.sessions<=0: return
+	m.starting=true
+	var tree=m.get_tree()
+	tree.set_meta("camp_drill",index)
+	tree.set_meta("bout_mode","training")
+	if tree.change_scene_to_file("res://Arena.tscn")!=OK:
+		tree.remove_meta("camp_drill")
+		tree.remove_meta("bout_mode")
+		m.starting=false
+		m.message.text="Could not open training."

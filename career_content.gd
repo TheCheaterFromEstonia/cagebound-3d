@@ -27,7 +27,7 @@ const GYMS=[
 	["Redline Lab","Maya Frost",2,120,"Stay light on the rope. Let the heels settle between jumps."]]
 const COACH_XP=[1,2,1,1,2,2]
 const AFFINITY=[0,2,1,1,2,1]
-const DRILLS=["Pad timing","Grapple reads","Jump rope"]
+const DRILLS=["Combo calls","Guard reads","Footwork"]
 
 static func roster_entry(division,index):
 	var n=(index*13+division*7)%33

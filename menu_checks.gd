@@ -43,6 +43,50 @@ func shot(label):
 		check(false,"Unexpected resolution change at "+label)
 	check(pic.save_png("res://dist/"+label+".png")==OK,label)
 
+func hold(code,down):
+	if Input.is_key_pressed(code)==down: return
+	var key=InputEventKey.new()
+	key.pressed=down
+	key.keycode=code
+	key.physical_keycode=code
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+
+func practice(arena,i):
+	arena.set_physics_process(false)
+	var d=arena.drill
+	await tap(KEY_ENTER)
+	check(d.started and d.mode==i,"Camp drill started")
+	for tick in 1240:
+		if d.finished: break
+		if i==0 and tick%48==4:
+			var move=d.sequence[d.step]
+			var key=InputEventKey.new()
+			var mouse=InputEventMouseButton.new()
+			if move<2:
+				mouse.button_index=move+1
+				mouse.pressed=true
+				arena._input(mouse)
+			else:
+				key.keycode=KEY_Q if move==2 else KEY_E
+				key.pressed=true
+				arena._input(key)
+		if i==1:
+			hold(KEY_SHIFT,true)
+			hold(KEY_SPACE,d.sequence[d.step])
+		if i==2:
+			var goal=(d.marker.position-arena.player.position).rotated(Vector3.UP,-arena.angle)
+			hold(KEY_A,goal.x<-.13)
+			hold(KEY_D,goal.x>.13)
+			hold(KEY_W,goal.z<-.13)
+			hold(KEY_S,goal.z>.13)
+		d.tick(1./60)
+		if tick==62: await shot("drill"+str(i))
+	for code in [KEY_SHIFT,KEY_SPACE,KEY_A,KEY_D,KEY_W,KEY_S]: hold(code,false)
+	check(d.score==5 and d.finished,"Drill %d actual controls score %d / 5"%[i,d.score])
+	await tap(KEY_ENTER)
+	for j in 3: await process_frame
+
 func run():
 	var resume=OS.get_environment("CAGEBOUND_TEST_RELOAD")
 	if resume.begins_with("user://career_tests/menu-"):
@@ -88,6 +132,17 @@ func run():
 			test_options.levels[1]=31
 			check(test_options.save()==OK and preload("res://game_settings.gd").new(path).levels[1]==31,"Saved crowd level reloads independently")
 			check(preload("res://game_settings.gd").new(path).fps,"FPS setting persisted")
+			var real=menu.options
+			menu.options=test_options
+			var toggle=menu.screen.find_child("fps",true,false)
+			toggle.pressed.emit()
+			check(not menu.meter.enabled and not menu.meter.visible,"Counter off")
+			toggle.pressed.emit()
+			check(menu.meter.visible and menu.meter.enabled,"Counter on")
+			menu.options=real
+			menu.meter.enabled=real.fps
+			menu.meter.visible=real.fps
+			toggle.text=menu.display_text("fps")
 			menu.options.levels=before
 			menu.options.apply_audio()
 			for bus in menu.options.BUSES:
@@ -104,6 +159,7 @@ func run():
 		quit(1)
 		return
 	check(not arena.ranked and arena.banner.is_empty(),"Exhibition live")
+	check(arena.matchup.levels.size()==2 and arena.player.body.profile.name==arena.matchup.cards[0].name,"Tape selection reaches cage")
 	if visual:
 		check(arena.audio.roar.bus=="Crowd" and arena.audio._players_by_category["punch"][0].bus=="Effects" and arena.voice._player.bus=="Announcer","Live mix routing")
 	arena.set_physics_process(false)
@@ -164,16 +220,18 @@ func run():
 	var career=menu.career
 	check(career.d.sessions==3 and career.cash==180,"Sign with chosen gym")
 	await shot("camp")
+	menu.screen.get_node("Drill0").pressed.emit()
+	await scene_changed
+	await tap(KEY_ESCAPE)
+	for j in 3: await process_frame
+	menu=current_scene
+	check(menu.page=="career" and career.d.sessions==3 and career.d.skills==[3,0,0],"Leaving practice preserves training blocks")
 	for i in 3:
 		menu.screen.get_node("Drill"+str(i)).pressed.emit()
-		var hub=menu.hub
-		menu.set_process(false)
-		for j in 5:
-			hub.tick(hub.duration()*(.90 if i==2 else .50))
-			if j==1: await shot("drill"+str(i))
-			await tap([KEY_A,KEY_W,KEY_D][hub.cue] if i==1 else KEY_SPACE)
-		menu.set_process(true)
-		check(hub.drill==-1 and career.d.sessions==2-i,"Finish drill "+str(i))
+		await scene_changed
+		await practice(current_scene,i)
+		menu=current_scene
+		check(menu.page=="career" and career.d.sessions==2-i,"Finish drill "+str(i))
 	check(career.d.skills==[8,6,5] and career.ready(),"Three skills and coaching")
 	await shot("booked")
 	var booked=career.opponent_name()

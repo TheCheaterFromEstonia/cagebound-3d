@@ -21,6 +21,8 @@ var voice = preload("res://voice.gd").new()
 var fx = preload("res://fight_fx.gd").new()
 var ranked := false
 var matchup={}
+var opponent_pace=1.
+var drill
 var rival := "VARGA"
 var score := 0
 var baseline := 0.0
@@ -57,6 +59,15 @@ func _ready():
 	if from_menu:
 		ranked = get_tree().get_meta("bout_mode") == "career"
 		get_tree().remove_meta("bout_mode")
+	var training=get_tree().get_meta("camp_drill",-1)
+	if training>=0:
+		get_tree().remove_meta("camp_drill")
+		career=get_tree().get_meta("career_session")
+		drill=preload("res://camp_drill.gd").new()
+		player.body.profile=career.d.player
+		cpu.body.profile=career.d.roster[career.d.contract.id]
+		for f in [player,cpu]:
+			f.standing_scale=career.d.player.cm/177.
 	if ranked:
 		career=get_tree().get_meta("career_session")
 		if not career or not career.ready():
@@ -69,9 +80,15 @@ func _ready():
 			f.scale=Vector3.ONE*f.standing_scale
 		player.punch_bonus=career.d.skills[0]*.0025
 		player.guard_bonus=career.d.skills[1]*.005
-	if not ranked and from_menu and get_tree().has_meta("matchup"):
+	if not ranked and not drill and from_menu and get_tree().has_meta("matchup"):
 		matchup=get_tree().get_meta("matchup")
 		get_tree().remove_meta("matchup")
+		opponent_pace=.82+(matchup.levels[1]-50)*.0085
+		for i in 2:
+			var f=[player,cpu][i]
+			var quality=(matchup.levels[i]-50)/50.
+			f.punch_bonus=quality*.075
+			f.guard_bonus=quality*.15
 		player.body.profile=matchup.cards[0]
 		cpu.body.profile=matchup.cards[1]
 		for f in [player,cpu]:
@@ -110,14 +127,19 @@ func _ready():
 	failure.queue_free()
 	set_process_input(true)
 	set_physics_process(true)
-	if from_menu:
+	if drill:
+		banner=""
+		hud.hide()
+		debug_layer.add_child(drill)
+		drill.setup(self,training)
+	elif from_menu:
 		begin_round()
 	if OS.get_environment("CAGEBOUND_PLAYTEST") == "1":
 		add_child(load("res://live_test.gd").new())
 
 func choose_kits():
 	var palette=career.SHORTS
-	var index=career.shorts_index if ranked else randi_range(0,palette.size()-1)
+	var index=career.shorts_index if ranked or drill else randi_range(0,palette.size()-1)
 	if matchup: index=matchup.kits[0]
 	var primary=Color(palette[index][1])
 	var alternatives=[]
@@ -223,6 +245,7 @@ func begin_round():
 func _input(e):
 	if not e.is_pressed() or e.is_echo():
 		return
+	if drill and drill.handle(e): return
 	if e is InputEventKey:
 		if debug_key(e.keycode):
 			return
@@ -319,6 +342,7 @@ func frame(dt):
 	var aspect=get_viewport().get_visible_rect().size.aspect()
 	var half_width=gap.length()*.5+.76
 	var back = maxf(4.42,half_width/(maxf(.5,aspect)*tan(deg_to_rad(camera.fov*.5))*.90))
+	if drill and drill.mode==2: back=maxf(back,5.55)
 	var target = atan2(gap.z,-gap.x)
 	angle = lerp_angle(angle,target,minf(1,dt*8))
 	var offset = Vector3(0,2.22,back).rotated(Vector3.UP,angle)
@@ -332,6 +356,9 @@ func frame(dt):
 	hud.refresh(player,cpu,round_no,seconds,message,banner)
 
 func _physics_process(dt):
+	if drill:
+		drill.tick(dt)
+		return
 	if frozen and not step_once:
 		return
 	if slow and not step_once:
@@ -395,7 +422,7 @@ func _physics_process(dt):
 
 
 func standing(dt):
-	var ai = brain.decide(dt*(career.difficulty() if ranked else 1.0),cpu,player)
+	var ai = drill.partner() if drill else brain.decide(dt*(career.difficulty() if ranked else opponent_pace),cpu,player)
 	player.opponent_distance=player.position.distance_to(cpu.position)
 	cpu.opponent_distance=player.opponent_distance
 	player.tick(dt,Input.is_key_pressed(KEY_SHIFT),Input.is_key_pressed(KEY_SPACE))
@@ -404,6 +431,7 @@ func standing(dt):
 	var motion = Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),0,int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))).normalized()
 	var p_start=player.position
 	var c_start=cpu.position
+	if drill and drill.mode!=2: motion=Vector3.ZERO
 	advance(player,motion.rotated(Vector3.UP,angle),dt)
 	advance(cpu,ai.move,dt)
 	var gap = player.position-cpu.position
@@ -458,6 +486,11 @@ func record_event(entry):
 			frozen=true
 
 func contact(attacker,defender,event):
+	if drill:
+		audio.cue("block" if event.blocked else "punch",.6)
+		if not event.blocked: defender.body.impact(Vector3.BACK,.36)
+		drill.contact(attacker,event)
+		return
 	var hp_before=defender.hp
 	var guard_before=defender.posture
 	var i=event.move
