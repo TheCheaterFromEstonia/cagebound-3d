@@ -48,6 +48,67 @@ def lock(pts,w,h,axis=(1,0,0),steps=7):
 def ball(x,y,z,w,d,h):
     ring([[Vector((x+w*cos(t)*cos(a*pi/4),y+d*cos(t)*sin(a*pi/4),z+h*sin(t))) for a in range(8)] for t in [-1.52,-.76,0,.76,1.52]])
 
+def middle_part():
+    # Guides in head-local mm, with half-width at each station.
+    def wave(points, normal, depth=.55):
+        knots=[Vector(p) for p in points]
+        curve=[]
+        for i in range(len(knots)-1):
+            a,b,c,d=knots[max(i-1,0)],knots[i],knots[i+1],knots[min(i+2,len(knots)-1)]
+            for j in range(4):
+                t=j/4
+                curve.append(b.lerp(c,t*t*(3-2*t)) + .5*t*(1-t)*((c-a)*(1-t)-(d-b)*t))
+        curve.append(knots[-1])
+        rows=[]
+        for i,knot in enumerate(curve):
+            tangent=(curve[min(i+1,len(curve)-1)]-curve[max(i-1,0)]).xyz.normalized()
+            width=tangent.cross(Vector(normal)).normalized()
+            out=width.cross(tangent)
+            rows.append([knot.xyz+max(.25,knot.w)*(width*cos(a*pi/4)+out*depth*sin(a*pi/4)) for a in range(8)])
+        ring(rows)
+
+    for s in (-1,1):
+        # Stagger the crown waves and sweep their ends behind the ears.
+        for i,y in enumerate([66,47,26,4,-17,-39,-60,-79,-94]):
+            y+=4*sin(i*3.6+s)
+            z=121-(y+15)**2*.005
+            r=sqrt(1-((y+15)/118)**2)
+            drop=11*sin(i*4+s)+min(0,y+25)*.22
+            wave([(2,y,z-15,10),(s*26*r,y+4,z+3,19),
+                  (s*60*r,y+4,z-6+drop*.5,21),(s*84*r,y-3,72+drop,23),
+                  (s*89*r,y-14,42+drop,18),(s*84*r,max(-115,y-27),19+drop,10),
+                  (s*66*r,max(-119,y-41),7+drop,.4)],(s,.52,.45),.69)
+        for i in range(6):
+            y=59-i*24
+            q=10*sin(i*4.2+s)
+            wave([(s*58,y,90+q,8),(s*83,y+1,79+q,15),
+                  (s*95,y-7,53+q,14),(s*90,y-22+q,31+q,10),
+                  (s*79,y-43+q,22+q,.3)],(s,0,0))
+        for i,y in enumerate([43,18,-16,-53]):
+            q=sin(i*4+s)*9
+            wave([(s*48,y,109,4),(s*77,y+q,97+q,10),
+                  (s*94,y+2,74+q,10),(s*99,y-14,57+q,7),
+                  (s*95,y-36,46+q,4),(s*91,y-48,48+q,.3)],(s,.3,.3))
+        # Fringe lifts off the centre hairline, then folds toward the brow.
+        def fringe(points,depth=.6):
+            wave([(s*x-3+sin(z*.08)*2,y,z+s*(1-x/40)*5,w) for x,y,z,w in points],(s*.35,1,.15),depth)
+        fringe([(3,74,72,8),(19,82,94,17),(48,77,101,21),(75,64,80,20),
+                (81,51,43,15),(72,45,11+s*6,.4)])
+        fringe([(2,88,68,6),(21,96,86,14),(47,97,88,15),(62,92,68,13),
+                (60,88,40,8),(49+s*7,90,17+s*7,.3)])
+        fringe([(13,94,86,3),(37,105,93,7),(56,104,75,6),(54,102,48,4),
+                (35+s*5,101,29+s*6,.3)])
+        fringe([(34,75,101,5),(54,87,104,10),(75,82,84,9),(79,74,51,6),
+                (69,73,25-s*8,.3)])
+        fringe([(55,68,94,4),(77,63,90,10),(90,49,61,11),(88,39,30,7),(79,22,10,.4)])
+
+        if s>0:
+            fringe([(5,91,80,3),(20,105,98,6),(43,109,91,5),
+                    (52,108,66,3),(45,107,48,.25)])
+        else:
+            fringe([(44,85,91,5),(65,95,89,7),(73,90,65,6),
+                    (68,89,30,3),(54,87,9,.25)])
+
 def build(k):
     random.seed(k)
     rows=[]
@@ -69,12 +130,13 @@ def build(k):
             row.append(v)
         rows.append(row)
     ring(rows)
-    if k in (6,8,13,19): # curtains, side part and surfer
+    if k==6: middle_part()
+    if k in (8,13,19): # side part and surfer
         for sign in (-1,1):
             for i in range(9):
                 y=84-i*19
                 mid=0 if k!=13 else -32
-                length={6:40,8:-1,13:44,19:21}[k]+i*2+random.randrange(-7,7)
+                length={8:-1,13:44,19:21}[k]+i*2+random.randrange(-7,7)
                 if k==19: length+=12*sin(i*3)
                 z=117-y*y*.0045
                 lock([(mid+sign*3,y-10,z-16),(mid+sign*18,y+12,z+38+random.randrange(-4,7)),(sign*97,y+5,z+15),(sign*(76+7*sin(i)),y-14+random.randrange(-13,10),length)],22,21,(0,1,0))
@@ -135,6 +197,8 @@ def build(k):
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
     bm.to_mesh(mesh)
     bm.free()
+    if k==6:
+        for poly in mesh.polygons: poly.use_smooth=True
     assert not mesh.validate(),name
     scene.collection.objects.link(bpy.data.objects.new(name,mesh))
 
