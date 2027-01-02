@@ -151,6 +151,17 @@ static func down(a,g):
 				var weight=smoothstep(0.,1.,g.guard_blend[idx])
 				var radius=lerpf(clampf(post.length(),.265,.563),clampf(cover.length(),.265,.563),weight)
 				wrist=shoulder+post.normalized().slerp(cover.normalized(),weight)*radius
+			if not upper and g.stage<=g.MOUNT:
+				# Brace along the temples. Release the shell to post during transitions.
+				var shell=smoothstep(0.,1.,g.guard_blend[idx])
+				var brace=smoothstep(0.,1.,g.brace_amount)
+				pole=pole.lerp(Vector3(s*lerpf(.18,-.21,shell),1.,-.12),brace)
+				var temple=b.head.position+Vector3(s*lerpf(.151,.102,shell),.117+.052*shell,-.036)
+				var line=temple-shoulder
+				var start=wrist-shoulder
+				var reach=lerpf(start.length(),maxf(.267,line.length()),brace)
+				wrist=shoulder+start.normalized().slerp(line.normalized(),brace)*reach
+
 			if g.sub!=0:
 				var hold=hold_arm(g,b,other.body,upper,i,wrist,pole)
 				wrist=hold[0]

@@ -35,6 +35,7 @@ var previous=0
 var reverse=false
 var edge=0.
 var raised=false
+var brace_amount=0.
 var posture_amount=0.
 var deny_at=-1.
 const COUNTER_SECONDS=1.5
@@ -68,6 +69,7 @@ func clear_actions():
 	edge=0.
 	technique=""
 	raised=false
+	brace_amount=0.
 	posture_amount=0.
 	idle=0.
 	initiative=0.
@@ -588,6 +590,8 @@ func step(a,dt):
 		idle+=dt
 		flinch=maxf(0,flinch-dt)
 		initiative=move_toward(initiative,0.,dt*.08)
+		var bracing=stage<=MOUNT and moving<=0 and sub==0 and (attempt==0 or direction==KEY_D and top==attempt)
+		brace_amount=move_toward(brace_amount,float(bracing),dt*3.6)
 		var lifting=raised and posture_amount<1.
 		posture_amount=move_toward(posture_amount,float(raised),dt*3.6)
 		if lifting and posture_amount==1.: notice_time=0.
