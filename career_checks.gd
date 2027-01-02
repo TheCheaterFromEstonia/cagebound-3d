@@ -15,7 +15,7 @@ func _initialize():
 		c.rng.seed=321
 		check(c.join_gym(1),"Gym "+c.error)
 		check(c.book(0) and c.cash==185,"Camp fee "+c.error)
-		check(c.train_session(0,5) and c.d.skills[0]==10,"Training")
+		check(c.train_session(0,5) and c.d.skills[0]==65 and c.d.xp[0]==1,"Training")
 		var loaded=World.new(folder)
 		check(loaded.load_slot(slot) and loaded.d==c.d and loaded.cash==185,"Camp reload "+c.error)
 		check(loaded.d.sessions==2 and not loaded.finish(1),"No early payout")
@@ -94,6 +94,9 @@ func _initialize():
 		var cfg=ConfigFile.new()
 		var path=slot.file_name(n+1)
 		cfg.load(path)
+		var original=cfg.get_value("save","world")
+		original.skills=[3,0,0]
+		cfg.set_value("save","world",original)
 		cfg.set_value("save","version",1)
 		cfg.save(path)
 		check(slot.load_slot(n+1) and slot.d.division==[1,3,5][n],"V1 preserves division")
@@ -101,7 +104,7 @@ func _initialize():
 	check(mixed.exists(1),"Other saves untouched")
 	var sim=World.new(folder+"/all")
 	check(sim.create(1,profile,3),"World")
-	check(sim.train_session(4,4) and sim.d.bouts==24 and sim.d.skills[3]==4,"Open gym")
+	check(sim.train_session(4,4) and sim.d.bouts==24 and sim.d.skills[3]==61 and sim.d.xp[3]==1,"Open gym")
 	var tables={}
 	for row in sim.d.results: tables[[row[0],row[1]]]=true
 	check(tables.size()==24,"All divisions have results")
@@ -114,11 +117,52 @@ func _initialize():
 	var v2=ConfigFile.new()
 	v2.load(sim.file_name(1))
 	var prior=v2.get_value("save","world")
-	prior.skills.resize(3)
+	prior.skills=[3,0,0]
 	for key in ["press","rivals","posts","circuit","bouts","results"]: prior.erase(key)
 	v2.set_value("save","world",prior)
 	v2.set_value("save","version",2)
 	v2.save(sim.file_name(1))
 	check(sim.load_slot(1) and not sim.recovered and sim.d.skills.size()==4 and sim.d.circuit.size()==8 and sim.wins==1,"V2 migration")
+	var v3fixture=ConfigFile.new()
+	v3fixture.load(sim.file_name(1))
+	var saved=sim.d.duplicate(true)
+	saved.skills=[30,12,4,0]
+	saved.erase("xp")
+	saved.erase("apex_wins")
+	v3fixture.set_value("save","version",3)
+	v3fixture.set_value("save","world",saved)
+	v3fixture.save(sim.file_name(1))
+	check(sim.load_slot(1) and not sim.recovered and sim.d.skills==[90,72,64,60] and sim.d.offers==saved.offers,"V3 migration")
+	check(sim._save() and sim.load_slot(1) and sim.d.skills==[90,72,64,60],"V4 round trip")
+	for style in World.Content.AFFINITY.size():
+		var fighter=World.new(folder+"/progress")
+		profile.style=style
+		check(fighter.create(1,profile,style),"New style")
+		check(fighter.overall(-1)==60 and fighter.d.skills.min()==60 and fighter.d.skills.max()==63,"Starting stats")
+		for div in 8:
+			var group=World.Circuit.group(fighter.d,div)
+			for id in 33: check(World.Circuit.rating(group,id) in range(59,64),"Roster start")
+		for i in 4:
+			for score in [2,3,4,5]:
+				for n in 100: fighter.gain_xp(i,score)
+				check(fighter.d.skills[i]==[80,90,95,95][score-2],"Score gate")
+			for wins in range(1,6):
+				fighter.d.apex_wins=wins
+				for n in 6: fighter.gain_xp(i,5)
+				check(fighter.d.skills[i]==95+wins,"Elite gate")
+			fighter.d.apex_wins=0
+		check(fighter.overall(-1)==100 and fighter.delete_slot(1),"Cap")
+	var elite=World.new(folder+"/elite")
+	check(elite.create(1,profile,3),"Create Apex test")
+	elite.wins=5
+	check(elite.change_league(2),"Move to Apex")
+	elite.d.skills=[95,95,95,95]
+	for win in range(1,5):
+		check(elite.book(1) and elite.train_session(3,0) and elite.finish(1) and elite.settle(1),"Apex result")
+		check(elite.load_slot(1) and elite.d.apex_wins==win,"Persist Apex wins")
+		for i in 4:
+			check(elite.gain_xp(i,4)==0,"No coach bypass")
+			for n in 4: elite.gain_xp(i,5)
+		check(elite.overall(-1)==95+win,"Elite overall")
 	print("Career • eight divisions, 84 bouts, events, slots and backup recovery. Failures ",failures)
 	quit(int(failures>0))

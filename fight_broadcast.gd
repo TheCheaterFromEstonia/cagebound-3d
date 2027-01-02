@@ -82,7 +82,7 @@ func tape(m,career_fight):
 		for pick in picks:
 			var f=C.roster_entry(weight,pick)
 			cards.append(f)
-			levels.append(50+11*(pick/11)+2*(11-pick%11))
+			levels.append(C.starting_rating(pick))
 			positions.append("Exhibition")
 			records.append("%d-%d"%[f.w,f.l])
 		if kits.is_empty() or kits[0]==kits[1]:

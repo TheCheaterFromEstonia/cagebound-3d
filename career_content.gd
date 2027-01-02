@@ -33,6 +33,12 @@ const AFFINITY=[0,2,3,1,2,1]
 const DRILLS=["Combo calls","Pass defense","Footwork","Shot entries"]
 const STATS=["Striking","Grappling","Cardio","Takedowns"]
 
+static func initial_wins(index):
+	return 3+index/2+(10-index%11)
+
+static func starting_rating(index):
+	return 59+index/11+(10-index%11)/5
+
 static func roster_entry(division,index):
 	var n=(index*13+division*7)%33
 	var family=(index*7+division*5)%33
@@ -42,7 +48,7 @@ static func roster_entry(division,index):
 		"age":22+(index*7+division*3)%16,"country":(index*3+division)%COUNTRIES.size(),
 		"beard":(index/2+division)%3,"dye":0,"style":(index*5+division*3)%6,"skin":(n+index/3+division*2)%6,
 		"sponsor":index%4,"hair":(index*7+division*3)%HAIR.size(),"cm":base+(index*7+division*5)%13-6,
-		"kit":(index*7+division)%20,"w":3+index/2+(10-index%11),"l":n%6,
+		"kit":(index*7+division)%20,"w":initial_wins(index),"l":n%6,
 		"form":[], "heat":0,"series":[0,0,0]}
 
 # Choices specify cash, fans, fatigue and rivalry heat. They never roll combat outcomes.

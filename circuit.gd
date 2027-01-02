@@ -51,7 +51,10 @@ static func rating(g,id):
 	var league=id/11
 	var form=0
 	for result in g.roster[id].form: form+=result
-	return clampi(50+11*league+2*(11-g.ladders[league].find(id))+clampi(form,-5,5),0,100)
+	# Existing records predate the career. Develop only from new wins.
+	var victories=maxi(0,g.roster[id].w-C.initial_wins(id))
+	var growth=mini(36,roundi(5.0*sqrt(victories)*(1.+league*.35)))
+	return clampi(C.starting_rating(id)+growth+clampi(form,-4,4),0,100)
 
 static func advance(c,weeks):
 	var d=c.d

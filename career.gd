@@ -28,7 +28,7 @@ var shorts_index := 0
 const Content=preload("res://career_content.gd")
 const USER=-1
 const NONE=-2
-const FORMAT=3
+const FORMAT=4
 const Circuit=preload("res://circuit.gd")
 const Press=preload("res://press_room.gd")
 var d={}
@@ -64,7 +64,7 @@ func _read(path):
 	var config=ConfigFile.new()
 	if config.load(path)!=OK: return {}
 	var version=config.get_value("save","version",0)
-	if version not in [1,2,FORMAT]: return {}
+	if version not in [1,2,3,FORMAT]: return {}
 	var world=config.get_value("save","world",{})
 	var stats=config.get_value("save","stats",{})
 	if not (world is Dictionary and stats is Dictionary and stats.has_all(FIELDS)): return {}
@@ -96,7 +96,7 @@ func _read(path):
 		f.merge({"age":24 if id==USER else 22+id%16,"country":0 if id==USER else id%Content.COUNTRIES.size(),
 			"dye":0,"beard":0 if f.hair in [2,3,5] else 2})
 		if f.country not in range(Content.COUNTRIES.size()) or f.dye not in range(Content.DYES.size()) or f.beard not in range(3): return {}
-	if version==FORMAT:
+	if version>=3:
 		if not world.has_all(["rivals","press","posts","results","bouts","circuit"]) or world.skills.size()!=4: return {}
 		if world.circuit.size()!=8 or world.rivals.size()!=3: return {}
 		for div in 8:
@@ -110,7 +110,17 @@ func _read(path):
 	else:
 		world.erase("circuit")
 		Circuit.init(world)
-	return {"world":world,"stats":stats,"migrated":version<FORMAT}
+	for value in world.skills:
+		if typeof(value)!=TYPE_INT or value<0 or value>(30 if version<4 else 100): return {}
+	if version<4:
+		# Legacy XP was capped at 30. Reserve the elite band for live drills.
+		for i in 4: world.skills[i]=60+world.skills[i]
+		world.xp=[0,0,0,0]
+		world.apex_wins=world.history.filter(func(row): return row.begins_with("WIN   ") and "   /   APEX   /   " in row).size()
+	if not (world.get("xp") is Array and world.xp.size()==4 and world.get("apex_wins") is int and world.apex_wins>=0): return {}
+	for i in 4:
+		if not world.xp[i] is int or world.xp[i]<0 or world.xp[i]>=xp_cost(world.skills[i]): return {}
+	return {"world":world,"stats":stats,"migrated":version<3}
 
 # The hub calls this only from the named slot's confirmation screen.
 func delete_slot(n):
@@ -177,14 +187,14 @@ func create(n,profile,division,import_old=false):
 	var league_id=unlocked()
 	d={"player":profile.duplicate(true),"division":division,"league":league_id,
 		"roster":[],"ladders":[],"guarantees":[NONE,NONE,NONE],"offers":[],"contract":{},
-		"week":1,"gym":0,"fatigue":0,"fans":wins*120,"skills":[0,0,(conditioning-2)*3],
+		"week":1,"gym":0,"fatigue":0,"fans":wins*120,"skills":[60,60,60+(conditioning-2)*5,60],"xp":[0,0,0,0],"apex_wins":0,
 		"log":[],"ledger":[],"event":-1,"deck":[],"coach":0,"sessions":0,
 		"belts":[0,0,0],"history":[],"last":NONE,"saved":""}
 	Circuit.init(d)
 	d.player.merge({"age":24,"country":0,"dye":0,"beard":2})
 	var affinity=Content.AFFINITY[profile.style]
-	d.skills[affinity]=mini(30,d.skills[affinity]+3)
-	conditioning=mini(10,2+d.skills[2]/3)
+	d.skills[affinity]=mini(100,d.skills[affinity]+3)
+	conditioning=clampi(2+(d.skills[2]-60)/5,2,10)
 	for i in 33: d.roster.append(Content.roster_entry(division,i))
 	for i in 3:
 		var ranks=range(11*i,11*i+11)
@@ -227,11 +237,8 @@ func rank_label(i):
 	return "Champion" if rank_of(i)==0 else "#%d"%rank_of(i)
 
 func overall(id):
-	# Skill points are earned by training. Opposition strength follows
-	# promotion, rank and current form, with room for an upset.
 	if id==USER:
-		var xp=d.skills[0]+d.skills[1]+d.skills[2]+d.skills[3]
-		return clampi(53+roundi(xp*.38)+mini(13,wins),0,100)
+		return (d.skills[0]+d.skills[1]+d.skills[2]+d.skills[3])/4
 	return Circuit.rating(d,id)
 
 func difficulty():
@@ -363,6 +370,45 @@ func join_gym(index):
 	d.coach=index
 	return _save()
 
+# Only live drills can progress beyond 80. Check before adding coach XP.
+static func xp_cost(value):
+	if value>=95: return 18
+	if value>=90: return 12
+	if value>=80: return 8
+	if value>=70: return 5
+	return 3
+
+func minimum_score(value):
+	if value>=95: return 5
+	if value>=90: return 4
+	if value>=80: return 3
+	return 1
+
+func requirement(i):
+	var value=d.skills[i]
+	if value>=100: return "MAX"
+	if value>=95 and d.apex_wins<value-94: return "%d APEX wins"%(value-94) if value>95 else "1 APEX win"
+	if value>=80: return "%d/5"%minimum_score(value)
+	return ""
+
+func gain_xp(i,score):
+	var value=d.skills[i]
+	if score<minimum_score(value) or value>=100 or (value>=95 and d.apex_wins<value-94): return 0
+	var coach=d.coach if d.contract else d.gym
+	var bonus=Content.COACH_XP[coach] if Content.GYMS[coach][2]==i else 0
+	var gain=mini(5,score)+bonus
+	var total=d.xp[i]+gain
+	while value<100 and total>=xp_cost(value):
+		total-=xp_cost(value)
+		value+=1
+		if value in [80,90,95,100]:
+			gain-=total
+			total=0
+			break
+	d.skills[i]=value
+	d.xp[i]=total
+	return gain
+
 func train_session(drill,score):
 	var free=d.contract.is_empty()
 	if d.event>=0 or (not free and d.sessions<=0) or drill not in range(5): return false
@@ -375,21 +421,21 @@ func train_session(drill,score):
 		log_entry("Recovery block • fatigue now %d%%"%d.fatigue)
 	else:
 		if drill==4: drill=3
-		var gym=Content.GYMS[d.coach]
-		var boost=Content.COACH_XP[d.coach] if gym[2]==drill else 0
-		var gain=mini(30-d.skills[drill],clampi(score,0,5)+boost) if score>0 else 0
-		d.skills[drill]=mini(30,d.skills[drill]+gain)
+		var gain=gain_xp(drill,score)
 		d.fatigue=mini(100,d.fatigue+13)
-		conditioning=mini(10,2+d.skills[2]/3)
+		conditioning=clampi(2+(d.skills[2]-60)/5,2,10)
 		log_entry("%s • %d/5 correct • +%d XP"%[Content.DRILLS[drill],score,gain])
 	return _save()
 
 func ready():
 	return not d.is_empty() and not d.contract.is_empty() and d.sessions==0
 
+func quality(i):
+	return clampf((d.skills[i]-60)/40.,0.,1.)
+
 func stamina_bonus():
 	if d.is_empty(): return clampf((conditioning-2)*.025,0.,.20)
-	return minf(.2,d.skills[2]/150.)-d.fatigue*.0016
+	return quality(2)*.2-d.fatigue*.0016
 
 func draw_event():
 	if d.deck.is_empty():
@@ -439,6 +485,7 @@ func finish(outcome,method="decision"):
 	var purse=fight.purse
 	if outcome>0:
 		wins+=1
+		if d.league==2: d.apex_wins+=1
 		win_streak+=1
 		foe.series[0]+=1
 		record_pair(USER,id,fight.belt)

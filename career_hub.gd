@@ -220,7 +220,7 @@ func creator():
 	else:
 		btn("Slots","Change slot",705,591,511,go.bind("Saves"),false,42)
 	var focus=C.STATS[C.AFFINITY[draft.style]]
-	m.message.text="%s   /   %s +3 XP   /   Suggested height %d cm"%[C.STYLES[draft.style],focus,middle]
+	m.message.text="%s   /   %s +3   /   Suggested height %d cm"%[C.STYLES[draft.style],focus,middle]
 
 func cycle(row,direction):
 	if row==0:
@@ -287,10 +287,24 @@ func dashboard():
 		var caption=m.text(b,item[3],16,92,204,17,m.WHITE,true)
 		caption.clip_text=true
 		caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	var bottom=m.button(p,"GoFighter",64,555,363,61,m.TILE,go.bind("Fighter"))
-	m.icon(bottom,"bolt",20,13,35,m.GOLD)
-	m.text(bottom,"FIGHTER PROGRESS",69,16,285,18,m.WHITE,true)
-	m.button(p,"GoSaves",442,555,363,61,m.TILE,go.bind("Saves"),"MANAGE SAVES",18)
+	btn("GoFighter","Fighter progress",64,555,174,go.bind("Fighter"),false,61)
+	btn("GoSaves","Saves",248,555,107,go.bind("Saves"),false,61)
+	var x=365
+	for tier_id in 3:
+		if tier_id==d.league: continue
+		var league=c.PROMOTIONS[tier_id]
+		var locked=tier_id>c.unlocked()
+		var label="Sign with "+league.mark
+		var reason=""
+		if locked: reason="%d wins"%league.wins
+		elif d.event>=0: reason="Event pending"
+		elif d.contract: reason="In camp"
+		elif c.rank_of(-1)==0: reason="Vacate belt"
+		elif d.guarantees[d.league]==c.USER: reason="Title bout due"
+		if reason: label=league.mark+"  /  "+reason
+		var b=btn("League"+str(tier_id),label,x,555,215,action.bind(c.change_league.bind(tier_id),"Home"),not reason and tier_id>d.league,61)
+		b.disabled=not reason.is_empty()
+		x+=225
 
 func office():
 	var gym=C.GYMS[d.gym]
@@ -355,15 +369,21 @@ func training():
 		var rest=i==4
 		var label="Rest" if rest else C.DRILLS[i]
 		var extra="Reduce fatigue" if rest else C.STATS[i]
-		var boost=C.COACH_XP[d.gym] if i==C.GYMS[d.gym][2] else 0
-		if boost: extra+="   +%d XP"%boost
+		var coach=d.coach if d.contract else d.gym
+		var boost=C.COACH_XP[coach] if i==C.GYMS[coach][2] else 0
+		if not rest:
+			extra+="  %d"%d.skills[i]
+			if d.skills[i]<100: extra+="   %d/%d XP"%[d.xp[i],c.xp_cost(d.skills[i])]
 		var accent=[m.PEACH,m.BLUE,m.LIME,m.GOLD,m.VIOLET][i]
 		m.poster(p,555,y,275,54,m.TILE,accent.darkened(.78),i*.15)
 		m.icon(p,["glove","rival","bolt","gym","plus"][i],567,y+9,36,accent,m.DARK)
 		line(extra,618,y+15,207,16,accent,true)
 		btn("Drill"+str(i),label,838,y,378 if rest else 217,start_drill.bind(i),boost>0,54)
 		if not rest:
-			btn("Sim"+str(i),"Sim   /   %d XP"%mini(30-d.skills[i],2+boost),1067,y,149,action.bind(c.train_session.bind(4 if i==3 else i,2),tab),false,54)
+			var need=c.requirement(i)
+			var sim=btn("Sim"+str(i),need if need else "Sim  /  +%d XP"%mini(2+boost,(80-d.skills[i])*5-d.xp[i]),1067,y,149,action.bind(c.train_session.bind(4 if i==3 else i,2),tab),false,54)
+			sim.disabled=not need.is_empty()
+			if need: sim.add_theme_color_override("font_disabled_color",m.GOLD)
 
 func free_train():
 	if d.contract or d.event>=0:
@@ -455,11 +475,7 @@ func rankings():
 		y+=71
 		if y>484: break
 	if y==298: line("First card in week 2",829,y,353,18,m.MUTED)
-	if tier!=d.league:
-		var locked=tier>c.unlocked()
-		var label="%d wins to unlock"%c.PROMOTIONS[tier].wins if locked else "Sign with "+c.PROMOTIONS[tier].mark+"   /   "+c.division_name()
-		btn("League"+str(tier),label,829,550,365,action.bind(c.change_league.bind(tier),"Rankings"),not locked).disabled=locked or d.event>=0 or not d.contract.is_empty()
-	elif c.rank_of(-1)==0 and not d.contract and d.event<0 and browse==d.division:
+	if tier==d.league and c.rank_of(-1)==0 and not d.contract and d.event<0 and browse==d.division:
 		btn("Vacate","Confirm vacating title" if confirm else "Vacate belt",829,550,365,vacate,confirm)
 	else:
 		var next=c.Circuit.next_up(group,tier)
@@ -500,11 +516,12 @@ func fighter():
 		line(C.STATS[i],650,y,167)
 		var accent=[m.PEACH,m.BLUE,m.LIME,m.GOLD][i]
 		m.panel(p,826,y+8,280,11,INK,5)
-		if d.skills[i]: m.panel(p,826,y+8,280*d.skills[i]/30.,11,accent,5)
-		line("%d / 30"%d.skills[i],1120,y,95,16)
+		if d.skills[i]: m.panel(p,826,y+8,280*d.skills[i]/100.,11,accent,5)
+		line("%d / 100"%d.skills[i],1120,y,104,16)
+	line("Title wins    /    HFL  %d    •    NC  %d    •    APEX  %d"%d.belts,650,467,555,16,m.GOLD,true)
 	btn("EditStyle","Edit appearance",81,556,165,edit_style,true,52)
 	btn("Sponsor","Kit sponsor   /   "+C.SPONSORS[d.player.get("sponsor",0)]+"     >",650,498,560,change_sponsor)
-	m.message.text="Title wins     HFL  %d     /     NC  %d     /     APEX  %d"%d.belts
+	m.message.text="80+ needs 3/5    •    90+ needs 4/5    •    95+ needs 5/5 and one Apex win per point    •    Apex wins  %d"%d.apex_wins
 	btn("KitPrev","<",650,569,65,action.bind(c.select_shorts.bind(-1),"Fighter"))
 	line("Shorts    /    "+c.SHORTS[c.shorts_index][0],765,578,342,21,m.WHITE,true)
 	btn("KitNext",">",1150,569,65,action.bind(c.select_shorts.bind(1),"Fighter"))

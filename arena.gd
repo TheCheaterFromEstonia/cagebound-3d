@@ -78,16 +78,16 @@ func _ready():
 		for f in [player,cpu]:
 			f.standing_scale=f.body.profile.cm/177.
 			f.scale=Vector3.ONE*f.standing_scale
-		player.punch_bonus=career.d.skills[0]*.0025
-		player.guard_bonus=career.d.skills[1]*.005
-		player.shot_bonus=career.d.skills[3]*.009
+		player.punch_bonus=career.quality(0)*.075
+		player.guard_bonus=career.quality(1)*.15
+		player.shot_bonus=career.quality(3)*.27
 	if not ranked and not drill and from_menu and get_tree().has_meta("matchup"):
 		matchup=get_tree().get_meta("matchup")
 		get_tree().remove_meta("matchup")
 		opponent_pace=.82+(matchup.levels[1]-50)*.0085
 		for i in 2:
 			var f=[player,cpu][i]
-			var quality=(matchup.levels[i]-50)/50.
+			var quality=clampf((matchup.levels[i]-60)/40.,0.,1.)
 			f.punch_bonus=quality*.075
 			f.guard_bonus=quality*.15
 		player.body.profile=matchup.cards[0]

@@ -98,7 +98,7 @@ func run():
 	var resume=OS.get_environment("CAGEBOUND_TEST_RELOAD")
 	if resume.begins_with("user://career_tests/menu-"):
 		var file=preload("res://career.gd").new(resume)
-		check(file.load_slot(1) and file.d.player.name=="Jules Banks" and file.d.history.size()==1 and file.wins==1 and file.d.skills==[8,6,5,5] and file.rival_id()==9 and file.d.posts.any(func(a): return a.liked) and file.d.offers.size()==2,"Fresh process loaded record, skills, history and offers")
+		check(file.load_slot(1) and file.d.player.name=="Jules Banks" and file.d.history.size()==1 and file.wins==1 and file.d.skills==[64,62,61,61] and file.rival_id()==9 and file.d.posts.any(func(a): return a.liked) and file.d.offers.size()==2,"Fresh process loaded record, skills, history and offers")
 		print(ProjectSettings.globalize_path(file.file_name(1)))
 		quit(int(failed))
 		return
@@ -218,6 +218,15 @@ func run():
 	menu.screen.get_node("Create").pressed.emit()
 	check(menu.career.slot==1 and menu.career.d.player.name=="Jules Banks","Create fighter")
 	await shot("dashboard")
+	check(menu.screen.get_node("League1").disabled,"Northstar locked on dashboard")
+	menu.career.wins=2
+	menu.hub.go("Home")
+	await shot("promotion")
+	menu.screen.get_node("League1").pressed.emit()
+	check(menu.career.d.league==1 and menu.screen.has_node("NextAction"),"Sign from dashboard")
+	menu.screen.get_node("League0").pressed.emit()
+	menu.career.wins=0
+	menu.hub.go("Home")
 	menu.screen.get_node("NextAction").pressed.emit()
 	await shot("offers")
 	var world=menu.career
@@ -255,19 +264,20 @@ func run():
 	await tap(KEY_ESCAPE)
 	for j in 3: await process_frame
 	menu=current_scene
-	check(menu.page=="career" and career.d.sessions==3 and career.d.skills==[3,0,0,0],"Leaving practice preserves training blocks")
+	check(menu.page=="career" and career.d.sessions==3 and career.d.skills==[63,60,60,60],"Leaving practice preserves training blocks")
 	for i in 3:
 		menu.screen.get_node("Drill"+str(i)).pressed.emit()
 		await scene_changed
 		await practice(current_scene,i)
 		menu=current_scene
 		check(menu.page=="career" and career.d.sessions==2-i,"Finish drill "+str(i))
-	check(career.d.skills==[8,6,5,0] and career.ready(),"Three skills and coaching")
+	check(career.d.skills==[64,62,61,60] and career.ready(),"Three skills and coaching")
 	await shot("booked")
 	menu.hub.go("Rankings")
 	menu.screen.get_node("View2").pressed.emit()
 	menu.screen.get_node("DivNext").pressed.emit()
 	await shot("global")
+	check(not menu.screen.has_node("League2"),"Rankings are read only for transfers")
 	check(career.d.league==0 and career.d.division==3 and career.d.bouts==72,"Browse other league and division")
 	menu.hub.go("Office")
 	var booked=career.opponent_name()
@@ -342,7 +352,7 @@ func run():
 	current_scene.screen.get_node("Drill3").pressed.emit()
 	await scene_changed
 	await practice(current_scene,3)
-	check(current_scene.career.d.skills[3]==5,"Free training")
+	check(current_scene.career.d.skills[3]==61,"Free training")
 	var saved=preload("res://career.gd").new(path)
 	check(saved.load_slot(1) and saved.wins==1 and saved.d.event==-1 and saved.d.history.size()==1,"Event persisted")
 	var spare=preload("res://career.gd").new(path)
