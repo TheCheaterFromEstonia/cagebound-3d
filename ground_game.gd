@@ -155,6 +155,7 @@ func commit_move(a):
 	raised=false
 	move_duration=.99 if reverse else (.84 if stage in [MOUNT,BACK] else .74)
 	if BACK in [stage,previous] or TURTLE in [stage,previous]: move_duration=1.09
+	if previous==GUARD and stage==BACK: move_duration=1.38
 	moving=move_duration
 	a.venue.crowd.react(.55 if reverse else .23)
 

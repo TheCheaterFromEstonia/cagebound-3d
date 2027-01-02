@@ -25,7 +25,7 @@ static func down(a,g):
 		var goal=Transform3D(g.heading*orientation,base+g.heading*offset) if upper else Transform3D(g.heading,base)
 		f.transform=goal if rolling else g.origins[idx].interpolate_with(goal,g.transition)
 		var breath=sin(g.time*4.)*.012
-		var height=.49 if upper else .126
+		var height=.49 if upper else (.148 if g.stage==g.GUARD else .126)
 		var lean=-1.05 if g.stage==0 else -.82
 		var pitch=-.31 if upper else PI*.5
 		if upper:
@@ -143,7 +143,9 @@ static func down(a,g):
 			b.solve(b.arms[i],shoulder,wrist,pole,.315,.269)
 			var hand=b.arms[i][2]
 			hand.basis=b.arms[i][1].basis
-		if rolling:
+		if rolling and g.previous==g.GUARD and back:
+			arm_drag(f,g,idx,upper)
+		elif rolling:
 			paired_turn(f,g,idx,upper,taking_back,turtle_turn)
 		elif g.transition<1: b._blend_pose(g.poses[idx],g.transition,false)
 		if arc>.0001 and not rolling:
@@ -248,6 +250,60 @@ static func hold_arm(g,b,other,upper,i,wrist,pole):
 				bend=Vector3(.34,.81,.45) if i==1 else Vector3(-1,-.4,-.23)
 	return [wrist.lerp(target,w),pole.lerp(bend,w)]
 
+# Closed guard to back control is a drag around the side, not a sweep.
+# Keep the kneeling fighter facing forward while the guard player sits up,
+# posts outside the hip and circles. All path points use the same mat frame.
+static func arm_drag(f,g,idx,rider):
+	var t=g.transition
+	var b=f.body
+	var mat=Transform3D(g.heading,g.anchor)
+	var dest=f.transform
+	var src=g.origins[idx]
+	var start=mat.affine_inverse()*src
+	var finish=mat.affine_inverse()*dest
+	var around=sin(PI*t)
+	var translate=start.origin.lerp(finish.origin,t)
+	var turn=smoothstep(.12,.85,t)
+	var yaw=PI*(1.-turn) if rider else 0.
+	translate.x+=around*(.475 if rider else -.105)
+	f.transform=mat*Transform3D(Basis(Vector3.UP,yaw),translate)
+	var local=f.transform.affine_inverse()*mat
+	var captured=g.poses[idx]
+	var rise=smoothstep(0,.52,t)
+	var sit=smoothstep(.34,1.,t)
+	var blend=rise if rider else sit
+	var bow=around*(.29 if rider else .19)
+	b.hips.position=captured[0].origin.lerp(b.hips.position,blend)
+	b.hips.position.y+=around*(.052 if rider else .016)
+	b.hips.basis=captured[0].basis.slerp(b.hips.basis,blend)
+	b.chest.basis=Basis(Vector3.RIGHT,-bow)*captured[1].basis.slerp(b.chest.basis,blend)
+	b.chest.position=b.hips.position+b.chest.basis.y*.035
+	b.head.basis=b.chest.basis*Basis(Vector3.RIGHT,lerpf(-.12,-.17,t) if rider else lerpf(-.17,-.12,t))
+	for i in 2:
+		var s=i*2-1
+		var ankle=b.legs[i][2]
+		var hand=b.arms[i][2]
+		var foot0=start*captured[8+6*i]
+		var foot1=finish*ankle.transform
+		var hand0=start*captured[5+6*i]
+		var hand1=finish*hand.transform
+		var post=Vector3(-.26,.24,-.39) if i==0 else Vector3(-.034,.27,-.32)
+		var step=Vector3(s*.36,.196,.134)
+		if rider:
+			post=Vector3(.108,.376,-.227) if i==0 else Vector3(.56,.209,.31)
+			step=Vector3(.32,.23,.49) if i==0 else Vector3(-.21,.56,.29)
+		var k=smoothstep(0.,.50,t)
+		var follow=smoothstep(.50,1.,t)
+		var wrist=hand0.origin.lerp(post,k).lerp(hand1.origin,follow)
+		var foot=foot0.origin.lerp(step,k).lerp(foot1.origin,follow)
+		var hip=b.hips.transform*Vector3(.098*s,0,0)
+		var knee=local.basis*(start.basis*(captured[7+6*i].origin-captured[6+6*i].origin)).lerp(Vector3(s,.42,-.75),k).lerp(finish.basis*(b.legs[i][1].position-b.legs[i][0].position),follow)
+		b.solve(b.legs[i],hip,local*foot,knee,.442,.41,true)
+		ankle.basis=local.basis*foot0.basis.slerp(Basis(Vector3.RIGHT,-.9),k).slerp(foot1.basis,follow)
+		var pole=(captured[4+6*i].origin-captured[3+6*i].origin).lerp(Vector3(s,-.46,.24),k).lerp(b.arms[i][1].position-b.arms[i][0].position,follow)
+		b.solve(b.arms[i],b._shoulder(i),local*wrist,pole,.315,.269)
+		hand.basis=b.arms[i][1].basis
+
 # Change top control by rolling both fighters about the same mat axis.
 # Interpolate in the moving root frame so a 180 degree facing change cannot
 # pull the two torsos apart. Rebuild the hinged chains at every sample.
@@ -269,7 +325,6 @@ static func paired_turn(f,g,idx,upper,taking_back,turtle_turn):
 	if half and g.reverse:
 		var peel=sin(TAU*g.transition)*(.5 if upper else -.5)
 		if g.previous==g.BACK: f.position-=g.heading.z*.28*peel
-		if g.stage==g.BACK: f.position+=g.heading.x*.37*peel
 	var local=root.affine_inverse()*shared
 	var frame=root.affine_inverse()*(g.origins[idx] if half else dest)
 	var end_pose: Array[Transform3D]=[]

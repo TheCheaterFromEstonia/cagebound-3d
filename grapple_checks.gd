@@ -165,6 +165,56 @@ func lock_input():
 		advance(1)
 	if g.sub!=0 and not arena.ended: key(g.command())
 
+# Sample actual rigid mesh vertices and skin-weighted shorts and legs.
+func body_samples(b):
+	var samples=[]
+	for part in [b.head,b.torso,b.arms[0][2].get_child(0),b.arms[1][2].get_child(0),b.lower.get_node("legs"),b.lower.get_node("shorts")]:
+		for surface in part.mesh.get_surface_count():
+			var data=part.mesh.surface_get_arrays(surface)
+			var points=data[Mesh.ARRAY_VERTEX]
+			var stride=maxi(1,points.size()/350)
+			samples.append([part,points,data[Mesh.ARRAY_BONES],data[Mesh.ARRAY_WEIGHTS],stride])
+	return samples
+
+func sample_floor(b,samples,worst):
+	for item in samples:
+		var part=item[0]
+		var transforms=[]
+		if part.skin:
+			for j in part.skin.get_bind_count():
+				transforms.append(b.lower.global_transform*b.lower.get_bone_pose(part.skin.get_bind_bone(j))*part.skin.get_bind_pose(j))
+		var low=10.
+		var xf=part.global_transform
+		for k in range(0,item[1].size(),item[4]):
+			var point=item[1][k]
+			var y=0.
+			if transforms.is_empty(): y=(xf*point).y
+			else:
+				for j in 4:
+					var w=item[3][k*4+j]
+					if w>0: y+=(transforms[item[2][k*4+j]]*point).y*w
+			low=minf(low,y)
+		worst[part.name]=minf(worst.get(part.name,10.),low)
+
+func check_drag():
+	var samples=[body_samples(arena.player.body),body_samples(arena.cpu.body)]
+	for controller in [1,-1]:
+		var worst={}
+		position_at(g.GUARD,controller)
+		g.heading=Basis(Vector3.UP,.723*controller)
+		g.POSE.down(arena,g)
+		g.start_move(arena,-controller,KEY_D)
+		for frame in 220:
+			g.step(arena,dt)
+			if g.moving>0:
+				sample_floor(arena.player.body,samples[0],worst)
+				sample_floor(arena.cpu.body,samples[1],worst)
+			if g.attempt==0 and g.moving<=0: break
+		var low=worst.values().min()
+		print("Arm drag %d, lowest mesh sample %.4f m"%[controller,low])
+		check(low>=-.002,"Arm drag below mat "+str(worst))
+		check(g.stage==g.BACK and g.top==-controller,"Drag to back")
+
 func check_routes():
 	var count=0
 	for pos in g.POSITIONS.size():
@@ -177,7 +227,7 @@ func check_routes():
 				var spec=options[code]
 				key(code)
 				check(g.attempt==1 and arena.player.energy<100,"Start "+spec[0])
-				for k in 115:
+				for k in 145:
 					g.step(arena,dt)
 					if g.state==g.STANDING or (g.state==g.DOWN and g.attempt==0 and g.moving<=0): break
 				var owner=-controller if spec.size()>3 else controller
@@ -237,7 +287,7 @@ func check_position_motion():
 					g.start_move(arena,1,code)
 					g.deny_at=-1.
 					var old={}
-					for tick in hz*2:
+					for tick in hz*3:
 						g.step(arena,1./hz)
 						for b in [arena.cpu.body,arena.player.body]:
 							for part in [b.head,b.hips,b.legs[0][1],b.legs[1][1],b.arms[0][1],b.arms[1][1],b.arms[0][2],b.arms[1][2],b.legs[0][2],b.legs[1][2]]:
@@ -293,6 +343,7 @@ func run():
 	check_shots()
 	check_sprawls()
 	check_routes()
+	check_drag()
 	check_position_motion()
 	check_holds()
 	setup()
