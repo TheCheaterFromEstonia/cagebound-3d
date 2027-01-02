@@ -1,6 +1,13 @@
-# Cagebound Changelog
+# Scrapbook Changelog
 
 ## [Unreleased]
+
+### Added
+- Host a private exhibition or join a friend using their Tailscale IPv4. The host resolves combat and scoring. Career mode remains offline.
+- Both players can shoot, sprawl, counter transitions, compete for submissions and strike from a raised posture.
+
+### Changed
+- CAGEBOUND is now Scrapbook. Existing career slots and settings stay in their original directory.
 
 ## [0.1.0](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/tag/v0.1.0) - 2027-01-02
 

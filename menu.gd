@@ -131,6 +131,9 @@ func arrow(parent,x,y):
 	mark.position = Vector2(x,y)
 
 func show_page(target):
+	if session:
+		session.close()
+		session=null
 	if target not in ["career","tape"]:
 		hub.tab="Home" if career.slot else "Saves"
 		hub.confirm=false
@@ -161,9 +164,10 @@ func show_page(target):
 	match page:
 		"career": career_screen()
 		"settings": settings_screen()
+		"multiplayer": multiplayer_screen()
 		"credits": credits()
 		"quit":
-			text(screen,"Quit Cagebound?",0,230,1280,50,WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
+			text(screen,"Quit Scrapbook?",0,230,1280,50,WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
 			button(screen,"Cancel",385,365,245,65,TILE,show_page.bind("home"),"Stay").grab_focus()
 			button(screen,"Quit",650,365,245,65,RED,get_tree().quit,"Quit game")
 
@@ -228,7 +232,7 @@ func home():
 	wash(screen,520,454,760,266,Color("09091500"),Color("090915fe"))
 	icon(screen,"cage",64,47,51,LIME,DARK,-.1)
 	text(screen,"MIXED MARTIAL ARTS",131,58,420,18,WHITE,true)
-	big(screen,"CAGEBOUND",57,91,639,108)
+	big(screen,"SCRAPBOOK",57,91,639,108)
 	var fight=tile(screen,"Exhibition",65,267,322,211,show_page.bind("exhibition"),Color("a30a46"),Color("ff542c"),.21)
 	icon(fight,"glove",164,46,141,Color("ffbd94"),Color("b21c37"),.23)
 	text(fight,"EXHIBITION",21,17,263,16,Color("ffdfc8"),true)
@@ -243,8 +247,8 @@ func home():
 		var b=button(screen,["Settings","Credits"][i],65+i*311,497,293,76,Color("262638ed"),show_page.bind(["settings","credits"][i]))
 		icon(b,"settings" if i==0 else "star",22,20,36,BLUE if i==0 else GOLD,Color("262638"))
 		text(b,["SETTINGS","CREDITS"][i],77,22,195,21,WHITE,true)
-	text(screen,"ARROWS    Navigate        ENTER    Select",66,641,487,15,MUTED)
-	button(screen,"Exit",537,628,131,48,TILE,show_page.bind("quit"),"Exit",17)
+	button(screen,"Multiplayer",65,593,454,76,Color("155672"),show_page.bind("multiplayer"),"PRIVATE  1v1     /     MULTIPLAYER",19)
+	button(screen,"Exit",537,593,131,76,TILE,show_page.bind("quit"),"Exit",17)
 	var tag="YOUR FIGHTER" if career.slot else "FEATURED FIGHTER"
 	text(screen,tag,760,538,437,15,LIME,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	big(screen,f.name.to_upper(),698,558,502,45 if f.name.length()<17 else 34,WHITE,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -314,7 +318,7 @@ func credits():
 	pic(card,"arena",510,0,610,470)
 	wash(card,510,0,275,470,TILE,Color("20212600"),true)
 	wash(card,985,0,135,470,Color("20212600"),TILE,true)
-	text(card,"Cagebound",50,40,400,48,WHITE,true)
+	text(card,"Scrapbook",50,40,400,48,WHITE,true)
 	panel(card,52,136,68,6,RED,3)
 	var lines = [["Game direction","Valter"],["Engine","Godot 4.8"],["Character tools","Blender"],["Sound tools","ElevenLabs"]]
 	for i in lines.size():
@@ -335,3 +339,55 @@ func _unhandled_key_input(event):
 	if event.is_pressed() and not event.is_echo() and event.keycode==KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		show_page("quit" if page=="home" else ("career" if page=="tape" else "home"))
+
+const Bout=preload("res://private_bout.gd")
+var session
+var address:LineEdit
+
+func multiplayer_screen():
+	var ip=Bout.local_ip()
+	text(screen,"PRIVATE EXHIBITION    /    TAILSCALE",65,142,1070,18,LIME,true)
+	panel(screen,65,196,540,370,TILE,12)
+	panel(screen,627,196,588,370,TILE,12)
+	big(screen,"HOST",99,221,450,52)
+	big(screen,"JOIN",661,221,450,52)
+	text(screen,"Share your Tailscale IPv4 with one friend.",99,312,488,18,MUTED)
+	text(screen,ip if ip!="" else "Connect Tailscale to host",99,367,480,26,BLUE,true)
+	text(screen,"Enter the host’s Tailscale IPv4 address.",661,312,530,18,MUTED)
+	address=LineEdit.new()
+	address.placeholder_text="100.x.x.x"
+	address.max_length=15
+	address.add_theme_font_size_override("font_size",24)
+	add_at(screen,address,661,359,517,54)
+	address.text_submitted.connect(func(_value): connect_bout(false))
+	button(screen,"Host",99,457,465,67,Color("155672"),connect_bout.bind(true),"Host game").grab_focus()
+	button(screen,"Join",661,457,517,67,Color("a30a46"),connect_bout.bind(false),"Join game")
+	text(screen,"Host starts on the left. Guest starts on the right. Esc leaves the match. Career saves stay offline.",65,593,1155,17,MUTED)
+	message.text="Both players need Tailscale connected and the same game build.    /    UDP %d" % Bout.PORT
+
+func connect_bout(server):
+	if starting: return
+	if session: session.close()
+	var ip=Bout.local_ip() if server else address.text.strip_edges()
+	session=Bout.new()
+	session.open(server,ip)
+	if server and ip=="": session.error="No Tailscale IPv4 detected. Connect Tailscale and try again."
+	message.text=("Waiting for a guest on "+ip if server else "Connecting to "+ip)+"    /    Esc to cancel"
+
+func _process(dt):
+	if not session or starting: return
+	session.poll(dt)
+	if session.error!="":
+		message.text=session.error
+		session.close()
+		session=null
+	elif session.loading:
+		var tree=get_tree()
+		tree.set_meta("private_bout",session)
+		tree.set_meta("bout_mode","private")
+		starting=true
+		if tree.change_scene_to_file("res://Arena.tscn")!=OK:
+			starting=false
+			tree.remove_meta("private_bout")
+			tree.remove_meta("bout_mode")
+			session.error="Could not load the arena."

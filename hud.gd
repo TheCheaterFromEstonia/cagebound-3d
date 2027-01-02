@@ -22,9 +22,10 @@ func _ready():
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func refresh(player,cpu,round_no,seconds,message,banner):
-	haze.visible=player.rocked>0 and banner.is_empty()
+	var local=cpu if overlay.ground and overlay.ground.viewer==-1 else player
+	haze.visible=local.rocked>0 and banner.is_empty()
 	if haze.visible:
-		var fade=smoothstep(0,.12,player.rock_duration-player.rocked)*smoothstep(0,.6,player.rocked)
+		var fade=smoothstep(0,.12,local.rock_duration-local.rocked)*smoothstep(0,.6,local.rocked)
 		haze.material.set_shader_parameter("amount",fade)
 	overlay.fighters=[player,cpu]
 	scorebug.visible = banner.is_empty()
@@ -141,6 +142,7 @@ class Overlay extends Control:
 		var dir = 1 if left else -1
 		var accent = BLUE if left else RED
 		var tag = player_name if left else opponent_short()
+		if ground and ground.online and left==(ground.viewer==1): tag+="  /  YOU"
 		slash(edge if left else edge-6,32,6,19,3,accent)
 		txt(tag,edge+dir*15,50,22,PEARL,-dir,true,.10)
 		var values = [f.energy,f.hp,f.posture]
@@ -177,7 +179,7 @@ class Overlay extends Control:
 		if show_controls:
 			txt("WASD MOVE   SPACE + STRIKE / BODY   SHIFT GUARD   SHIFT + SPACE / BODY GUARD   LMB JAB   RMB CROSS   Q/E HOOKS   R/F KICKS   SHIFT + F HEAD KICK   T SHOOT / SPRAWL",640,713,13,GRAY)
 		else:
-			txt("TAB / CONTROLS      ESC / PAUSE      M / MENU",640,713,12,GRAY)
+			txt("TAB / CONTROLS      ESC / LEAVE" if ground and ground.online else "TAB / CONTROLS      ESC / PAUSE      M / MENU",640,713,12,GRAY)
 
 	# One prompt during a contest. Leave the scorebug in its own band.
 	func ground_cue(key,label,detail,remaining,tint):
@@ -202,7 +204,7 @@ class Overlay extends Control:
 			else:
 				ground_cue("",g.prompt(),"",g.transition,PEARL)
 			return
-		if g.attempt==-1:
+		if g.attempt==-g.viewer:
 			var retry=g.misses==1
 			var key=g.LETTERS[g.direction]
 			var title_text="STOP  "+g.technique.to_upper()
@@ -218,28 +220,31 @@ class Overlay extends Control:
 		if g.sub!=0:
 			var detail=g.hold_prompt()
 			var key="" if g.lock_result!=0 else g.LETTERS[g.command()]
+			if g.online and g.lock_delay>0:
+				key=""
+				detail="Get ready"
 			if g.buffered_key!=0: detail="Input received"
-			ground_cue(key,g.prompt(),detail,g.lock_time/g.lock_window,amber if g.sub<0 else mint)
+			ground_cue(key,g.prompt(),detail,g.lock_time/g.lock_window,amber if g.sub!=g.viewer else mint)
 			return
-		if g.attempt==1 or g.moving>0:
+		if g.attempt==g.viewer or g.moving>0:
 			ground_cue("",g.prompt(),"Moving" if g.moving>0 else "Attempt",g.transition if g.moving>0 else g.elapsed/g.window,PEARL)
 			return
-		if g.striker==-1 and not g.hit:
+		if g.striker==-g.viewer and not g.hit:
 			ground_cue("","HOLD SHIFT   /   COVER","Incoming strike",1.-g.swing*2.,amber)
 			return
-		var actions=g.links(1)
+		var actions=g.links(g.viewer)
 		var items=[]
 		var total=0.
 		var read=""
 		for code in g.DIRECTIONS+[KEY_G]:
 			if code==KEY_G:
-				if not g.can_submit(1): continue
+				if not g.can_submit(g.viewer): continue
 			elif not actions.has(code): continue
 			var letter="G" if code==KEY_G else g.LETTERS[code]
 			var cost=16 if code==KEY_G else actions[code][2]
 			var name_text=g.action_label(code,actions,show_controls)
 			var width=ceilf(text_font.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)+56.
-			var tint=PEARL if fighters[0].energy>=cost else Color("8c929c")
+			var tint=PEARL if fighters[int(g.viewer==-1)].energy>=cost else Color("8c929c")
 			if g.reads(fighters[1],code):
 				tint=amber
 				read="CPU reads "+letter
@@ -254,8 +259,8 @@ class Overlay extends Control:
 			txt(item[0],x+18,602,17,Color("11151d"))
 			txt(item[1],x+37,602,17,item[3],-1)
 			x+=item[2]
-		if g.notice_time<=0 and (show_controls or g.postured(1)):
-			var hit_help="LMB / J   Quick     RMB / K   Power" if g.postured(1) else "Shift   Cover      Match the yellow key to counter"
+		if g.notice_time<=0 and (show_controls or g.postured(g.viewer)):
+			var hit_help="LMB / J   Quick     RMB / K   Power" if g.postured(g.viewer) else "Shift   Cover      Match the yellow key to counter"
 			box(368,515,544,31,Color("080b11e8"))
 			txt(hit_help,640,538,16,PEARL)
 
@@ -266,6 +271,11 @@ class Overlay extends Control:
 		top_fade()
 		var ko_heading: String = banner.split("\n")[0].replace(" ", "")
 		var ko_result: bool = ko_heading.begins_with("DOUBLEKO") or ko_heading.ends_with("/KO")
+		if ground and ground.online and banner!="":
+			box(325,292,630,118,Color("080b11ee"))
+			txt(banner.split("\n")[0],640,345,34,PEARL,0,true)
+			txt("ESC   /   LEAVE" if not banner.contains("MENU") else "ENTER   /   MENU",640,384,18,GRAY,0,true)
+			return
 		if ko_result:
 			draw_ko_result()
 			return

@@ -1,6 +1,7 @@
 extends Node3D
 const Fighter = preload("res://fighter.gd")
 const Brain = preload("res://opponent.gd")
+var session
 var player = Fighter.new()
 var cpu = Fighter.new()
 var ground = preload("res://ground_game.gd").new()
@@ -55,17 +56,23 @@ func _ready():
 	add_child(failure)
 	var label = Label.new()
 	label.position = Vector2(40, 100)
-	label.text = "CAGEBOUND could not load the arena.\nStartup log: " + OS.get_user_data_dir() + "/logs/godot.log"
+	label.text = "Scrapbook could not load the arena.\nStartup log: " + OS.get_user_data_dir() + "/logs/godot.log"
 	failure.add_child(label)
 	if not hud or not venue or not camera or not player or not cpu or not audio or not fx or not voice:
 		push_error("Arena initialization failed. Check the first script error in the startup log.")
 		return
 	var from_menu = get_tree().has_meta("bout_mode")
 	if from_menu:
+		if get_tree().get_meta("bout_mode")=="private":
+			session=get_tree().get_meta("private_bout")
+			get_tree().remove_meta("private_bout")
+			ground.online=true
+			ground.viewer=1 if session.host else -1
+			if session.host: audio.played.connect(func(event): session.send(session.SOUND,event.to_ascii_buffer(),false))
 		ranked = get_tree().get_meta("bout_mode") == "career"
 		get_tree().remove_meta("bout_mode")
 	var training=get_tree().get_meta("camp_drill",-1)
-	if training>=0:
+	if training>=0 and not session:
 		get_tree().remove_meta("camp_drill")
 		career=get_tree().get_meta("career_session")
 		drill=preload("res://camp_drill.gd").new()
@@ -86,7 +93,7 @@ func _ready():
 		player.punch_bonus=career.quality(0)*.075
 		player.guard_bonus=career.quality(1)*.15
 		player.shot_bonus=career.quality(3)*.27
-	if not ranked and not drill and from_menu and get_tree().has_meta("matchup"):
+	if not session and not ranked and not drill and from_menu and get_tree().has_meta("matchup"):
 		matchup=get_tree().get_meta("matchup")
 		get_tree().remove_meta("matchup")
 		opponent_pace=.82+(matchup.levels[1]-50)*.0085
@@ -140,12 +147,21 @@ func _ready():
 		hud.hide()
 		debug_layer.add_child(drill)
 		drill.setup(self,training)
+	elif session:
+		hud.overlay.player_name="HOST"
+		hud.overlay.rival_name="Guest"
+		rival="GUEST"
+		hud.scorebug.player_name="HOST"
+		banner="LOADING OPPONENT"
+		if not session.host: session.send(session.READY)
+		frame(1)
 	elif from_menu:
 		begin_round()
 
 func choose_kits():
 	var palette=career.SHORTS
 	var index=career.shorts_index if ranked or drill else randi_range(0,palette.size()-1)
+	if session: index=0
 	if matchup: index=matchup.kits[0]
 	var primary=Color(palette[index][1])
 	var alternatives=[]
@@ -154,7 +170,7 @@ func choose_kits():
 		if Vector3(primary.r-color.r,primary.g-color.g,primary.b-color.b).length()>.57:
 			alternatives.append(color)
 	player.body.lower.shorts_material.albedo_color=primary
-	var second=alternatives.pick_random()
+	var second=alternatives[0] if session else alternatives.pick_random()
 	if ranked:
 		second=Color(palette[career.contrast_kit(index,cpu.body.profile.kit)][1])
 	if matchup: second=Color(palette[matchup.kits[1]][1])
@@ -250,6 +266,17 @@ func begin_round():
 
 func _input(e):
 	if not e.is_pressed() or e.is_echo():
+		return
+	if session:
+		if e is InputEventKey:
+			if e.keycode==KEY_ESCAPE or (ended and e.keycode in [KEY_ENTER,KEY_M]):
+				session.close()
+				get_tree().set_meta("menu_page","multiplayer")
+				get_tree().change_scene_to_file("res://Menu.tscn")
+			elif e.keycode==KEY_TAB: hud.overlay.show_controls=not hud.overlay.show_controls
+			elif e.keycode==KEY_F3: debug_key(KEY_F3)
+			else: session.input_event(self,e)
+		else: session.input_event(self,e)
 		return
 	if drill and drill.handle(e): return
 	if e is InputEventKey:
@@ -394,9 +421,16 @@ func frame(dt):
 	camera.near=clampf(eye_distance-4.1,.05,maxf(.05,minf(view_radius,nearest)-1.65))
 
 	venue.track(camera.position)
+	if session and session.host:
+		banner=banner.replace("YOU WIN","HOST WINS").replace("ENTER   /   REMATCH","ENTER / MENU").replace("ENTER   /   NEXT ROUND","STARTING SOON")
 	hud.refresh(player,cpu,round_no,seconds,message,banner)
 
 func _physics_process(dt):
+	if session and not session.tick(self,dt,session.controls()): return
+	simulate(dt)
+	if session: session.publish(self)
+
+func simulate(dt):
 	if drill:
 		drill.tick(dt)
 		return
@@ -464,18 +498,21 @@ func _physics_process(dt):
 
 
 func standing(dt):
-	var ai = drill.partner() if drill else brain.decide(dt*(career.difficulty() if ranked else opponent_pace),cpu,player)
+	var ai = null if session else drill.partner() if drill else brain.decide(dt*(career.difficulty() if ranked else opponent_pace),cpu,player)
 	player.opponent_distance=player.position.distance_to(cpu.position)
 	cpu.opponent_distance=player.opponent_distance
 	player.tick(dt,Input.is_key_pressed(KEY_SHIFT),Input.is_key_pressed(KEY_SPACE))
-	cpu.request(ai.strike,ai.low)
-	cpu.tick(dt,ai.block,ai.defend_low)
+	if session:
+		cpu.tick(dt,bool(session.held&16),bool(session.held&32))
+	else:
+		cpu.request(ai.strike,ai.low)
+		cpu.tick(dt,ai.block,ai.defend_low)
 	var motion = Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),0,int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))).normalized()
 	var p_start=player.position
 	var c_start=cpu.position
 	if drill and drill.mode!=2: motion=Vector3.ZERO
 	advance(player,motion.rotated(Vector3.UP,angle),dt)
-	advance(cpu,ai.move,dt)
+	advance(cpu,session.motion(session.held,angle) if session else ai.move,dt)
 	var gap = player.position-cpu.position
 	if gap.length()<.79:
 		var push = gap.normalized()*(.79-gap.length())

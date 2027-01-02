@@ -1,7 +1,9 @@
 config_version=5
 [application]
-config/version="0.1.0"
-config/name="CAGEBOUND"
+config/version="0.2.0-dev"
+config/name="Scrapbook"
+config/custom_user_dir_name="Godot/app_userdata/CAGEBOUND"
+config/use_custom_user_dir=true
 run/main_scene="res://Menu.tscn"
 [display]
 window/size/viewport_width=1280

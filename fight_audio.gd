@@ -63,7 +63,10 @@ func _exit_tree() -> void:
 	_variants.clear()
 
 
+signal played(event:String)
+
 func cue(event: String, strength: float = 1.0, pan: float = 0.0) -> void:
+	played.emit(event)
 	if not _audio_enabled:
 		return
 	var category := event.to_lower()

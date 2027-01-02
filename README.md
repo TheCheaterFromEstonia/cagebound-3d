@@ -1,10 +1,22 @@
-# CAGEBOUND
+# Scrapbook
 
 **A three-round MMA fight can turn on a single read.** Slip inside a kick, shoot for the legs, or make your opponent pay for dropping their guard. Build a fighter across eight weight divisions or jump straight into an exhibition.
 
 [**Download CAGEBOUND v0.1.0 for Windows x64**](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/download/v0.1.0/CAGEBOUND.exe) · [Release notes](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/tag/v0.1.0) · [Changelog](CHANGELOG.md)
 
 ![Head kick at Harbor Fight League](screenshots/striking.png)
+
+## Private 1v1 · 0.2 development build
+
+The v0.1.0 download above is the previous single-player CAGEBOUND release. Both players need the same Scrapbook 0.2 build for multiplayer.
+
+1. Connect both Windows PCs to Tailscale. The guest needs permission to reach the host on UDP 27420.
+2. Open **Multiplayer → Host game** and share the displayed Tailscale IPv4 address with your friend.
+3. On the other PC, open **Multiplayer**, enter that address and choose **Join game**.
+
+The first guest to connect takes the right corner. The host starts on the left and resolves all strikes, grappling exchanges and results. Three rounds run automatically. Press **Esc** to leave. There is no match pause. To rematch, host again.
+
+Use the same controls as exhibition. Match the highlighted key to counter a transition. During a submission, the first correct input wins each exchange. A wrong input concedes it. Private bouts never affect career saves.
 
 ## From Harbor to Apex
 
@@ -43,4 +55,4 @@ Download **CAGEBOUND.exe** from Releases and run it on Windows x64. The game dat
 
 Career autosaves use three slots under `%APPDATA%\Godot\app_userdata\CAGEBOUND\careers`. Paste that path into File Explorer to back up your saves. Copy the whole folder, including backups, when moving to another PC. Replacing the EXE leaves your saves in place.
 
-Single-player · Keyboard and mouse · Built with Godot 4.8
+Single-player and private 1v1 · Keyboard and mouse · Built with Godot 4.8

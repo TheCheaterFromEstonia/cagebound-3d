@@ -1,4 +1,4 @@
-﻿extends Node3D
+extends Node3D
 
 var level:=0
 var rows:Array
@@ -258,7 +258,7 @@ func _build_led_ribbons() -> void:
 		var angle := TAU * float(i) / 8.0 + PI / 8.0
 		var position := Vector3(cos(angle) * 12.25, 2.84, sin(angle) * 12.25)
 		var sign := Label3D.new()
-		sign.text = "CAGEBOUND  /  LIVE"
+		sign.text = "SCRAPBOOK  /  LIVE"
 		sign.font_size = 23
 		sign.pixel_size = 0.0048
 		sign.modulate = Color("8994a1")

@@ -99,12 +99,12 @@ func start_move(a,side,key):
 	if state!=DOWN or attempt!=0 or moving>0 or sub!=0 or striker!=0: return
 	var options=links(side)
 	if not options.has(key):
-		if side==1 and key==KEY_S: show_note("CLEAR THE PIN FIRST")
+		if (side==1 or online) and key==KEY_S: show_note("CLEAR THE PIN FIRST")
 		return
 	var spec=options[key]
 	var f=fighter(a,side)
 	if f.energy<spec[2]:
-		if side==1: show_note("LOW STAMINA")
+		if side==1 or online: show_note("LOW STAMINA")
 		return
 	f.energy-=spec[2]*(1.-f.guard_bonus)
 	f.guard=false
@@ -116,7 +116,7 @@ func start_move(a,side,key):
 	misses=0
 	next_try=0.
 	deny_at=-1.
-	window=COUNTER_SECONDS if side==-1 else .59
+	window=.85 if online else COUNTER_SECONDS if side==-1 else .59
 	if side==1:
 		if reads(a.cpu,key): deny_at=.39
 		last_player_key=key
@@ -128,11 +128,11 @@ func start_move(a,side,key):
 # Show the same read on the HUD that the CPU will use at commitment.
 # A clean strike, successful denial or change in direction beats the read.
 func reads(cpu,key):
-	return key==last_player_key and key!=0 and not (key==KEY_S and top==1) and initiative<=.05 and cpu.energy>=7 and cpu.rocked<=0
+	return not online and key==last_player_key and key!=0 and not (key==KEY_S and top==1) and initiative<=.05 and cpu.energy>=7 and cpu.rocked<=0
 
 func deny(a,side,key):
 	if attempt!=-side: return
-	if side==1:
+	if online or side==1:
 		if elapsed<next_try or misses>=2: return
 		if key!=direction:
 			misses+=1
@@ -144,7 +144,7 @@ func deny(a,side,key):
 	attempt=0
 	cpu_wait=SETTLE_SECONDS
 	initiative=.25*side
-	show_note("STOPPED  /  "+technique.to_upper() if side==1 else "READ  /  CHANGE DIRECTION")
+	show_note("STOPPED  /  "+technique.to_upper() if online or side==1 else "READ  /  CHANGE DIRECTION")
 
 func commit_move(a):
 	var side=attempt
@@ -222,6 +222,8 @@ func choose_cpu(a):
 
 const SHOT_POSE=preload("res://takedown.gd")
 const POSE=preload("res://ground_pose.gd")
+var online=false
+var viewer=1
 var state=STANDING
 var stage=0
 var top=1 # Player is +1, CPU is -1.
@@ -291,10 +293,10 @@ func shoot(a,side):
 		return
 	var shot_cost=24.*(1.-attacker.shot_bonus)
 	if attacker.energy<shot_cost or attacker.position.distance_to(defender.position)>1.72:
-		if side==1: show_note("TAKEDOWN  /  CLOSE DISTANCE" if attacker.energy>=shot_cost else "LOW STAMINA")
+		if side==1 or online: show_note("TAKEDOWN  /  CLOSE DISTANCE" if attacker.energy>=shot_cost else "LOW STAMINA")
 		return
 	if defender.attack>=0 and defender.phase==defender.Phase.ACTIVE:
-		if side==1: show_note("SHOT INTERRUPTED")
+		if side==1 or online: show_note("SHOT INTERRUPTED")
 		cooldown=.5
 		return
 	save_pose(a)
@@ -334,45 +336,52 @@ func rise(a):
 	striker=0
 	sub=0
 
-func handle(a,key):
+func handle(a,key,side=1,delay=0.):
 	if state==STANDING:
 		if key!=KEY_T: return false
-		shoot(a,1)
+		shoot(a,side)
 		return true
 	if state==RISING or (state==SHOT and cooldown>0): return true
-	var timed=absf(cursor-center)<=width
 	if state==SHOT:
-		if show_sprawl_meter() and key==KEY_T:
-			if timed and a.player.energy>=8:
-				a.player.energy-=8
+		# Allow a bounded amount of transit time on the guest's sprawl cue.
+		var at_input=cursor-delay/SHOT_POSE.WINDOW
+		var timed=at_input>=center-width and at_input<=center+width
+		if top==-side and at_input<=center+width and key==KEY_T:
+			if timed and fighter(a,side).energy>=8:
+				fighter(a,side).energy-=8
 				show_note("SPRAWL")
 				rise(a)
 			else:
 				cooldown=.36
 		return true
 	if sub!=0:
-		grapple_input(a,key)
+		if online:
+			if lock_delay<=0 and lock_result==0 and key in DIRECTIONS:
+				# First correct input wins the exchange. A wrong key concedes it.
+				var victor=side if key==command(side) else -side
+				lock_exchange(a,victor==1)
+		else: grapple_input(a,key)
 		return true
 	if attempt!=0:
-		if attempt==-1:
+		if attempt==-side:
 			var counter={KEY_Q:KEY_A,KEY_E:KEY_D}.get(key,key)
-			if counter in DIRECTIONS: deny(a,1,counter)
+			if counter in DIRECTIONS: deny(a,side,counter)
 		return true
 	if moving>0: return true
 	if striker!=0:
-		if striker==1 and postured(1) and swing>.60 and key in [KEY_J,KEY_K]:
+		if striker==side and postured(side) and swing>.60 and key in [KEY_J,KEY_K]:
 			strike_queue=int(key==KEY_K)
 		return true
 	if key in [KEY_J,KEY_K]:
-		punch(a,1,key==KEY_K)
-	elif key==KEY_G and can_submit(1):
-		if a.player.energy<16:
+		punch(a,side,key==KEY_K)
+	elif key==KEY_G and can_submit(side):
+		if fighter(a,side).energy<16:
 			show_note("LOW STAMINA")
 		else:
-			submit(a,1)
+			submit(a,side)
 	else:
-		var action={KEY_T:KEY_S if top==-1 and stage==GUARD else KEY_W,KEY_Q:KEY_A,KEY_E:KEY_D}.get(key,key)
-		start_move(a,1,action)
+		var action={KEY_T:KEY_S if top==-side and stage==GUARD else KEY_W,KEY_Q:KEY_A,KEY_E:KEY_D}.get(key,key)
+		start_move(a,side,action)
 	return true
 
 # Ordered exchanges for the attacker and defender. Each command changes
@@ -420,12 +429,13 @@ func submit(a,side):
 func reset_lock_window(a):
 	var balance=clampf((a.player.energy-a.cpu.energy)*.003,-.2,.2)
 	lock_window=1.65 if sub==-1 else 1.36+balance-.075*lock_step
+	if online: lock_window=1.5
 	lock_time=lock_window
 
-func command():
+func command(side=viewer):
 	var keys=HOLDS[stage][3]
 	var step=clampi(lock_step,0,2)
-	return keys[step] if sub==1 else keys[2-step]
+	return keys[step] if sub==side else keys[2-step]
 
 func grapple_input(a,key):
 	if lock_result!=0 or key not in DIRECTIONS: return
@@ -434,8 +444,8 @@ func grapple_input(a,key):
 		return
 	lock_exchange(a,key==command())
 
-func lock_exchange(a,correct):
-	var won=correct if sub==1 else not correct
+func lock_exchange(a,host_won):
+	var won=host_won if sub==1 else not host_won
 	lock_round+=1
 	lock_step+=1 if won else -1
 	fighter(a,sub if won else -sub).energy=maxf(0.,fighter(a,sub if won else -sub).energy-3.)
@@ -477,12 +487,12 @@ func step_lock(a,dt):
 		a.audio.cue("cheer",.5)
 	else:
 		lock_time-=dt
-		if lock_time<=0: lock_exchange(a,false)
+		if lock_time<=0: lock_exchange(a,online and sub==-1)
 
 func hold_prompt():
 	if lock_result!=0: return "LOCKED" if lock_result==1 else "ESCAPING"
-	var action=HOLDS[stage][1 if sub==1 else 2][lock_step]
-	return ("Finish   /   " if sub==1 else "Escape   /   ")+action
+	var action=HOLDS[stage][1 if sub==viewer else 2][lock_step]
+	return ("Finish   /   " if sub==viewer else "Escape   /   ")+action
 
 func postured(side):
 	return state==DOWN and side==top and stage<=MOUNT and raised and posture_amount>=.999 and winner==0
@@ -492,7 +502,7 @@ func can_punch(side):
 
 func punch(a,side,power):
 	if not can_punch(side):
-		if side==1 and state==DOWN:
+		if (side==1 or online) and state==DOWN:
 			if side!=top: show_note("REVERSE TO GET ON TOP")
 			elif stage>MOUNT: show_note("MOVE TO SIDE CONTROL OR MOUNT")
 			else: show_note("D   /   POSTURE UP FIRST" if not raised else "SETTING POSTURE")
@@ -500,16 +510,16 @@ func punch(a,side,power):
 	var f=fighter(a,side)
 	var cost=(13 if power else 8)*f.STAMINA_SCALE
 	if f.energy<cost:
-		if side==1: show_note("LOW STAMINA")
+		if side==1 or online: show_note("LOW STAMINA")
 		return
 	# Sample energy once so the pose clock and damage agree through contact.
 	var tired=1.-smoothstep(10.,66.,f.energy)
 	punch_duration=(.705 if power else .51)*(1.+.58*tired)
-	if side==-1: punch_duration+=.14
+	if not online and side==-1: punch_duration+=.14
 	punch_power=1.-.38*tired
 	f.energy-=cost
 	f.guard=false
-	if side==1:
+	if not online and side==1:
 		a.cpu.guard=a.cpu.rocked<=0 and a.cpu.energy>=7 and last_punch==int(power) and idle<2.
 		last_punch=int(power)
 	idle=0.
@@ -549,7 +559,7 @@ func step(a,dt):
 	notice_time=maxf(0,notice_time-dt)
 	if state==STANDING:
 		shot_wait-=dt
-		if shot_wait<=0 and a.cpu.energy>=45 and a.brain.blitz_timer<=0 and a.player.attack<0:
+		if not online and shot_wait<=0 and a.cpu.energy>=45 and a.brain.blitz_timer<=0 and a.player.attack<0:
 			shoot(a,-1)
 		if not active(): return false
 	time+=dt
@@ -559,7 +569,7 @@ func step(a,dt):
 		blend=smoothstep(.22,SHOT_POSE.FINISH,time)
 		if not seated:
 			SHOT_POSE.entry(a,self,minf(time,SHOT_POSE.SEATED))
-			if top==1 and time>=.55*duration and time-dt<.55*duration and shot_exposed:
+			if not online and top==1 and time>=.55*duration and time-dt<.55*duration and shot_exposed:
 				show_note("SHOT DEFENDED")
 				rise(a)
 				return true
@@ -596,7 +606,9 @@ func step(a,dt):
 		posture_amount=move_toward(posture_amount,float(raised),dt*3.6)
 		if lifting and posture_amount==1.: notice_time=0.
 		a.player.guard=a.player.rocked<=0 and Input.is_key_pressed(KEY_SHIFT) and striker!=1 and sub==0 and attempt!=1 and moving<=0
-		if striker==0: a.cpu.guard=false
+		if online:
+			a.cpu.guard=a.cpu.rocked<=0 and bool(a.session.held&16) and striker!=-1 and sub==0 and attempt!=-1 and moving<=0
+		elif striker==0: a.cpu.guard=false
 		for i in 2:
 			var covering=a.player.guard if i==0 else a.cpu.guard
 			guard_blend[i]=move_toward(guard_blend[i],float(covering),dt*4.8)
@@ -634,7 +646,7 @@ func step(a,dt):
 			return true
 		else:
 			cpu_wait-=dt
-			if cpu_wait<=0: choose_cpu(a)
+			if not online and cpu_wait<=0: choose_cpu(a)
 	POSE.down(a,self)
 	if striker!=0:
 		if not hit and swing>=.5:
@@ -643,18 +655,19 @@ func step(a,dt):
 		if winner!=0:
 			strike_queue=-1
 		elif swing>=1:
+			var previous_striker=striker
 			striker=0
-			if strike_queue>=0 and cpu_wait<=0:
+			if not online and strike_queue>=0 and cpu_wait<=0:
 				strike_queue=-1
 				choose_cpu(a)
 			elif strike_queue>=0:
 				var power=strike_queue==1
 				strike_queue=-1
-				punch(a,1,power)
+				punch(a,previous_striker,power)
 	return true
 
 func show_sprawl_meter():
-	return state==SHOT and top==-1 and cursor<=center+width
+	return state==SHOT and top==-viewer and cursor<=center+width
 
 func prompt():
 	if state==SHOT: return "T   SPRAWL IN GREEN" if show_sprawl_meter() else "TAKEDOWN"
@@ -662,7 +675,7 @@ func prompt():
 	if sub!=0: return HOLDS[stage][0]+"    /    "+str(clampi(lock_step+1,1,3))+" OF 3"
 	if attempt==-1: return technique.to_upper()
 	if attempt==1 or moving>0: return technique.to_upper()
-	return POSITIONS[stage]+("   /   TOP" if top==1 else "   /   BOTTOM")+("   /   POSTURED" if postured(top) else "")
+	return POSITIONS[stage]+("   /   TOP" if top==viewer else "   /   BOTTOM")+("   /   POSTURED" if postured(top) else "")
 
 func action_label(code,actions,detail):
 	if code==KEY_G: return HOLDS[stage][0].capitalize() if detail else "Submit"
