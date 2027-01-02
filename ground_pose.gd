@@ -25,7 +25,7 @@ static func down(a,g):
 		var goal=Transform3D(g.heading*orientation,base+g.heading*offset) if upper else Transform3D(g.heading,base)
 		f.transform=goal if rolling else g.origins[idx].interpolate_with(goal,g.transition)
 		var breath=sin(g.time*4.)*.012
-		var height=.49 if upper else (.148 if g.stage==g.GUARD else .126)
+		var height=.49 if upper else .148
 		var lean=-1.05 if g.stage==0 else -.82
 		var pitch=-.31 if upper else PI*.5
 		if upper:
@@ -183,7 +183,16 @@ static func down(a,g):
 					wrist=wrist.lerp(Vector3(-.37,.17,-.37),arc)
 				b.solve(b.arms[i],shoulder,wrist,b.arms[i][1].position-shoulder,.315,.269)
 				b.arms[i][2].basis=b.arms[i][1].basis
-		if g.state==g.DOWN: constrain_hinges(b,g)
+		if g.state==g.DOWN:
+			constrain_hinges(b,g)
+			if g.moving>0:
+				for arm in b.arms:
+					var glove=arm[2]
+					# Roll the knuckles flat when posting close to the floor.
+					var minimum=clampf((.085-glove.position.y)/.117,-1.,1.)
+					if glove.basis.y.y<minimum:
+						var aim=glove.basis.y.slide(Vector3.UP).normalized()*sqrt(1.-minimum*minimum)+Vector3.UP*minimum
+						glove.basis=Basis(Quaternion(glove.basis.y,aim))*glove.basis
 		# Aim the knuckles after the elbow constraints have settled.
 		if g.striker!=0 and g.fighter(a,g.striker)==f:
 			var hand=b.arms[int(g.heavy)][2]

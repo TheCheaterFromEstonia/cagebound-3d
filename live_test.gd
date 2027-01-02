@@ -105,6 +105,14 @@ func run():
 	var bottom=arena.cpu.body
 	check("ground guard",g.state==g.DOWN and bottom.head.position.y<.21 and bottom.chest.to_local(bottom.head.global_position).y>.68)
 	await capture("guard")
+	await wait_ticks(277)
+	check("CPU transition cue",g.attempt==-1 and g.window>=1.5)
+	await capture("counter")
+	tap(KEY_A if g.direction==KEY_W else KEY_W)
+	await wait_ticks(49)
+	tap(g.direction)
+	check("retry counter",g.attempt==0 and g.initiative>0 and g.stage==g.GUARD)
+	await wait_ticks(12)
 	g.cpu_wait=20
 	tap(KEY_S)
 	await wait_ticks(95)

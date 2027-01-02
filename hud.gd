@@ -198,6 +198,86 @@ class Overlay extends Control:
 		else:
 			txt("TAB / CONTROLS      ESC / PAUSE      M / MENU",640,713,12,GRAY)
 
+	# One prompt during a contest. Leave the scorebug in its own band.
+	func ground_cue(key,label,detail,remaining,tint):
+		box(436,548,408,71,Color("080b11ee"))
+		if key!="":
+			box(448,557,47,47,tint)
+			txt(key,472,591,29,Color("10131b"),0,true)
+		var x=510 if key!="" else 453
+		txt(label,x,577,22,PEARL,-1,true)
+		txt(detail,x,599,16,tint,-1)
+		box(436,614,408,5,Color("383d47"))
+		box(436,614,408*clampf(remaining,0.,1.),5,tint)
+
+	func ground_hud(g):
+		var amber=Color("ffcc57")
+		var mint=Color("82e0c4")
+		if g.state==g.SHOT or g.state==g.RISING:
+			if g.show_sprawl_meter():
+				ground_cue("T","SPRAWL","Press in the green zone",0.,PEARL)
+				box(436+408*(g.center-g.width),614,816*g.width,5,mint)
+				box(434+408*g.cursor,610,4,10,PEARL)
+			else:
+				ground_cue("",g.prompt(),"",g.transition,PEARL)
+			return
+		if g.attempt==-1:
+			var retry=g.misses==1
+			var key=g.LETTERS[g.direction]
+			var title_text="STOP  "+g.technique.to_upper()
+			var hint="Press "+key+" to counter"
+			if retry: hint="Try again   /   Press "+key
+			if g.misses>=2:
+				ground_cue("","COUNTER MISSED",g.technique,0.,GRAY)
+			elif g.elapsed<g.next_try:
+				ground_cue("","WRONG KEY","One more try",1.-g.elapsed/g.window,GRAY)
+			else:
+				ground_cue(key,title_text,hint,1.-g.elapsed/g.window,amber)
+			return
+		if g.sub!=0:
+			var detail=g.hold_prompt()
+			var key="" if g.lock_result!=0 else g.LETTERS[g.command()]
+			if g.buffered_key!=0: detail="Input received"
+			ground_cue(key,g.prompt(),detail,g.lock_time/g.lock_window,amber if g.sub<0 else mint)
+			return
+		if g.attempt==1 or g.moving>0:
+			ground_cue("",g.prompt(),"Moving" if g.moving>0 else "Attempt",g.transition if g.moving>0 else g.elapsed/g.window,PEARL)
+			return
+		if g.striker==-1 and not g.hit:
+			ground_cue("","HOLD SHIFT   /   COVER","Incoming strike",1.-g.swing*2.,amber)
+			return
+		var actions=g.links(1)
+		var items=[]
+		var total=0.
+		var read=""
+		for code in g.DIRECTIONS+[KEY_G]:
+			if code==KEY_G:
+				if not g.can_submit(1): continue
+			elif not actions.has(code): continue
+			var letter="G" if code==KEY_G else g.LETTERS[code]
+			var cost=16 if code==KEY_G else actions[code][2]
+			var name_text=g.action_label(code,actions,show_controls)
+			var width=ceilf(text_font.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)+56.
+			var tint=PEARL if fighters[0].energy>=cost else Color("8c929c")
+			if g.reads(fighters[1],code):
+				tint=amber
+				read="CPU reads "+letter
+			items.append([letter,name_text,width,tint])
+			total+=width
+		var x=640-total*.5
+		box(x-6,551,total+12,68,Color("080b11e8"))
+		txt(g.prompt(),x+7,573,16,PEARL,-1,true)
+		txt(read if read!="" else ("TAB   Less" if show_controls else "TAB   Details"),x+total-7,573,15,amber if read!="" else GRAY,1)
+		for item in items:
+			box(x+6,583,24,25,item[3])
+			txt(item[0],x+18,602,17,Color("11151d"))
+			txt(item[1],x+37,602,17,item[3],-1)
+			x+=item[2]
+		if show_controls and g.notice_time<=0:
+			var hit_help="LMB / RMB   Strike      " if g.top==1 or g.stage<4 else ""
+			box(368,515,544,31,Color("080b11e8"))
+			txt(hit_help+"Shift   Cover      Match the yellow key to counter",640,538,16,PEARL)
+
 	func _draw():
 		if fighters.is_empty():
 			return
@@ -212,34 +292,13 @@ class Overlay extends Control:
 			vitals(0)
 			vitals(1)
 			if ground and ground.active():
-				var g=ground
-				var meter=g.show_sprawl_meter()
-				var picking=g.state==g.DOWN and g.sub==0 and g.attempt==0 and g.moving<=0
-				box(314,551,652,70,Color("090b10df"))
-				txt(g.prompt(),640,574,18,Color("ffd384") if g.attempt==-1 else PEARL,0,true)
-				if picking:
-					txt(g.controls(),640,595,15,PEARL)
-					var strikes="LMB / RMB   STRIKE      " if g.top==1 or g.stage<4 else ""
-					txt(strikes+"SHIFT   COVER      MATCH DIRECTION TO DENY",640,613,12,GRAY)
-				elif g.sub!=0:
-					txt(g.hold_prompt(),640,595,16,Color("ffd384") if g.lock_delay<=0 else GRAY)
-					box(465,606,350,5,Color("535964"))
-					box(465,606,350*clampf(g.lock_time/g.lock_window,0.,1.),5,PEARL if g.sub==1 else RED)
-				elif meter:
-					box(465,596,350,7,Color("535964"))
-					box(465+350*(g.center-g.width),596,700*g.width,7,Color("34ce91"))
-					box(463+350*g.cursor,592,4,15,PEARL)
-				elif g.attempt!=0 or g.moving>0:
-					var portion=g.elapsed/g.window if g.attempt!=0 else g.transition
-					box(465,595,350,6,Color("535964"))
-					box(465,595,350*minf(1,portion),6,Color("ffd384") if g.attempt==-1 else PEARL)
-				else:
-					txt("SHIFT   COVER       LMB / RMB   STRIKE",640,603,13,GRAY)
+				ground_hud(ground)
 			elif blitz:
 				txt("BLITZ    /    CIRCLE OR COUNTER",640,611,16,Color("ffd384"),0,true)
 			elif show_controls:
 				draw_controls()
 			if ground and ground.notice_time>0:
+				box(426,515,428,31,Color("080b11e8"))
 				txt(ground.notice,640,538,16,PEARL,0,true)
 			return
 		logo(615,61,42)

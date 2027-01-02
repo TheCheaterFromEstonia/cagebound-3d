@@ -251,7 +251,10 @@ func check_routes():
 	g.start_move(arena,-1,KEY_D)
 	key(KEY_A)
 	key(KEY_D)
-	check(g.attempt==-1 and g.denied,"Only one denial")
+	check(g.attempt==-1 and g.misses==1,"Reject mashed keys")
+	advance(15)
+	key(KEY_D)
+	check(g.attempt==0 and g.stage==g.HALF,"Correct a wrong direction")
 	for pos in [g.TURTLE,g.BACK]:
 		for power in [true,false]:
 			position_at(pos,1)
@@ -301,6 +304,60 @@ func check_position_motion():
 		print("Ground %d Hz, lowest joint %.3f m, head spacing %.3f m, peak %.2f m/s"%[hz,floor_y,spacing,speed])
 		check(floor_y>.054 and spacing>.21 and speed<10.,"Motion limits "+str(hz))
 
+func check_pacing():
+	var count=0
+	for pos in g.POSITIONS.size():
+		for owner in [1,-1]:
+			position_at(pos,owner)
+			for code in g.links(-1):
+				position_at(pos,owner)
+				g.start_move(arena,-1,code)
+				advance(60)
+				key(KEY_W if code!=KEY_W else KEY_A)
+				advance(23)
+				arena.player.energy=0
+				key(code)
+				check(g.attempt==0 and g.moving==0 and g.state==g.DOWN and g.stage==pos and g.top==owner and g.initiative>0,"Late counter "+str(pos)+" "+str(code))
+				count+=1
+	position_at(g.GUARD,1)
+	g.raised=true
+	g.start_move(arena,-1,KEY_D)
+	advance(80)
+	key(KEY_D)
+	check(g.attempt==0 and g.raised,"Deny posture break")
+	position_at(g.MOUNT,-1)
+	g.start_move(arena,-1,KEY_W)
+	advance(94)
+	check(g.stage==g.BACK and g.moving>0,"Unanswered move must finish")
+	position_at(g.SIDE,1)
+	g.last_player_key=KEY_W
+	key(KEY_W)
+	advance(31)
+	check(g.stage==g.SIDE and g.attempt==0 and g.initiative<0,"CPU reads repeated key")
+	key(KEY_A)
+	advance(110)
+	check(g.stage==g.BACK,"Mix-up beats the read")
+	position_at(g.BACK,-1)
+	g.submit(arena,-1)
+	key(g.command())
+	advance(51)
+	check(g.sub==0 and g.winner==0,"Early escape input buffered")
+	for seed_value in [5,12987]:
+		setup()
+		arena.brain.rng.seed=seed_value
+		arena.cpu.energy=35
+		key(KEY_T)
+		advance(ceili(g.SHOT_POSE.FINISH/dt)+260)
+		check(g.decisions==0 and g.state==g.DOWN,"Quiet landing")
+		advance(18)
+		check(g.decisions==1 and g.attempt==-1 and g.direction==KEY_S,"First CPU decision")
+		key(KEY_S)
+		advance(207)
+		check(g.decisions==1 and g.attempt==0,"Pause after denial")
+		advance(17)
+		check(g.decisions==2 and g.attempt==-1 and g.direction!=KEY_S,"CPU changes plan")
+	print(count+1," late counter tests, deterministic CPU decisions, missed response and retry checks.")
+
 func check_holds():
 	for pos in g.HOLDS:
 		for side in [1,-1]:
@@ -318,7 +375,7 @@ func check_holds():
 						advance(1)
 					advance(33)
 				else:
-					advance(134 if escape else 390)
+					advance(134 if escape else 440)
 				if escape:
 					check(g.sub==0 and g.sub_wait>0 and not arena.ended and g.top==controller and g.stage==pos,"Escape "+label)
 					g.submit(arena,side)
@@ -345,6 +402,7 @@ func run():
 	check_routes()
 	check_drag()
 	check_position_motion()
+	check_pacing()
 	check_holds()
 	setup()
 	arena.brain.blitz_cooldown=0
@@ -392,7 +450,7 @@ func run():
 				var hp=defender.hp
 				if side==1: key(KEY_K if power else KEY_J)
 				else: g.punch(arena,-1,power)
-				advance(42)
+				advance(62 if side==-1 else 42)
 				check(defender.hp<hp,"Ground contact stage %s side %s heavy %s"%[pos,side,power])
 	g.cpu_wait=20
 	key(KEY_G)
@@ -415,14 +473,14 @@ func run():
 	check(g.sub==0 and not arena.ended,"Submission defense")
 	g.sub_wait=0.
 	g.submit(arena,-1)
-	advance(390)
+	advance(440)
 	check(arena.ended and g.winner==-1,"CPU finish")
 	setup()
 	g.shot_wait=0
 	advance(ceili(g.SHOT_POSE.FINISH/dt)+4)
 	arena.player.hp=.1
 	g.punch(arena,-1,true)
-	advance(25)
+	advance(33)
 	check(arena.ended and g.finish=="TKO","TKO")
 	setup()
 	g.shot_wait=0
