@@ -102,7 +102,7 @@ func start_move(a,side,key):
 	if f.energy<spec[2]:
 		if side==1: show_note("LOW STAMINA")
 		return
-	f.energy-=spec[2]
+	f.energy-=spec[2]*(1.-f.guard_bonus)
 	f.guard=false
 	attempt=side
 	direction=key
@@ -279,8 +279,9 @@ func shoot(a,side):
 	var defender=fighter(a,-side)
 	if cooldown>0 or attacker.attack>=0 or attacker.stun>0:
 		return
-	if attacker.energy<24 or attacker.position.distance_to(defender.position)>1.72:
-		if side==1: show_note("TAKEDOWN  /  CLOSE DISTANCE" if attacker.energy>=24 else "LOW STAMINA")
+	var shot_cost=24.*(1.-attacker.shot_bonus)
+	if attacker.energy<shot_cost or attacker.position.distance_to(defender.position)>1.72:
+		if side==1: show_note("TAKEDOWN  /  CLOSE DISTANCE" if attacker.energy>=shot_cost else "LOW STAMINA")
 		return
 	if defender.attack>=0 and defender.phase==defender.Phase.ACTIVE:
 		if side==1: show_note("SHOT INTERRUPTED")
@@ -297,7 +298,7 @@ func shoot(a,side):
 	anchor=(defender.position+heading.z*.19).limit_length(2.94)
 	# A tired, long shot against a fresh, settled opponent is telegraphed.
 	shot_exposed=attacker.energy<40 and defender.energy>60 and defender.rocked<=0 and defender.attack<0 and attacker.position.distance_to(defender.position)>1.45
-	attacker.energy-=24
+	attacker.energy-=shot_cost
 	a.brain.end_blitz()
 	for f in [attacker,defender]:
 		f.reset_exchange()

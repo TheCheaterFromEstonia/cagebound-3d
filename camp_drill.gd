@@ -82,6 +82,10 @@ func handle(e):
 	if finished and e is InputEventKey and e.keycode==KEY_ENTER:
 		leave()
 		return true
+	if started and not finished and mode==3 and e is InputEventKey and e.keycode==KEY_T:
+		var clean=sent and clock>=1.13 and clock<=1.68
+		award(clean,"LEVEL CHANGE" if clean else "OFF TIMING")
+		return true
 	if not started or finished or mode!=0: return true
 	return e is InputEventKey and e.keycode not in [KEY_Q,KEY_E]
 
@@ -94,7 +98,7 @@ func leave():
 func complete():
 	if finished: return
 	finished=true
-	arena.career.train_session(mode,score)
+	arena.career.train_session(4 if mode==3 else mode,score)
 	arena.audio.cue("bell")
 	if marker: marker.hide()
 	queue_redraw()
@@ -112,6 +116,9 @@ func award(good,caption):
 func partner():
 	var attack=-1
 	var low=false
+	if mode==3 and not sent and clock>=.86:
+		attack=0
+		sent=true
 	if mode==1 and not sent and clock>=1.13:
 		attack=partner_move
 		low=sequence[step]
@@ -140,7 +147,8 @@ func tick(dt):
 		return
 	arena.standing(dt)
 	if not finished:
-		if mode==1 and sent and clock>1.92: award(false,"LATE")
+		if mode==3 and clock>1.85: award(false,"LATE")
+		elif mode==1 and sent and clock>1.92: award(false,"LATE")
 		elif mode==2:
 			var foot=arena.player.position
 			foot.y=marker.position.y
@@ -164,10 +172,10 @@ func _draw():
 	if finished:
 		var result=arena.career.error if arena.career.error else "SESSION COMPLETE     /     %d OF 5"%score
 		caption(result,250,634,780,22,GREEN)
-		caption("Enter    Return to camp",250,669,780,17)
+		caption("Enter    Return to training",250,669,780,17)
 	elif not started:
-		caption(["Land the calls in order with the mouse, Q and E.","Block high with Shift. Hold Space too for body shots.","Move with WASD. Stop inside each blue ring."][mode],250,630,780,19)
-		caption("Enter    Begin drill        /        Esc    Back to camp",250,671,780,18,GOLD)
+		caption(["Land the calls in order with the mouse, Q and E.","Block high with Shift. Hold Space too for body shots.","Move with WASD. Stop inside each blue ring.","Read the jab. Tap T on the pullback when the cue turns green."][mode],250,630,780,19)
+		caption("Enter    Begin drill        /        Esc    Back to training",250,671,780,18,GOLD)
 	else:
 		if mode==0:
 			for i in 5:
@@ -175,6 +183,9 @@ func _draw():
 				var color=GOLD if i==step else (GREEN if i<step else Color("9faac0"))
 				caption(NAMES[sequence[i]],x,627,146,16,color)
 				caption(KEYS[sequence[i]],x,654,146,17,color)
+		elif mode==3:
+			var opening=clock>=1.13 and clock<=1.68
+			caption("T   /   SHOOT" if opening else "READ THE JAB",250,643,780,25,GREEN if opening else GOLD)
 		elif mode==1:
 			caption("BODY    /    SHIFT + SPACE" if sequence[step] else "HEAD    /    SHIFT",250,643,780,25,GOLD)
 		else:

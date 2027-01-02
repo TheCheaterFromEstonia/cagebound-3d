@@ -29,6 +29,7 @@ enum Phase { IDLE, LOAD, ACTIVE, RECOVER }
 var phase := Phase.IDLE
 var standing_scale:=1.
 var punch_bonus:=0.
+var shot_bonus:=0.
 var guard_bonus:=0.
 var stamina_bonus := 0.0
 var momentum := Vector3.ZERO
@@ -347,7 +348,7 @@ func contact_power(other,extension,speed):
 	var entry=other.travel.dot(other.position.direction_to(position))
 	var entry_scale=clampf(1.+entry*.14,.74,1.30)
 	var quality=lerpf(.36,1.,placement)*lerpf(.65,1.,loaded)
-	return (1.+punch_bonus if attack<4 else 1.)*force*quality*lerpf(.73,1.08,minf(speed/6.8,1.))*entry_scale
+	return (1.+punch_bonus)*force*quality*lerpf(.73,1.08,minf(speed/6.8,1.))*entry_scale
 
 # Test relative swept segments so fast fists cannot skip a moving target.
 func sample_contact(other,dt):

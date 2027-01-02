@@ -5,7 +5,7 @@ const C=preload("res://career_content.gd")
 const ACCENT=Color("ff8592")
 const GREEN=Color("80e4b7")
 const INK=Color("33344b")
-const TABS=["Office","Rankings","Gym","Money","Rivalries","Fighter","Saves","Home"]
+const TABS=["Office","Rankings","Gym","Feed","Rivalries","Fighter","Saves","Home"]
 var m
 var c
 var p
@@ -18,12 +18,20 @@ var target_slot=0
 var name_field
 var confirm=false
 var offset=0
+var browse=-1
+var tier=-1
+var pick=0
 
 func go(where="Office",note=""):
 	deleting=0
 	confirm=false
 	offset=0
 	tab=where
+	if where=="Rankings":
+		browse=c.d.division
+		tier=c.d.league
+	if where=="Rivalries":
+		pick=c.rival_id() if c.rival_id()!=c.NONE else c.d.league*11+9
 	m.show_page("career")
 	if c.error!="": m.message.text=c.error
 	elif note!="": m.message.text=note
@@ -54,7 +62,7 @@ func draw(menu):
 			line(stat[1],x+36,54,134,19,m.WHITE,true)
 		var x=64
 		for i in [7,0,1,2,3,4,5,6]:
-			var active=tab==TABS[i]
+			var active=tab==TABS[i] or (tab=="Train" and i==2) or (tab=="Press" and i==0)
 			var label=TABS[i].to_upper() if i!=0 else ("OFFERS" if d.contract.is_empty() and d.event<0 else ("CAMP" if d.event<0 else "EVENT"))
 			var nav=m.button(p,"Tab"+str(i),x,117,140,45,m.TILE if active else Color.TRANSPARENT,go.bind(TABS[i]),label,15)
 			if active: nav.add_theme_color_override("font_color",m.LIME)
@@ -70,7 +78,9 @@ func draw(menu):
 		"Rankings": rankings()
 		"Gym": gyms()
 		"Fighter": fighter()
-		"Money": money()
+		"Feed": feed()
+		"Train": free_train()
+		"Press": press()
 		"Rivalries": rivals()
 
 	if c.error!="": m.message.text=c.error
@@ -209,7 +219,7 @@ func creator():
 		btn("Import","Import original record, cash and conditioning",705,591,511,create.bind(true),false,42)
 	else:
 		btn("Slots","Change slot",705,591,511,go.bind("Saves"),false,42)
-	var focus=["Punch power","Guard strength","Stamina"][C.AFFINITY[draft.style]]
+	var focus=C.STATS[C.AFFINITY[draft.style]]
 	m.message.text="%s   /   %s +3 XP   /   Suggested height %d cm"%[C.STYLES[draft.style],focus,middle]
 
 func cycle(row,direction):
@@ -267,14 +277,16 @@ func dashboard():
 	m.text(rank,c.league(),20,152,285,17,m.WHITE,true)
 	var items=[
 		["Gym","gym","MY GYM",gym[0],m.BLUE,Color("134559")],
-		["Money","cash","EARNINGS","$%d"%c.total_purse,m.LIME,Color("324634")],
-		["Rivalries","rival","RIVALS",c.fighter_name(c.rival_id()) if c.rival_id()!=c.NONE else "No history yet",m.PEACH,Color("59233a")]]
+		["Feed","bolt","FEED",d.posts[0].topic,m.LIME,Color("324634")],
+		["Rivalries","rival","RIVALS",c.fighter_name(c.rival_id()) if c.rival_id()!=c.NONE else "Pick a rival",m.PEACH,Color("59233a")]]
 	for i in 3:
 		var item=items[i]
 		var b=m.tile(p,"Jump"+str(i),64+i*252,401,237,139,go.bind(item[0]),Color("181925"),item[5],.14*i)
 		m.icon(b,item[1],145,14,77,item[4],item[5],-.16)
 		m.text(b,item[2],16,22,155,16,item[4],true)
-		m.text(b,item[3],16,92,211,18,m.WHITE,true)
+		var caption=m.text(b,item[3],16,92,204,17,m.WHITE,true)
+		caption.clip_text=true
+		caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	var bottom=m.button(p,"GoFighter",64,555,363,61,m.TILE,go.bind("Fighter"))
 	m.icon(bottom,"bolt",20,13,35,m.GOLD)
 	m.text(bottom,"FIGHTER PROGRESS",69,16,285,18,m.WHITE,true)
@@ -323,8 +335,9 @@ func camp():
 	line("%s   /   %d cm   /   %d OVR"%[C.STYLES[foe.style],foe.cm,c.overall(d.contract.id)],88,362,406,19)
 	line(gym[0]+"   /   "+gym[1],88,423,415,18,m.MUTED)
 	line("Fatigue %d%%   /   Stamina %+.1f%%"%[d.fatigue,c.stamina_bonus()*100],88,464,411)
-	line("Shorts    /    "+c.SHORTS[c.shorts_index][0],88,545,409,18)
-	m.panel(p,427,545,72,29,Color(c.SHORTS[c.shorts_index][1]),7)
+	if d.press:
+		btn("Press","Press conference   /   %d left"%d.press.size(),88,543,413,go.bind("Press"))
+	else: line("Media day complete",88,551,408,18,GREEN,true)
 	m.panel(p,88,503,402,8,INK,4)
 	if d.fatigue: m.panel(p,88,503,402*d.fatigue/100.,8,m.PEACH,4)
 	if c.ready():
@@ -332,18 +345,63 @@ func camp():
 		btn("Fight","Tale of the tape    /    "+c.promotion().mark,555,553,661,m.show_page.bind("tape"),true,68).grab_focus()
 	else:
 		line("Camp    /    1 block left" if d.sessions==1 else "Camp    /    %d blocks left"%d.sessions,558,242,642,28,m.WHITE,true)
-		for i in 4:
-			var y=306+i*79
-			var label=C.DRILLS[i] if i<3 else "Rest"
-			var extra=["Punch power","Guard strength","Stamina","Reduce fatigue"][i]
-			if i==gym[2]: extra+="   +%d XP"%C.COACH_XP[d.gym]
-			var accent=[m.PEACH,m.BLUE,m.LIME,m.VIOLET][i]
-			m.poster(p,555,y,275,60,m.TILE,accent.darkened(.78),i*.15)
-			m.icon(p,["glove","rival","bolt","plus"][i],567,y+10,40,accent,m.DARK)
-			line(extra,618,y+18,207,16,accent,true)
-			btn("Drill"+str(i),label,838,y,217 if i<3 else 378,start_drill.bind(i),i==gym[2],60)
-			if i<3: btn("Sim"+str(i),"Sim   /   %d XP"%mini(30-d.skills[i],2+(C.COACH_XP[d.gym] if i==gym[2] else 0)),1067,y,149,action.bind(c.train_session.bind(i,2)),false,60)
+		training()
 	m.message.text=d.log[0]
+
+func training():
+	for row in 5:
+		var i=[0,1,3,2,4][row]
+		var y=295+row*66
+		var rest=i==4
+		var label="Rest" if rest else C.DRILLS[i]
+		var extra="Reduce fatigue" if rest else C.STATS[i]
+		var boost=C.COACH_XP[d.gym] if i==C.GYMS[d.gym][2] else 0
+		if boost: extra+="   +%d XP"%boost
+		var accent=[m.PEACH,m.BLUE,m.LIME,m.GOLD,m.VIOLET][i]
+		m.poster(p,555,y,275,54,m.TILE,accent.darkened(.78),i*.15)
+		m.icon(p,["glove","rival","bolt","gym","plus"][i],567,y+9,36,accent,m.DARK)
+		line(extra,618,y+15,207,16,accent,true)
+		btn("Drill"+str(i),label,838,y,378 if rest else 217,start_drill.bind(i),boost>0,54)
+		if not rest:
+			btn("Sim"+str(i),"Sim   /   %d XP"%mini(30-d.skills[i],2+boost),1067,y,149,action.bind(c.train_session.bind(4 if i==3 else i,2),tab),false,54)
+
+func free_train():
+	if d.contract or d.event>=0:
+		office()
+		return
+	m.poster(p,64,197,465,422,Color("141625"),Color("342663"),.15)
+	m.icon(p,"gym",363,220,123,m.BLUE,m.DARK)
+	m.big(p,"OPEN GYM",88,222,286,42)
+	line(C.GYMS[d.gym][0],88,299,264,22,m.BLUE,true)
+	line("Coach "+C.GYMS[d.gym][1],88,341,389,18)
+	line("Fatigue   /   %d%%"%d.fatigue,88,390,365,19,m.GOLD,true)
+	line("Two weeks per session. Offers and",88,451,403,18)
+	line("rankings update while you train.",88,478,403,18)
+	btn("ToOffers","Review fight offers",88,542,416,go.bind("Office"))
+	line("Training    /    Week %02d"%d.week,558,222,620,28,m.WHITE,true)
+	training()
+	m.message.text=d.log[0]
+
+func press():
+	if not d.press or not d.contract:
+		office()
+		return
+	var lines=c.Press.lines(c)
+	m.poster(p,64,192,1152,225,Color("151532"),Color("91355b"),.44)
+	m.broadcast.portrait(m,p,d.player,Rect2(927,192,262,225),c.shorts_index,false,true)
+	line("MEDIA DAY    /    "+c.promotion().mark+"    /    %d OF 3"%(4-d.press.size()),91,213,796,16,m.GOLD,true)
+	line(["Nora Kaye    /    Fight Desk","Max Kim    /    The Clinch","Indra Mora    /    Canvas TV"][3-d.press.size()],91,260,796,20,m.WHITE,true)
+	var q=line(lines[0],91,308,831,25,m.WHITE,true)
+	q.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	q.size.y=84
+	for i in 3:
+		var y=438+i*64
+		btn("Answer"+str(i),lines[i+1],64,y,858,reply.bind(i),false,53)
+		line(["+30 fans    /    -3 fatigue","+60 fans    /    +3 fatigue","+40 fans"][i],953,y+14,258,16,[m.BLUE,m.PEACH,m.LIME][i],true)
+	m.message.text="Your replies go on the feed. Leave via Camp to skip the remaining questions."
+
+func reply(i):
+	if c.answer(i): go("Press" if d.press else "Office")
 
 func event_card():
 	var ev=C.EVENTS[d.event]
@@ -352,41 +410,61 @@ func event_card():
 	m.panel(p,64,286,1152,4,m.VIOLET,0)
 	line(ev[0],94,310,716,34,m.WHITE,true)
 	var foe=d.roster[d.last]
-	line("%s    /    Heat %d of 10"%[foe.name,foe.heat],817,325,360,17,ACCENT,true)
+	line("%s    /    Heat %d of 10"%[foe.name,foe.heat] if d.last==c.rival_id() else foe.name,817,325,360,17,ACCENT,true)
 	line(ev[1],94,378,1070,20,m.MUTED)
 	for i in 2:
 		var a=ev[2+i]
 		var x=94+i*558
 		btn("Event"+str(i),a[0],x,454,530,action.bind(c.settle.bind(i)),i==0,62)
-		line("$%+d   /   %+d fans   /   %+d fatigue   /   %+d heat"%[a[1],a[2],a[3],a[4]],x,538,531,17,m.MUTED)
+		line("$%+d   /   %+d fans   /   %+d fatigue"%[a[1],a[2],a[3]]+("   /   %+d heat"%a[4] if d.last==c.rival_id() else ""),x,538,531,17,m.MUTED)
+
+func browse_by(delta,level):
+	browse=posmod(browse+delta,8)
+	tier=level
+	confirm=false
+	m.show_page("career")
 
 func rankings():
-	line(c.league()+"   /   "+c.division_name(),64,182,740,25,m.WHITE,true)
-	for r in 12:
-		var id=c.ladder()[r]
-		var f=d.player if id==-1 else d.roster[id]
-		var y=237+32*r
-		var color=GREEN if id==-1 else (Color("ffcc67") if r==0 else m.WHITE)
-		if r%2==0: m.panel(p,64,y-2,717,32,m.TILE,6)
+	var group=c.Circuit.group(d,browse)
+	var ranks=group.ladders[tier].duplicate()
+	if tier!=d.league: ranks.erase(-1)
+	btn("DivPrev","<",64,183,45,browse_by.bind(-1,tier),false,40)
+	m.text(p,C.DIVISIONS[browse].to_upper()+"   /   %d LB"%C.LIMITS[browse],116,188,353,19,m.WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
+	btn("DivNext",">",475,183,45,browse_by.bind(1,tier),false,40)
+	for i in 3:
+		btn("View"+str(i),c.PROMOTIONS[i].mark,534+i*86,183,79,browse_by.bind(0,i),tier==i,40)
+	for r in ranks.size():
+		var id=ranks[r]
+		var f=d.player if id==-1 else group.roster[id]
+		var y=238+32*r
+		var color=GREEN if id==-1 else (m.GOLD if r==0 else m.WHITE)
+		if r%2==0: m.panel(p,64,y-2,720,32,m.TILE,6)
 		line("C" if r==0 else str(r),80,y,43,17,color,true)
 		line(f.name,130,y,227,17,color,true)
 		line(C.STYLES[f.style],364,y,183,17,m.MUTED)
-		line("%d OVR"%c.overall(id),552,y,105,17,Color("f7c568"),true)
+		line("%d OVR"%(c.overall(-1) if id==-1 else c.Circuit.rating(group,id)),552,y,105,17,m.GOLD,true)
 		line("%d-%d"%([c.wins,c.losses] if id==-1 else [f.w,f.l]),665,y,110,17,color)
-	m.poster(p,803,187,413,433,m.DARK,Color("48278d"),.18)
-	m.icon(p,"belt",1097,185,90,m.GOLD,m.DARK,-.15)
-	line("Promotions",826,210,355,25,m.WHITE,true)
-	for i in 3:
-		var league=c.PROMOTIONS[i]
-		var label=league.name if i<=c.unlocked() else "%s    /    %d wins needed"%[league.mark,league.wins]
-		var b=btn("League"+str(i),label,826,264+i*63,367,action.bind(c.change_league.bind(i),"Rankings"),i==d.league)
-		b.disabled=i==d.league or i>c.unlocked()
-	line("Next in line",826,461,352,17,m.MUTED)
-	line(c.fighter_name(c.title_pick()),826,491,362,22,m.WHITE,true)
-	if c.rank_of(-1)==0 and d.contract.is_empty() and d.event<0:
-		btn("Vacate","Confirm vacating title" if confirm else "Vacate belt",826,550,367,vacate,confirm)
+	m.poster(p,808,183,408,438,m.DARK,Color("48278d"),.18)
+	line(c.PROMOTIONS[tier].name,829,201,363,23,m.WHITE,true)
+	line("LATEST RESULTS",829,256,353,15,m.BLUE,true)
+	var y=298
+	for item in d.results:
+		if item[0]!=browse or item[1]!=tier: continue
+		line("W%d    /    "%item[2]+item[3].get_slice("  /  ",1),829,y,361,14,m.GOLD,true)
+		line(item[3].get_slice("  /  ",0),829,y+22,366,16,m.WHITE,true)
+		y+=71
+		if y>484: break
+	if y==298: line("First card in week 2",829,y,353,18,m.MUTED)
+	if tier!=d.league:
+		var locked=tier>c.unlocked()
+		var label="%d wins to unlock"%c.PROMOTIONS[tier].wins if locked else "Sign with "+c.PROMOTIONS[tier].mark+"   /   "+c.division_name()
+		btn("League"+str(tier),label,829,550,365,action.bind(c.change_league.bind(tier),"Rankings"),not locked).disabled=locked or d.event>=0 or not d.contract.is_empty()
+	elif c.rank_of(-1)==0 and not d.contract and d.event<0 and browse==d.division:
+		btn("Vacate","Confirm vacating title" if confirm else "Vacate belt",829,550,365,vacate,confirm)
 	else:
-		line("Switch between camps after events.",826,558,366,16,m.MUTED)
+		var next=c.Circuit.next_up(group,tier)
+		line("Next up    /    "+(d.player.name if next==-1 else group.roster[next].name),829,556,361,18,m.LIME,true)
+	m.message.text="Week %d     /     %d simulated bouts     /     Viewing a ladder keeps your current contract."%[d.week,d.bouts]
 
 func vacate():
 	if confirm: action(c.vacate,"Rankings")
@@ -395,15 +473,16 @@ func vacate():
 		m.show_page("career")
 
 func gyms():
-	line("Choose your corner",64,180,609,27,m.WHITE,true)
-	line("Fees apply when you sign a fight. Coaches add XP on a successful drill.",555,191,660,16,m.MUTED)
+	line("Your corner",64,180,258,27,m.WHITE,true)
+	if not d.contract and d.event<0: btn("OpenGym","Train now",980,181,236,go.bind("Train"),true,43)
+	line("Fees apply when you sign a fight. Coaches add XP on a successful drill.",311,191,662,16,m.MUTED)
 	for i in 6:
 		var gym=C.GYMS[i]
 		var x=64+(i%3)*390
 		var y=238+(i/3)*205
-		var accent=[m.PEACH,m.BLUE,m.LIME][gym[2]]
+		var accent=[m.PEACH,m.BLUE,m.LIME,m.GOLD][gym[2]]
 		m.poster(p,x,y,371,190,m.DARK,accent.darkened(.66),.11*i)
-		m.icon(p,["glove","rival","bolt"][gym[2]],267+x,y+13,86,accent,m.DARK,-.15)
+		m.icon(p,["glove","rival","bolt","gym"][gym[2]],267+x,y+13,86,accent,m.DARK,-.15)
 		line(gym[0],x+20,y+14,260,22,m.WHITE,true)
 		line("Coach "+gym[1]+"   /   $%d"%gym[3],x+20,y+55,328,16,m.MUTED)
 		line(C.DRILLS[gym[2]]+"   +%d XP"%C.COACH_XP[i],x+20,y+88,321,17,GREEN)
@@ -415,10 +494,11 @@ func fighter():
 	preview(d.player,64,185,550,446,c.shorts_index)
 	line(d.player.name,649,193,545,36,m.WHITE,true)
 	line("%s    /    %d cm    /    %s"%[c.division_name(),d.player.cm,C.STYLES[d.player.style]],650,254,569,18,m.MUTED)
-	for i in 3:
-		var y=320+i*58
-		line(["Punch power","Guard strength","Stamina"][i],650,y,167)
-		var accent=[m.PEACH,m.BLUE,m.LIME][i]
+	for row in 4:
+		var i=[0,1,3,2][row]
+		var y=310+row*47
+		line(C.STATS[i],650,y,167)
+		var accent=[m.PEACH,m.BLUE,m.LIME,m.GOLD][i]
 		m.panel(p,826,y+8,280,11,INK,5)
 		if d.skills[i]: m.panel(p,826,y+8,280*d.skills[i]/30.,11,accent,5)
 		line("%d / 30"%d.skills[i],1120,y,95,16)
@@ -428,25 +508,35 @@ func fighter():
 	line("Shorts    /    "+c.SHORTS[c.shorts_index][0],765,578,342,21,m.WHITE,true)
 	btn("KitNext",">",1150,569,65,action.bind(c.select_shorts.bind(1),"Fighter"))
 
-func money():
-	line("Balance   $%d     /     Career purses   $%d"%[c.cash,c.total_purse],64,185,1050,26,m.WHITE,true)
-	m.poster(p,64,252,569,366,m.DARK,Color("1b4544"),.12)
-	m.icon(p,"cash",562,263,42,m.LIME)
-	m.poster(p,647,252,569,366,m.DARK,Color("312350"),.33)
-	m.icon(p,"bolt",1144,263,39,m.VIOLET)
-	line("Transactions",87,270,515,22,m.WHITE,true)
-	line("News",670,270,515,22,m.WHITE,true)
-	if d.ledger.is_empty(): line("Camp fees and purses will appear here.",87,326,513,17,m.MUTED)
-	for i in 8:
-		var k=i+offset
-		var y=321+i*36
-		if k<d.ledger.size():
-			var item=d.ledger[k]
-			line("W%d   %s"%[item[0],item[1]],87,y,347,16)
-			line("$%+d"%item[2],438,y,95,16,GREEN if item[2]>0 else ACCENT)
-			line("$%d"%item[3],528,y,94,16,m.MUTED)
-		if k<d.log.size(): line(d.log[k],670,y,529,16,m.MUTED)
-	pages(maxi(d.ledger.size(),d.log.size()))
+func feed():
+	line("RINGSIDE",64,180,302,28,m.WHITE,true)
+	line("Week %02d    /    All promotions"%d.week,337,190,424,17,m.MUTED)
+	if offset: btn("Newer","Newer",949,182,124,turn.bind(-3),false,40)
+	if offset+3<d.posts.size(): btn("Older","Older",1087,182,128,turn.bind(3),false,40)
+	for i in 3:
+		var j=offset+i
+		if j>=d.posts.size(): break
+		var post=d.posts[j]
+		var x=64+391*i
+		var color=[m.PEACH,m.BLUE,m.VIOLET][post.league]
+		var group=c.Circuit.group(d,post.division)
+		var who=d.player if post.id==-1 else group.roster[post.id]
+		m.poster(p,x,243,370,208,m.DARK,color.darkened(.22),j*.18)
+		m.panel(p,x,451,370,177,m.TILE,0)
+		m.broadcast.portrait(m,p,who,Rect2(x+144,243,226,208),c.shorts_index if post.id==-1 else who.kit,true,true)
+		line("@"+c.PROMOTIONS[post.league].mark.to_lower()+"fight",x+17,257,174,16,color,true)
+		line("W%02d"%post.week,x+17,294,125,14,m.WHITE,true)
+		m.wash(p,x,353,370,98,Color("11121b00"),m.DARK)
+		m.big(p,post.topic.to_upper(),x+16,395,336,31)
+		var body=line(post.body,x+16,460,339,16,m.WHITE,true)
+		body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		body.size.y=94
+		line(C.DIVISIONS[post.division],x+16,576,186,16,m.MUTED)
+		btn("Like"+str(i),("Liked" if post.liked else "Like")+"   %d"%(post.hearts+int(post.liked)),x+209,565,145,heart.bind(j),post.liked,44)
+	m.message.text="Follow results, callouts and interviews as the season unfolds."
+
+func heart(j):
+	if c.like(j): m.show_page("career")
 
 func pages(count):
 	if offset: btn("Newer","Newer",961,181,120,turn.bind(-8),false,44)
@@ -456,34 +546,34 @@ func turn(step):
 	offset+=step
 	m.show_page("career")
 
+func cycle_pick(step):
+	pick=d.league*11+posmod(pick+step,11)
+	m.show_page("career")
+
 func rivals():
-	line("Rivalries    /    "+c.promotion().mark,64,184,577,27,m.WHITE,true)
-	var ids=c.ladder().duplicate()
-	ids.erase(-1)
-	ids.sort_custom(func(a,b): return d.roster[a].heat>d.roster[b].heat)
-	m.poster(p,64,246,525,375,m.DARK,Color("551935"),.15)
-	m.icon(p,"rival",230,320,219,Color("ffffff13"))
-	line("Rival",87,266,215,18,ACCENT,true)
-	line("Series",318,266,127,18,ACCENT,true)
-	line("Heat",462,266,117,18,ACCENT,true)
-	if c.rival_id()==c.NONE: line("Fight to start a rivalry.",87,330,410,18,m.MUTED)
+	var foe=d.roster[pick]
+	m.poster(p,64,190,492,435,Color("241327"),Color("c12c51"),.24)
+	m.broadcast.portrait(m,p,foe,Rect2(150,190,319,284),foe.kit,true,true)
+	m.wash(p,64,348,492,156,Color("14091100"),Color("170918"))
+	btn("RivalPrev","<",80,297,45,cycle_pick.bind(-1))
+	btn("RivalNext",">",496,297,45,cycle_pick.bind(1))
+	line(foe.name,88,412,430,26,m.WHITE,true)
+	line(c.rank_label(pick)+"   /   "+C.STYLES[foe.style]+"   /   %d OVR"%c.overall(pick),88,459,444,17,m.GOLD,true)
+	line("Series  %d-%d-%d"%foe.series+"     /     Heat  %d of 10"%foe.heat,88,500,441,17)
+	var selected=pick==c.rival_id()
+	btn("ChooseRival","End rivalry" if selected else ("Replace rival" if c.rival_id()!=c.NONE else "Call out "+foe.name),88,555,444,action.bind(c.choose_rival.bind(c.NONE if selected else pick),"Rivalries"),not selected)
+	line("Fight history",592,183,336,26,m.WHITE,true)
 	for i in 8:
-		var foe=d.roster[ids[i]]
-		if foe.heat==0: break
-		line(foe.name,87,312+i*38,215)
-		line("%d-%d-%d"%foe.series,318,312+i*38,127)
-		line("%d / 10"%foe.heat,462,312+i*38,117,18,ACCENT,true)
-	line("Fight history",628,249,563,23,m.WHITE,true)
-	for i in 8:
-		if i+offset<d.history.size(): line(d.history[i+offset],628,311+38*i,586,17,m.MUTED)
+		if i+offset<d.history.size(): line(d.history[i+offset],592,241+43*i,615,16,m.MUTED)
+	if not d.history: line("Your first result will appear here.",592,248,612,18,m.MUTED)
 	pages(d.history.size())
-	m.message.text="Rivalry heat raises the purse and can put a rematch on the table."
+	m.message.text="One rival per promotion. Callouts can bring a rematch when you are within four ranks."
 
 func start_drill(index):
-	if index==3:
-		action(c.train_session.bind(3,0))
+	if index==4:
+		action(c.train_session.bind(3,0),tab)
 		return
-	if m.starting or c.d.sessions<=0: return
+	if m.starting or d.event>=0 or (d.contract and d.sessions<=0): return
 	m.starting=true
 	var tree=m.get_tree()
 	tree.set_meta("camp_drill",index)

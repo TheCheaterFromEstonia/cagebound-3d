@@ -28,7 +28,9 @@ var shorts_index := 0
 const Content=preload("res://career_content.gd")
 const USER=-1
 const NONE=-2
-const FORMAT=2
+const FORMAT=3
+const Circuit=preload("res://circuit.gd")
+const Press=preload("res://press_room.gd")
 var d={}
 var slot=0
 var folder="user://careers"
@@ -62,7 +64,7 @@ func _read(path):
 	var config=ConfigFile.new()
 	if config.load(path)!=OK: return {}
 	var version=config.get_value("save","version",0)
-	if version not in [1,FORMAT]: return {}
+	if version not in [1,2,FORMAT]: return {}
 	var world=config.get_value("save","world",{})
 	var stats=config.get_value("save","stats",{})
 	if not (world is Dictionary and stats is Dictionary and stats.has_all(FIELDS)): return {}
@@ -71,7 +73,7 @@ func _read(path):
 	if world.roster.size()!=33 or world.ladders.size()!=3: return {}
 	if world.league not in range(3) or world.division not in range(Content.DIVISIONS.size()) or world.gym not in range(Content.GYMS.size()): return {}
 	if stats.shorts_index not in range(SHORTS.size()) or world.event not in range(-1,Content.EVENTS.size()): return {}
-	if not (world.contract is Dictionary and world.offers is Array and world.skills is Array and world.skills.size()==3): return {}
+	if not (world.contract is Dictionary and world.offers is Array and world.skills is Array and world.skills.size() in [3,4]): return {}
 	if world.contract and not world.contract.has_all(["id","purse","weeks","stake","belt","eliminator"]): return {}
 	if world.event<0 and not world.contract and world.offers.size()!=2: return {}
 	for offer in world.offers+([world.contract] if world.contract else []):
@@ -83,7 +85,7 @@ func _read(path):
 			if id not in ladder_ids: return {}
 	for f in world.roster+[world.player]:
 		if not (f is Dictionary and f.has_all(["name","cm","style","skin","hair","form"])): return {}
-		if f.style not in range(6) or f.skin not in range(6) or f.hair not in range(6): return {}
+		if f.style not in range(6) or f.skin not in range(6) or f.hair not in range(Content.HAIR.size()): return {}
 	# V1 stored 135, 155 and 185 as indices zero through two.
 	# Convert only in memory until the next successful autosave.
 	if version==1:
@@ -94,7 +96,21 @@ func _read(path):
 		f.merge({"age":24 if id==USER else 22+id%16,"country":0 if id==USER else id%Content.COUNTRIES.size(),
 			"dye":0,"beard":0 if f.hair in [2,3,5] else 2})
 		if f.country not in range(Content.COUNTRIES.size()) or f.dye not in range(Content.DYES.size()) or f.beard not in range(3): return {}
-	return {"world":world,"stats":stats}
+	if version==FORMAT:
+		if not world.has_all(["rivals","press","posts","results","bouts","circuit"]) or world.skills.size()!=4: return {}
+		if world.circuit.size()!=8 or world.rivals.size()!=3: return {}
+		for div in 8:
+			if div==world.division: continue
+			var group=world.circuit[div]
+			if not group.has_all(["roster","ladders","guarantees"]) or group.roster.size()!=33 or group.ladders.size()!=3: return {}
+			for level in 3:
+				var ids=group.ladders[level].duplicate()
+				ids.sort()
+				if ids!=range(level*11,level*11+11): return {}
+	else:
+		world.erase("circuit")
+		Circuit.init(world)
+	return {"world":world,"stats":stats,"migrated":version<FORMAT}
 
 # The hub calls this only from the named slot's confirmation screen.
 func delete_slot(n):
@@ -117,6 +133,9 @@ func load_slot(n):
 		return false
 	slot=n
 	d=record.world
+	if record.get("migrated",false):
+		if d.contract: Press.prepare(self)
+		elif d.event<0: make_offers()
 	for field in FIELDS: set(field,record.stats[field])
 	error=""
 	return true
@@ -161,6 +180,7 @@ func create(n,profile,division,import_old=false):
 		"week":1,"gym":0,"fatigue":0,"fans":wins*120,"skills":[0,0,(conditioning-2)*3],
 		"log":[],"ledger":[],"event":-1,"deck":[],"coach":0,"sessions":0,
 		"belts":[0,0,0],"history":[],"last":NONE,"saved":""}
+	Circuit.init(d)
 	d.player.merge({"age":24,"country":0,"dye":0,"beard":2})
 	var affinity=Content.AFFINITY[profile.style]
 	d.skills[affinity]=mini(30,d.skills[affinity]+3)
@@ -210,12 +230,9 @@ func overall(id):
 	# Skill points are earned by training. Opposition strength follows
 	# promotion, rank and current form, with room for an upset.
 	if id==USER:
-		var xp=d.skills[0]+d.skills[1]+d.skills[2]
+		var xp=d.skills[0]+d.skills[1]+d.skills[2]+d.skills[3]
 		return clampi(53+roundi(xp*.38)+mini(13,wins),0,100)
-	var foe=d.roster[id]
-	var form=0
-	for result in foe.form: form+=result
-	return clampi(50+11*d.league+2*(11-rank_of(id))+clampi(form,-5,5),0,100)
+	return Circuit.rating(d,id)
 
 func difficulty():
 	var level=unlocked() if d.is_empty() else d.league
@@ -261,25 +278,38 @@ func remember(id,quality):
 	if form.size()>3: form.pop_back()
 
 func title_pick():
-	var promised=d.guarantees[d.league]
-	if promised!=NONE and promised!=ladder()[0]: return promised
-	var best=NONE
-	var high=-1000
-	for r in range(1,4):
-		var id=ladder()[r]
-		var form=d.player.form if id==USER else d.roster[id].form
-		var value=(4-r)*2
-		for i in form.size(): value+=form[i]*(3-i)
-		if value>high:
-			high=value
-			best=id
-	return best
+	return Circuit.next_up(d,d.league)
 
 func rival_id():
-	var best=NONE
-	for id in ladder():
-		if id!=USER and d.roster[id].heat>0 and (best==NONE or d.roster[id].heat>d.roster[best].heat): best=id
-	return best
+	return d.rivals[d.league]
+
+func choose_rival(id):
+	if id!=NONE and (id==USER or id not in ladder()): return false
+	var old=rival_id()
+	if old==id: return false
+	if old!=NONE: d.roster[old].heat=0
+	d.rivals[d.league]=id
+	if id!=NONE:
+		d.roster[id].heat=1
+		Circuit.post(d,"Callout",d.player.name+" calls out "+fighter_name(id)+".",id,d.division,d.league)
+	if not d.contract and d.event<0: make_offers()
+	return _save()
+
+func answer(index):
+	if not d.contract or not d.press or index not in range(3): return false
+	var lines=Press.lines(self)
+	var id=d.contract.id
+	d.fans+=[30,60,40][index]
+	d.fatigue=clampi(d.fatigue+[-3,3,0][index],0,100)
+	if id==rival_id(): d.roster[id].heat=clampi(d.roster[id].heat+[-1,2,0][index],1,10)
+	Circuit.post(d,"Press room",lines[0]+"\n"+lines[index+1],USER,d.division,d.league)
+	d.press.pop_front()
+	return _save()
+
+func like(index):
+	if index not in range(d.posts.size()): return false
+	d.posts[index].liked=not d.posts[index].liked
+	return _save()
 
 func make_offers():
 	d.offers=[]
@@ -322,22 +352,29 @@ func book(index):
 	d.sessions=d.contract.weeks/2
 	d.coach=d.gym
 	d.offers.clear()
+	Press.prepare(self)
+	Circuit.post(d,"Fight signed",d.player.name+" vs "+opponent_name()+"  /  "+d.contract.stake,d.contract.id,d.division,d.league)
 	log_entry("Booked "+opponent_name()+" • "+d.contract.stake)
 	return _save()
 
 func join_gym(index):
 	if not d.contract.is_empty() or index<0 or index>=Content.GYMS.size(): return false
 	d.gym=index
+	d.coach=index
 	return _save()
 
 func train_session(drill,score):
-	if d.sessions<=0 or d.contract.is_empty() or drill<0 or drill>3: return false
-	d.sessions-=1
-	d.week+=2
+	var free=d.contract.is_empty()
+	if d.event>=0 or (not free and d.sessions<=0) or drill not in range(5): return false
+	if not free: d.sessions-=1
+	Circuit.advance(self,2)
+	if free: make_offers()
+	# Keep the original rest action (3) compatible with older callers.
 	if drill==3:
 		d.fatigue=maxi(0,d.fatigue-28)
 		log_entry("Recovery block • fatigue now %d%%"%d.fatigue)
 	else:
+		if drill==4: drill=3
 		var gym=Content.GYMS[d.coach]
 		var boost=Content.COACH_XP[d.coach] if gym[2]==drill else 0
 		var gain=mini(30-d.skills[drill],clampi(score,0,5)+boost) if score>0 else 0
@@ -372,8 +409,9 @@ func settle(index):
 	d.fans+=option[2]
 	d.fatigue=clampi(d.fatigue+option[3],0,100)
 	var foe=d.roster[d.last]
-	foe.heat=clampi(foe.heat+option[4],0,10)
+	if rival_id()==d.last: foe.heat=clampi(foe.heat+option[4],1,10)
 	log_entry(foe.name+" / "+option[0]+" • +%d fans"%option[2])
+	Circuit.post(d,"Around camp",Content.EVENTS[d.event][0]+"  /  "+option[0],USER,d.division,d.league)
 	d.event=-1
 	return _save_after_offers()
 
@@ -391,29 +429,6 @@ func record_pair(winner,loser,belt):
 	elif low<ranks.size()-1:
 		ranks.remove_at(low)
 		ranks.insert(low+1,loser)
-
-func simulate_card(foe):
-	var ranks=ladder()
-	var contender=title_pick()
-	# Complete an outstanding title booking before promising another.
-	if contender not in [USER,foe] and ranks[0] not in [USER,foe] and (d.guarantees[d.league]!=NONE or d.history.size()%3==0):
-		var champion=ranks[0]
-		var upset=rng.randf()<.38
-		var winner=contender if upset else champion
-		record_pair(winner,champion if upset else contender,true)
-		d.guarantees[d.league]=NONE
-		log_entry(fighter_name(winner)+" wins the "+promotion().mark+" title fight.")
-	var candidates=ranks.slice(1)
-	for id in [USER,foe,d.guarantees[d.league]]: candidates.erase(id)
-	for j in 2:
-		var i=rng.randi_range(0,candidates.size()-2)
-		var a=candidates[i]
-		var b=candidates[i+1]
-		candidates.erase(a)
-		candidates.erase(b)
-		var upset=rng.randf()<.43
-		record_pair(b if upset else a,a if upset else b,false)
-		log_entry(fighter_name(b if upset else a)+" beat "+fighter_name(a if upset else b)+".")
 
 func finish(outcome,method="decision"):
 	if not ready() or outcome not in [-1,0,1]: return false
@@ -442,8 +457,9 @@ func finish(outcome,method="decision"):
 	if fight.belt and outcome!=0: d.guarantees[d.league]=NONE
 	if fight.eliminator and outcome!=0:
 		d.guarantees[d.league]=USER if outcome>0 else id
-	foe.heat=mini(10,foe.heat+(2 if outcome>0 else 3))
+	if id==rival_id(): foe.heat=mini(10,foe.heat+(2 if outcome>0 else 3))
 	d.last=id
+	foe.fought=d.week
 	d.fans+=35+maxi(outcome,0)*90+int(method!="decision")*45+foe.heat*9
 	d.fatigue=maxi(0,d.fatigue-22)
 	transact(purse,"Purse • "+foe.name)
@@ -453,9 +469,10 @@ func finish(outcome,method="decision"):
 	if fight.belt: line+="   /   TITLE"
 	elif fight.eliminator: line+="   /   ELIMINATOR"
 	d.history.push_front(line)
-	if not fight.belt and not fight.eliminator: simulate_card(id)
+	Circuit.advance(self,1)
+	Circuit.post(d,"Title fight" if fight.belt else "Fight night",d.player.name+"  /  "+result+" vs "+foe.name+"  /  "+method.to_upper(),USER,d.division,d.league)
 	d.contract={}
-	d.week+=1
+	d.press=[]
 	if unlocked()>previous: log_entry("Contract unlocked • "+PROMOTIONS[unlocked()].name)
 	log_entry(line)
 	draw_event()

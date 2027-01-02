@@ -74,6 +74,11 @@ func practice(arena,i):
 		if i==1:
 			hold(KEY_SHIFT,true)
 			hold(KEY_SPACE,d.sequence[d.step])
+		if i==3 and d.clock>1.17:
+			var key=InputEventKey.new()
+			key.keycode=KEY_T
+			key.pressed=true
+			arena._input(key)
 		if i==2:
 			var goal=(d.marker.position-arena.player.position).rotated(Vector3.UP,-arena.angle)
 			hold(KEY_A,goal.x<-.13)
@@ -91,7 +96,7 @@ func run():
 	var resume=OS.get_environment("CAGEBOUND_TEST_RELOAD")
 	if resume.begins_with("user://career_tests/menu-"):
 		var file=preload("res://career.gd").new(resume)
-		check(file.load_slot(1) and file.d.player.name=="Jules Banks" and file.d.history.size()==1 and file.wins==1 and file.d.skills==[8,6,5] and file.d.offers.size()==2,"Fresh process loaded record, skills, history and offers")
+		check(file.load_slot(1) and file.d.player.name=="Jules Banks" and file.d.history.size()==1 and file.wins==1 and file.d.skills==[8,6,5,5] and file.rival_id()==9 and file.d.posts.any(func(a): return a.liked) and file.d.offers.size()==2,"Fresh process loaded record, skills, history and offers")
 		print(ProjectSettings.globalize_path(file.file_name(1)))
 		quit(int(failed))
 		return
@@ -237,20 +242,30 @@ func run():
 	var career=menu.career
 	check(career.d.sessions==3 and career.cash==180,"Sign with chosen gym")
 	await shot("camp")
+	menu.screen.get_node("Press").pressed.emit()
+	await shot("press")
+	for i in 3: menu.screen.get_node("Answer2").pressed.emit()
+	check(not career.d.press and career.d.fans==120,"Three press replies")
 	menu.screen.get_node("Drill0").pressed.emit()
 	await scene_changed
 	await tap(KEY_ESCAPE)
 	for j in 3: await process_frame
 	menu=current_scene
-	check(menu.page=="career" and career.d.sessions==3 and career.d.skills==[3,0,0],"Leaving practice preserves training blocks")
+	check(menu.page=="career" and career.d.sessions==3 and career.d.skills==[3,0,0,0],"Leaving practice preserves training blocks")
 	for i in 3:
 		menu.screen.get_node("Drill"+str(i)).pressed.emit()
 		await scene_changed
 		await practice(current_scene,i)
 		menu=current_scene
 		check(menu.page=="career" and career.d.sessions==2-i,"Finish drill "+str(i))
-	check(career.d.skills==[8,6,5] and career.ready(),"Three skills and coaching")
+	check(career.d.skills==[8,6,5,0] and career.ready(),"Three skills and coaching")
 	await shot("booked")
+	menu.hub.go("Rankings")
+	menu.screen.get_node("View2").pressed.emit()
+	menu.screen.get_node("DivNext").pressed.emit()
+	await shot("global")
+	check(career.d.league==0 and career.d.division==3 and career.d.bouts==72,"Browse other league and division")
+	menu.hub.go("Office")
 	var booked=career.opponent_name()
 	menu.screen.get_node("Tab6").pressed.emit()
 	menu.screen.get_node("Slot1").pressed.emit()
@@ -309,10 +324,21 @@ func run():
 	check(current_scene.page=="career" and current_scene.career.d.event>=0,"Return to career event")
 	await shot("event")
 	current_scene.screen.get_node("Event1").pressed.emit()
-	current_scene.hub.go("Money")
-	await shot("finance")
+	current_scene.hub.go("Feed")
+	await shot("feed")
+	current_scene.screen.get_node("Like0").pressed.emit()
+	check(current_scene.career.d.posts[0].liked,"Like post")
 	current_scene.hub.go("Rivalries")
+	check(current_scene.career.rival_id()==-2,"No automatic rival")
+	current_scene.screen.get_node("ChooseRival").pressed.emit()
 	await shot("rematch")
+	current_scene.hub.go("Gym")
+	current_scene.screen.get_node("OpenGym").pressed.emit()
+	await shot("open-training")
+	current_scene.screen.get_node("Drill3").pressed.emit()
+	await scene_changed
+	await practice(current_scene,3)
+	check(current_scene.career.d.skills[3]==5,"Free training")
 	var saved=preload("res://career.gd").new(path)
 	check(saved.load_slot(1) and saved.wins==1 and saved.d.event==-1 and saved.d.history.size()==1,"Event persisted")
 	var spare=preload("res://career.gd").new(path)

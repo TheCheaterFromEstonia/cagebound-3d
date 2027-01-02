@@ -65,7 +65,7 @@ func _ready():
 		career=get_tree().get_meta("career_session")
 		drill=preload("res://camp_drill.gd").new()
 		player.body.profile=career.d.player
-		cpu.body.profile=career.d.roster[career.d.contract.id]
+		cpu.body.profile=career.d.roster[career.d.contract.get('id',career.d.league*11+9)]
 		for f in [player,cpu]:
 			f.standing_scale=career.d.player.cm/177.
 	if ranked:
@@ -80,6 +80,7 @@ func _ready():
 			f.scale=Vector3.ONE*f.standing_scale
 		player.punch_bonus=career.d.skills[0]*.0025
 		player.guard_bonus=career.d.skills[1]*.005
+		player.shot_bonus=career.d.skills[3]*.009
 	if not ranked and not drill and from_menu and get_tree().has_meta("matchup"):
 		matchup=get_tree().get_meta("matchup")
 		get_tree().remove_meta("matchup")
