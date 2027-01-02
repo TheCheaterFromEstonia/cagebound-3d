@@ -108,7 +108,7 @@ func _ready():
 	for f in [player,cpu]:
 		add_child(f)
 		if not f.build(f == cpu):
-			label.text = "Check athlete.glb, legs.glb, fighter_fade.glb, mma_glove.glb, striker.json and lower_body.json.\n" + label.text
+			label.text = "Check athlete.glb, legs.glb, fighter_fade.glb, portrait.glb, mma_glove.glb, striker.json and lower_body.json.\n" + label.text
 			return
 	var display=ConfigFile.new()
 	if display.load("user://settings.cfg")==OK: meter.enabled=display.get_value("display","fps",false)
@@ -371,6 +371,7 @@ func _physics_process(dt):
 	step_once=false
 	sim_tick+=1
 	if not paused:
+		for f in [player,cpu]: f.body.expression(dt,f.hp<=0)
 		venue.crowd.advance(dt)
 		crowd_cooldown=maxf(0,crowd_cooldown-dt)
 		if cheer_delay>0:

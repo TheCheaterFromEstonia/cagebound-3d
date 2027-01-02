@@ -16,11 +16,13 @@ var injuries := Vector2.ZERO
 var facial_skin: ShaderMaterial
 
 func clear_face():
+	flinch_time=0.
 	injuries=Vector2.ZERO
 	if facial_skin:
 		facial_skin.set_shader_parameter("injury",injuries)
 
 func mark_face(local_x,damage):
+	flinch_time=.135
 	var side=0 if local_x<0 else 1
 	injuries[side]=minf(1,injuries[side]+damage/34.0)
 	if facial_skin:
@@ -193,7 +195,12 @@ func load_shapes():
 	if result!=OK or face.meshes.is_empty():
 		push_error("Cannot load fighter_fade.glb")
 		return false
-	loaded["head"]=face.meshes[0].mesh.get_mesh()
+	loaded["hair_base"]=face.meshes[0].mesh.get_mesh()
+	var portrait=GLTFState.new()
+	if doc.append_from_file("res://portrait.glb",portrait)!=OK or portrait.meshes.size()!=1:
+		push_error("Cannot load portrait.glb")
+		return false
+	loaded["head"]=portrait.meshes[0].mesh.get_mesh()
 	var catalog=GLTFState.new()
 	if GLTFDocument.new().append_from_file("res://haircuts.glb",catalog)!=OK: return false
 	for i in catalog.meshes.size():
@@ -272,36 +279,52 @@ func piece(parent,id,mat):
 
 var profile={}
 
-# Reuse the imported head and its material groups. Never edit shared vertices.
-func career_head(source):
+# Only the legacy hair surfaces are needed. The face is a shared rigid mesh.
+func attach_hair(color,skin):
+	var source=shapes["hair_base"]
+	var style=profile.get("hair",1)
+	if style==0: return
 	var result=ArrayMesh.new()
 	for i in source.get_surface_count():
 		var mat=source.surface_get_material(i)
 		var group=mat.resource_name.get_slice(".",0)
-		var hair=group in ["Crop","Roots","Umber","Tips","Fade"]
-		if hair and (profile.hair==0 or (profile.hair>=5 and group!="Fade")): continue
+		if group not in ["Crop","Roots","Umber","Tips","Fade"]: continue
+		if style>=5 and group!="Fade": continue
 		var arrays=source.surface_get_arrays(i)
-		# crop.py groups eyebrows and beard together. Keep the eyebrows.
-		if group=="Brow" and profile.get("beard",2)==0:
+		if group=="Fade":
 			var points=arrays[Mesh.ARRAY_VERTEX]
-			var indices=arrays[Mesh.ARRAY_INDEX]
-			var brows=PackedInt32Array()
-			for k in range(0,indices.size(),3):
-				if points[indices[k]].y>-.012:
-					brows.append_array(indices.slice(k,k+3))
-			if not brows.is_empty(): arrays[Mesh.ARRAY_INDEX]=brows
-		if hair and profile.hair in [2,4]:
+			for k in points.size():
+				if points[k].z>.06: points[k].z+=.001
+			arrays[Mesh.ARRAY_VERTEX]=points
+		if style in [2,4]:
 			var vertices=arrays[Mesh.ARRAY_VERTEX]
 			for k in vertices.size():
 				var v=vertices[k]
 				var crown=smoothstep(.062,.12,v.y)
 				var wave=sin(v.x*215.)*cos(v.z*194.)
-				v.y+=crown*(.024+.003*wave if profile.hair==4 else -.006)
+				v.y+=crown*(.024+.003*wave if style==4 else -.006)
 				vertices[k]=v
 			arrays[Mesh.ARRAY_VERTEX]=vertices
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-		result.surface_set_material(result.get_surface_count()-1,mat)
-	return result
+		var dye=paint("211916",1.)
+		dye.metallic_specular=0.
+		dye.cull_mode=BaseMaterial3D.CULL_DISABLED
+		dye.albedo_color=color.lerp(skin.albedo_color,.38) if group=="Fade" else color
+		result.surface_set_material(result.get_surface_count()-1,dye)
+	var cap=MeshInstance3D.new()
+	cap.mesh=result
+	head.add_child(cap)
+
+var blink_clock=0.
+var blink_interval=4.
+var flinch_time=0.
+
+func expression(dt,down):
+	if not facial_skin: return
+	blink_clock=fmod(blink_clock+dt,blink_interval)
+	flinch_time=maxf(0.,flinch_time-dt)
+	var closed=smoothstep(.0,.068,blink_clock)*(1.-smoothstep(.075,.178,blink_clock))
+	facial_skin.set_shader_parameter("blink",1. if down else maxf(closed,smoothstep(.0,.11,flinch_time)))
 
 func hair_color():
 	var natural=["38251c","211916","994426","c49a5e","191316","49362a"]
@@ -320,38 +343,21 @@ func build(red):
 	add_child(chest)
 	add_child(hips)
 	add_child(head)
-	head.mesh=career_head(shapes["head"]) if profile else shapes["head"]
-	head.scale=Vector3(1.11,1.02,1.04) if red else Vector3(1.035,1,1.02)
-	for j in head.mesh.get_surface_count():
-		var mat=head.mesh.surface_get_material(j).duplicate()
-		var key=mat.resource_name.get_slice(".",0)
-		if key=="Dermis":
-			facial_skin=ShaderMaterial.new()
-			facial_skin.shader=preload("res://facial_damage.gdshader")
-			facial_skin.set_shader_parameter("tone",skin.albedo_color)
-			head.set_surface_override_material(j,facial_skin)
-			continue
-		elif key=="Brow":
-			mat.albedo_color=Color("2a1c17" if red else "513729")
-		elif key=="Fade":
-			mat.albedo_color=Color("30221c" if red else "543827")
-		elif key in ["Crop","Roots","Umber","Tips"]:
-			mat.albedo_color=mat.albedo_color.darkened(.24) if red else mat.albedo_color.lightened(.025)
-		elif key in ["Vermilion","Concha"] and red:
-			mat.albedo_color=mat.albedo_color.darkened(.3)
-		if profile:
-			var hair=hair_color()
-			if key in ["Crop","Roots","Umber","Tips","Fade","Brow"]:
-				mat.albedo_color=hair.darkened(.55) if key in ["Brow","Roots"] else hair
-				if key=="Brow" and profile.get("beard",2)==1: mat.albedo_color=hair.lerp(skin.albedo_color,.68)
-				if key=="Fade": mat.albedo_color=hair.lerp(skin.albedo_color,.38)
-			if key in ["Concha","Vermilion"]: mat.albedo_color=skin.albedo_color.lerp(Color("832f2c"),.36)
-		if key in ["Crop","Roots","Umber","Tips","Fade"]:
-			mat.roughness=1.
-			mat.metallic=0.
-			mat.metallic_specular=0.
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		head.set_surface_override_material(j,mat)
+	head.mesh=shapes["head"]
+	head.scale=Vector3(1.045,1.,1.02)
+	var color=hair_color() if profile else Color("30221c" if red else "422e24")
+	var identity=absi(hash(profile.get("name","Red" if red else "Blue")))
+	var shape=Vector3(identity%19,(identity/19)%19,(identity/361)%19)/9.-Vector3.ONE
+	blink_clock=.5+float(identity%27)*.1
+	blink_interval=3.55+float(identity%21)*.08
+	facial_skin=ShaderMaterial.new()
+	facial_skin.shader=preload("res://facial_damage.gdshader")
+	facial_skin.set_shader_parameter("tone",skin.albedo_color)
+	facial_skin.set_shader_parameter("shape",shape)
+	facial_skin.set_shader_parameter("hair",color)
+	facial_skin.set_shader_parameter("beard",[0.,.42,.94][profile.get("beard",2)])
+	head.material_override=facial_skin
+	attach_hair(color,skin)
 	if profile and profile.hair>=6:
 		var cut=piece(head,"Cut%02d"%profile.hair,paint("221815"))
 		cut.material_override.albedo_color=hair_color()

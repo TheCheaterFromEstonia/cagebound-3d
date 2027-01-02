@@ -85,11 +85,16 @@ def build(k):
             fall=abs(i)**2*2.7
             lift=29 if k==9 else (9 if k==17 else -9)
             end=34 if k!=11 else 88
-            lock([(x,82-fall*.55,58),(x*1.14,109-fall,164-fall+lift),(x*1.24,-72,158-fall),(x*.95,-123+fall,end)],13 if k!=15 else 7,21 if k!=15 else 10)
+            curve=[(x,82-fall*.55,58),(x*1.14,109-fall,164-fall+lift),(x*1.24,-72,158-fall),(x*.95,-123+fall,end)]
+            lock(curve,13 if k!=15 else 7,21 if k!=15 else 10)
             if k==15:
-                for j in range(10):
-                    y=78-j*17
-                    ball(x+(-1)**j*2,y,134-(y+11)**2*.006-fall*.7,6,11,8)
+                # Keep the braid segments on the same curve as the strand.
+                a,b,c,d=map(Vector,curve)
+                for j in range(15):
+                    t=(j+2)/19
+                    u=1-t
+                    p=a*u**3+3*b*t*u*u+3*c*t*t*u+d*t**3
+                    ball(p.x+(-1)**j*2,p.y,p.z,6,9,10)
         if k==11:
             ball(0,-88,130,43,47,37)
             ball(0,-111,126,37,29,30)
