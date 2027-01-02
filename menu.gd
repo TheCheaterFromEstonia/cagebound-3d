@@ -46,7 +46,7 @@ func add_at(parent,node,x,y,w,h):
 	parent.add_child(node)
 	node.position = Vector2(x,y)
 	node.size = Vector2(w,h)
-	if not (node is BaseButton or node is Slider):
+	if not (node is BaseButton or node is Slider or node is LineEdit):
 		node.mouse_filter = MOUSE_FILTER_IGNORE
 	return node
 
@@ -118,6 +118,7 @@ func button(parent,id,x,y,w,h,color,callback,caption="",size_px=20):
 	# A stationary cursor over a new screen must not steal its default Enter action.
 	node.gui_input.connect(func(event):
 		if event is InputEventMouseMotion and not event.relative.is_zero_approx():
+			if get_viewport().gui_get_focus_owner() is LineEdit: return
 			node.grab_focus()
 	)
 	return add_at(parent,node,x,y,w,h)
