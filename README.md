@@ -6,12 +6,16 @@
 
 ![Head kick at Harbor Fight League](screenshots/striking.png)
 
+## Windows nightly launcher
+
+Download **Play Scrapbook.cmd** once from the newest [nightly prerelease](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases). Put it in a writable folder beside Scrapbook.exe or in an empty folder. Double-click the script each time you play. It checks the public release list, verifies the EXE against GitHub’s SHA-256 digest and replaces it only when needed. If the check or download fails, the existing game remains available. Launch the EXE directly to skip updates.
+
 ## Private 1v1 · 0.2 development build
 
 The v0.1.0 download above is the previous single-player CAGEBOUND release. Both players need the same Scrapbook 0.2 build for multiplayer.
 
 1. Connect both Windows PCs to Tailscale. The guest needs permission to reach the host on UDP 27420.
-2. Open **Multiplayer → Host game** and share the displayed Tailscale IPv4 address with your friend.
+2. Open **Multiplayer → Host game** and use **Copy IP** to share the displayed Tailscale IPv4 address with your friend.
 3. On the other PC, open **Multiplayer**, enter that address and choose **Join game**.
 
 The first guest to connect takes the right corner. The host starts on the left and resolves all strikes, grappling exchanges and results. Three rounds run automatically. Press **Esc** to leave. There is no match pause. To rematch, host again.

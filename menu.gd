@@ -353,7 +353,12 @@ func multiplayer_screen():
 	big(screen,"HOST",99,221,450,52)
 	big(screen,"JOIN",661,221,450,52)
 	text(screen,"Share your Tailscale IPv4 with one friend.",99,312,488,18,MUTED)
-	text(screen,ip if ip!="" else "Connect Tailscale to host",99,367,480,26,BLUE,true)
+	text(screen,ip if ip!="" else "Connect Tailscale to host",99,367,310,23,BLUE,true)
+	var copy_ip=button(screen,"CopyIP",411,359,153,54,Color("155672"),func():
+		DisplayServer.clipboard_set(ip)
+		message.text="Host IP copied to clipboard."
+	,"Copy IP",17)
+	copy_ip.disabled=ip.is_empty()
 	text(screen,"Enter the host’s Tailscale IPv4 address.",661,312,530,18,MUTED)
 	address=LineEdit.new()
 	address.placeholder_text="100.x.x.x"
