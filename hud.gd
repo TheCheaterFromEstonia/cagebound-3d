@@ -213,7 +213,7 @@ class Overlay extends Control:
 			vitals(1)
 			if ground and ground.active():
 				var g=ground
-				var meter=g.sub!=0 or g.show_sprawl_meter()
+				var meter=g.show_sprawl_meter()
 				var picking=g.state==g.DOWN and g.sub==0 and g.attempt==0 and g.moving<=0
 				box(314,551,652,70,Color("090b10df"))
 				txt(g.prompt(),640,574,18,Color("ffd384") if g.attempt==-1 else PEARL,0,true)
@@ -221,6 +221,10 @@ class Overlay extends Control:
 					txt(g.controls(),640,595,15,PEARL)
 					var strikes="LMB / RMB   STRIKE      " if g.top==1 or g.stage<4 else ""
 					txt(strikes+"SHIFT   COVER      MATCH DIRECTION TO DENY",640,613,12,GRAY)
+				elif g.sub!=0:
+					txt(g.hold_prompt(),640,595,16,Color("ffd384") if g.lock_delay<=0 else GRAY)
+					box(465,606,350,5,Color("535964"))
+					box(465,606,350*clampf(g.lock_time/g.lock_window,0.,1.),5,PEARL if g.sub==1 else RED)
 				elif meter:
 					box(465,596,350,7,Color("535964"))
 					box(465+350*(g.center-g.width),596,700*g.width,7,Color("34ce91"))

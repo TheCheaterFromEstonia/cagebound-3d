@@ -32,12 +32,6 @@ func advance(count):
 	for i in count:
 		arena._physics_process(dt)
 
-func timed(code):
-	for i in 145:
-		if absf(g.cursor-g.center)<g.width*.8 and g.cooldown<=0 and g.transition>=1: break
-		advance(1)
-	key(code)
-
 # Capsule clearances in metres, measured on the final solved limbs.
 func arm_clearance(arm,leg):
 	var hand=arm[2]
@@ -164,6 +158,13 @@ func position_at(pos,controller):
 	g.cpu_wait=20
 	g.POSE.down(arena,g)
 
+func lock_input():
+	for tick in 60:
+		if g.sub==0 or arena.ended: return
+		if g.lock_delay<=0: break
+		advance(1)
+	if g.sub!=0 and not arena.ended: key(g.command())
+
 func check_routes():
 	var count=0
 	for pos in g.POSITIONS.size():
@@ -207,7 +208,81 @@ func check_routes():
 			g.punch(arena,1,power)
 			advance(42)
 			check(arena.cpu.hp<100,"Ride contact %d %s"%[pos,power])
+	position_at(g.GUARD,-1)
+	g.raised=true
+	arena.cpu.energy=0
+	key(KEY_D)
+	advance(48)
+	check(not g.raised and g.top==-1 and g.stage==g.GUARD,"Break raised posture before arm drag")
+	position_at(g.MOUNT,1)
+	g.cpu_wait=.2
+	key(KEY_J)
+	advance(22)
+	key(KEY_J)
+	advance(9)
+	check(g.striker==-1 or g.attempt==-1 or g.sub==-1,"Queued punches must give CPU a response")
 	print("Checked ",count," routes for completion and matching CPU denials.")
+
+func check_position_motion():
+	for hz in [30,60,120]:
+		var speed=0.
+		var floor_y=1.
+		var spacing=2.
+		for pos in g.POSITIONS.size():
+			for controller in [1,-1]:
+				position_at(pos,controller)
+				for code in g.links(1):
+					position_at(pos,controller)
+					if g.links(1)[code][1]<0: continue
+					g.start_move(arena,1,code)
+					g.deny_at=-1.
+					var old={}
+					for tick in hz*2:
+						g.step(arena,1./hz)
+						for b in [arena.cpu.body,arena.player.body]:
+							for part in [b.head,b.hips,b.legs[0][1],b.legs[1][1],b.arms[0][1],b.arms[1][1],b.arms[0][2],b.arms[1][2],b.legs[0][2],b.legs[1][2]]:
+								var loc=part.global_position
+								floor_y=minf(floor_y,loc.y)
+								speed=maxf(speed,loc.distance_to(old.get(part,loc))*hz)
+								old[part]=loc
+						spacing=minf(spacing,arena.player.body.head.global_position.distance_to(arena.cpu.body.head.global_position))
+						if g.attempt==0 and g.moving<=0: break
+					check(g.attempt==0 and g.moving<=0,"Motion timeout "+str(code))
+		print("Ground %d Hz, lowest joint %.3f m, head spacing %.3f m, peak %.2f m/s"%[hz,floor_y,spacing,speed])
+		check(floor_y>.054 and spacing>.21 and speed<10.,"Motion limits "+str(hz))
+
+func check_holds():
+	for pos in g.HOLDS:
+		for side in [1,-1]:
+			var controller=-side if pos==g.GUARD else side
+			var label=g.HOLDS[pos][0]+" "+str(side)+" "+str(pos)
+			for escape in [false,true]:
+				position_at(pos,controller)
+				check(not g.can_submit(-side),"Illegal hold "+label)
+				if side==1: key(KEY_G)
+				else: g.submit(arena,side)
+				check(g.sub==side,"Start hold "+label)
+				if (side==1)!=escape:
+					for k in (1 if escape else 3):
+						lock_input()
+						advance(1)
+					advance(33)
+				else:
+					advance(134 if escape else 390)
+				if escape:
+					check(g.sub==0 and g.sub_wait>0 and not arena.ended and g.top==controller and g.stage==pos,"Escape "+label)
+					g.submit(arena,side)
+					check(g.sub==0,"Resubmit cooldown "+label)
+				else:
+					check(arena.ended and g.winner==side and g.finish_hold==g.HOLDS[pos][0] and g.finish_hold in arena.banner,"Finish "+label)
+	position_at(g.TURTLE,1)
+	key(KEY_G)
+	check(g.sub==0,"No choke without back control")
+	position_at(g.BACK,1)
+	arena.player.energy=8
+	key(KEY_G)
+	check(g.sub==0,"No exhausted hold")
+	print("Checked 5 hold entries for both sides, finishes and escapes.")
 
 func run():
 	physics_interpolation=false
@@ -218,6 +293,8 @@ func run():
 	check_shots()
 	check_sprawls()
 	check_routes()
+	check_position_motion()
+	check_holds()
 	setup()
 	arena.brain.blitz_cooldown=0
 	advance(1)
@@ -270,7 +347,7 @@ func run():
 	key(KEY_G)
 	for i in 8:
 		if arena.ended: break
-		timed(KEY_G)
+		lock_input()
 		advance(1)
 	check(arena.ended and g.winner==1 and g.finish=="SUBMISSION","Player finish")
 	key(KEY_ENTER)
@@ -279,14 +356,15 @@ func run():
 	g.shot_wait=0
 	advance(ceili(g.SHOT_POSE.FINISH/dt)+4)
 	g.stage=2
-	g.submit(-1)
+	g.submit(arena,-1)
 	for i in 3:
 		if g.sub==0: break
-		timed(KEY_G)
+		lock_input()
 		advance(1)
 	check(g.sub==0 and not arena.ended,"Submission defense")
-	g.submit(-1)
-	advance(340)
+	g.sub_wait=0.
+	g.submit(arena,-1)
+	advance(390)
 	check(arena.ended and g.winner==-1,"CPU finish")
 	setup()
 	g.shot_wait=0

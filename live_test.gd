@@ -105,6 +105,31 @@ func run():
 	var bottom=arena.cpu.body
 	check("ground guard",g.state==g.DOWN and bottom.head.position.y<.21 and bottom.chest.to_local(bottom.head.global_position).y>.68)
 	await capture("guard")
+	g.cpu_wait=20
+	tap(KEY_S)
+	await wait_ticks(95)
+	check("voluntary stand-up",not g.active())
+	arena.corners()
+	arena.cpu.position=arena.player.position+Vector3.RIGHT*1.3
+	arena.cpu.energy=12
+	arena.face_opponent(1)
+	tap(KEY_T)
+	await wait_ticks(80)
+	for pos in [g.SIDE,g.BACK]:
+		g.cpu_wait=20
+		arena.cpu.energy=0
+		tap(KEY_A)
+		await wait_ticks(111)
+		check("transition to "+g.POSITIONS[pos],g.stage==pos and g.top==1 and g.moving<=0)
+	g.cpu_wait=20
+	tap(KEY_G)
+	check("rear naked choke entry",g.sub==1 and g.stage==g.BACK)
+	for code in [KEY_A,KEY_W,KEY_D]:
+		await wait_ticks(26)
+		if code==KEY_D: await capture("rnc")
+		tap(code)
+	await wait_ticks(36)
+	check("submission finish",arena.ended and g.winner==1 and g.finish_hold=="REAR NAKED CHOKE")
 	var file=FileAccess.open(output+"playtest.log",FileAccess.WRITE)
 	file.store_line("\n".join(checks))
 	file.close()

@@ -43,11 +43,16 @@ var last_player_key=0
 var idle=0.
 var initiative=0.
 var strike_queue=-1
-var next_hit=0.
-var last_striker=0
+var last_hinges={}
+var pose_dt=0.
 var flinch_side=0
 
 func clear_actions():
+	lock_amount=0.
+	lock_target=0.
+	lock_result=0
+	sub_wait=0.
+	finish_hold=""
 	attempt=0
 	moving=0.
 	edge=0.
@@ -60,13 +65,14 @@ func clear_actions():
 	previous=-1
 	last_player_key=0
 	strike_queue=-1
-	next_hit=0.
-	last_striker=0
+	last_hinges.clear()
 	flinch_side=0
 	reverse=false
 
 func links(side):
 	var result=(TOP_LINKS if side==top else BOTTOM_LINKS)[stage].duplicate()
+	if side!=top and stage==GUARD and not raised:
+		result[KEY_D]=["Arm drag",BACK,19,true]
 	if side==top and stage<=MOUNT:
 		result[KEY_D]=["Settle" if raised else "Posture up",POST,4]
 	if side==top or stage in [GUARD,HALF,TURTLE]:
@@ -142,11 +148,13 @@ func commit_move(a):
 	reverse=spec.size()>3 and spec[3]
 	if reverse:
 		top=-top
-		var base=fighter(a,-top)
-		heading=base.basis.orthonormalized()
-		anchor=(base.position-heading.z*.08).limit_length(2.94)
+		anchor=((a.player.position+a.cpu.position)*.5).limit_length(2.94)
+	if stage==BACK and reverse: heading*=Basis(Vector3.UP,PI)
+	if (stage==TURTLE) != (previous==TURTLE) and BACK not in [previous,stage]:
+		heading*=Basis(Vector3.UP,PI)
 	raised=false
 	move_duration=.99 if reverse else (.84 if stage in [MOUNT,BACK] else .74)
+	if BACK in [stage,previous] or TURTLE in [stage,previous]: move_duration=1.09
 	moving=move_duration
 	a.venue.crowd.react(.55 if reverse else .23)
 
@@ -157,7 +165,7 @@ func choose_cpu(a):
 	var roll=a.brain.rng.randf()
 	var on_top=top==-1
 	if can_submit(-1) and cpu.energy>=22 and roll<(.32 if stage==BACK else .16):
-		submit(-1)
+		submit(a,-1)
 		return
 	if on_top and roll<(.69 if stage in [MOUNT,SIDE,BACK] or raised else .38):
 		punch(a,-1,cpu.energy>21 and (raised or a.player.hp<24 or roll>.28))
@@ -196,7 +204,6 @@ var cursor=0.0
 var center=.56
 var width=.14
 var sub=0
-var progress=0.
 var striker=0
 var heavy=false
 var swing=0.
@@ -220,7 +227,6 @@ func reset():
 	finish=""
 	blend=0.
 	sub=0
-	progress=0.
 	striker=0
 	flinch=0.
 	cooldown=0.
@@ -308,14 +314,7 @@ func handle(a,key):
 				cooldown=.36
 		return true
 	if sub!=0:
-		if key==KEY_G:
-			cooldown=.37
-			if timed:
-				progress+=24 if sub==1 else -26
-				center=.74 if cursor<.5 else .26
-			else:
-				progress-=10*sub
-			check_sub(a)
+		grapple_input(a,key)
 		return true
 	if attempt!=0:
 		if attempt==-1 and key in DIRECTIONS: deny(a,1,key)
@@ -331,32 +330,111 @@ func handle(a,key):
 		if a.player.energy<16:
 			show_note("LOW STAMINA")
 		else:
-			submit(1)
+			submit(a,1)
 	else:
 		var action={KEY_T:KEY_S if top==-1 and stage==GUARD else KEY_W,KEY_Q:KEY_A,KEY_E:KEY_D}.get(key,key)
 		start_move(a,1,action)
 	return true
 
-func can_submit(side):
-	return (side==top and stage in [HALF,SIDE,MOUNT,BACK]) or (side!=top and stage==GUARD)
+# Ordered exchanges for the attacker and defender. Each command changes
+# the hold. A missed input yields one exchange, not an instant finish.
+const HOLDS={
+	GUARD:["TRIANGLE",["Isolate arm","Cut angle","Lock legs"],["Posture up","Frame","Clear knee"],[KEY_A,KEY_D,KEY_W]],
+	HALF:["KIMURA",["Control wrist","Figure four","Rotate"],["Clasp hands","Free elbow","Retract arm"],[KEY_D,KEY_W,KEY_A]],
+	SIDE:["KIMURA",["Control wrist","Figure four","Rotate"],["Clasp hands","Free elbow","Retract arm"],[KEY_D,KEY_W,KEY_A]],
+	MOUNT:["ARM TRIANGLE",["Pin arm","Trap shoulder","Settle"],["Frame","Make space","Free arm"],[KEY_W,KEY_A,KEY_D]],
+	BACK:["REAR NAKED CHOKE",["Seatbelt","Clear hands","Lock grip"],["Fight hands","Peel wrist","Clear neck"],[KEY_A,KEY_W,KEY_D]]
+}
+var lock_time=0.
+var lock_step=0
+var lock_target=0.
+var lock_amount=0.
+var lock_delay=0.
+var lock_round=0
+var lock_result=0
+var lock_window=0.
+var sub_wait=0.
+var finish_hold=""
 
-func submit(side):
+func can_submit(side):
+	return state==DOWN and stage in HOLDS and ((side==top) != (stage==GUARD)) and sub_wait<=0
+
+func submit(a,side):
+	if not can_submit(side) or fighter(a,side).energy<16 or striker!=0 or moving>0 or attempt!=0 or sub!=0: return
 	idle=0.
+	raised=false
+	fighter(a,side).energy-=12
+	a.cpu.guard=false
+	a.player.guard=false
 	sub=side
-	progress=18 if sub==1 else 28
-	cooldown=.18
+	lock_step=0
+	lock_round=0
+	lock_target=.36
+	lock_result=0
+	notice_time=0.
+	lock_delay=.37
+	reset_lock_window(a)
 	cpu_wait=1.2
 
-func check_sub(a):
-	if progress>=100:
+func reset_lock_window(a):
+	var balance=clampf((a.player.energy-a.cpu.energy)*.003,-.2,.2)
+	lock_window=1.36+balance-.075*lock_step
+	lock_time=lock_window
+
+func command():
+	var keys=HOLDS[stage][3]
+	var step=clampi(lock_step,0,2)
+	return keys[step] if sub==1 else keys[2-step]
+
+func grapple_input(a,key):
+	if lock_delay>0 or lock_result!=0 or key not in DIRECTIONS: return
+	lock_exchange(a,key==command())
+
+func lock_exchange(a,correct):
+	var won=correct if sub==1 else not correct
+	lock_round+=1
+	lock_step+=1 if won else -1
+	fighter(a,sub if won else -sub).energy=maxf(0.,fighter(a,sub if won else -sub).energy-3.)
+	lock_delay=.34
+	if lock_step>=3:
+		lock_target=1.
+		lock_result=1
+		lock_delay=.5
+	elif lock_step<0 or lock_round>=7:
+		lock_target=0.
+		lock_result=-1
+	else:
+		lock_target=.36+.285*lock_step
+		reset_lock_window(a)
+
+func step_lock(a,dt):
+	lock_amount=move_toward(lock_amount,lock_target,dt*2.7)
+	if lock_delay>0:
+		lock_delay=maxf(0.,lock_delay-dt)
+		if lock_delay>0: return
+	if lock_result==1:
 		winner=sub
 		finish="SUBMISSION"
-	elif progress<=0:
+		finish_hold=HOLDS[stage][0]
+		a.venue.crowd.react(.88)
+	elif lock_result==-1:
+		initiative=-sub*.24
 		sub=0
-		cooldown=.4
-		cpu_wait=1.
+		lock_amount=0.
+		cooldown=.14
+		cpu_wait=.95
+		sub_wait=3.
+		idle=0.
 		show_note("SUBMISSION ESCAPED")
 		a.audio.cue("cheer",.5)
+	else:
+		lock_time-=dt
+		if lock_time<=0: lock_exchange(a,false)
+
+func hold_prompt():
+	if lock_result!=0: return "LOCKED" if lock_result==1 else "ESCAPING"
+	var action=HOLDS[stage][1 if sub==1 else 2][lock_step]
+	return ("FINISH" if sub==1 else "DEFEND")+"   /   "+LETTERS[command()]+"   "+action.to_upper()
 
 func punch(a,side,power):
 	var f=fighter(a,side)
@@ -368,7 +446,6 @@ func punch(a,side,power):
 		if side==1: show_note("FACE YOUR OPPONENT FIRST")
 		return
 	idle=0.
-	last_striker=side
 	f.energy-=cost
 	f.guard=false
 	if side==1: a.cpu.guard=a.cpu.rocked<=0 and a.brain.rng.randf()<.23
@@ -401,7 +478,9 @@ func resolve_punch(a):
 		finish="TKO"
 
 func step(a,dt):
+	pose_dt=dt
 	cooldown=maxf(0,cooldown-dt)
+	sub_wait=maxf(0.,sub_wait-dt)
 	notice_time=maxf(0,notice_time-dt)
 	if state==STANDING:
 		shot_wait-=dt
@@ -469,9 +548,9 @@ func step(a,dt):
 				commit_move(a)
 				if state==RISING: return true
 		elif sub!=0:
-			progress+=dt*(-8 if sub==1 else 14)
-			check_sub(a)
+			step_lock(a,dt)
 		elif striker!=0:
+			if striker==1: cpu_wait-=dt
 			swing=minf(1.,swing+dt/(.65 if heavy else .45))
 		elif idle>9.:
 			show_note("REFEREE STAND-UP")
@@ -487,7 +566,10 @@ func step(a,dt):
 			resolve_punch(a)
 		if swing>=1:
 			striker=0
-			if strike_queue>=0:
+			if strike_queue>=0 and cpu_wait<=0:
+				strike_queue=-1
+				choose_cpu(a)
+			elif strike_queue>=0:
 				var power=strike_queue==1
 				strike_queue=-1
 				punch(a,1,power)
@@ -499,7 +581,7 @@ func show_sprawl_meter():
 func prompt():
 	if state==SHOT: return "T   SPRAWL IN GREEN" if show_sprawl_meter() else "TAKEDOWN"
 	if state==RISING: return "RETURNING TO STANCE"
-	if sub!=0: return ("FINISH" if sub==1 else "ESCAPE")+"   /   G IN GREEN   ·   %d%%"%int(progress)
+	if sub!=0: return HOLDS[stage][0]+"    /    "+str(clampi(lock_step+1,1,3))+" OF 3"
 	if attempt==-1: return ("TOO LATE" if denied else LETTERS[direction]+"   DENY")+"   /   "+technique.to_upper()
 	if attempt==1 or moving>0: return technique.to_upper()
 	return POSITIONS[stage]+("   /   TOP" if top==1 else "   /   BOTTOM")+("   /   POSTURED" if raised else "")
@@ -509,5 +591,5 @@ func controls():
 	var options=links(1)
 	for key in DIRECTIONS:
 		if options.has(key): list.append(LETTERS[key]+"  "+options[key][0])
-	if can_submit(1): list.append("G  Submit")
+	if can_submit(1): list.append("G  "+HOLDS[stage][0].capitalize())
 	return "     ".join(list)

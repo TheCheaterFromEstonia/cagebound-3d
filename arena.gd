@@ -337,7 +337,7 @@ func _physics_process(dt):
 	if ground.winner!=0:
 		ended=true
 		conclude(ground.winner,"ko" if ground.finish=="TKO" else "submission")
-		banner=("YOU WIN" if ground.winner==1 else rival+" WINS")+"   /   "+ground.finish+"\nENTER   /   REMATCH"
+		banner=("YOU WIN" if ground.winner==1 else rival+" WINS")+"   /   "+(ground.finish_hold if ground.finish_hold!="" else ground.finish)+"\nENTER   /   REMATCH"
 	elif minf(player.hp,cpu.hp)<=0:
 		ended = true
 		if cpu.hp<=0 and player.hp<=0:
