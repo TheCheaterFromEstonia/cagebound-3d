@@ -1,7 +1,6 @@
 extends RefCounted
 
-## Small native career record. Defaults are memory-only until a bout finishes
-## or training or a shorts selection succeeds. Opening the game never creates a save.
+## One selected world per slot. The original career.cfg is read-only.
 const SHORTS = [
 	["Navy","254481"],["Crimson","c82b42"],["Gold","efad26"],["Jade","18ab7d"],
 	["White","ecece8"],["Graphite","494d55"],["Violet","7746c7"],["Orange","f26725"],
@@ -10,8 +9,6 @@ const SHORTS = [
 	["Lime","a9d142"],["Copper","af602c"],["Mint","65dbb2"],["Steel","879fbf"]
 ]
 const SAVE_PATH := "user://career.cfg"
-const TRAINING_COST := 50
-const MAX_CONDITIONING := 10
 const PROMOTIONS := [
 	{"name": "Harbor Fight League", "mark": "HFL", "opponent": "Leo Varga", "wins": 0, "win_purse": 180, "loss_purse": 80, "draw_purse": 100},
 	{"name": "Northstar Combat", "mark": "NC", "opponent": "Marek Volkov", "wins": 2, "win_purse": 280, "loss_purse": 120, "draw_purse": 150},
@@ -28,91 +25,402 @@ var conditioning := 2
 var win_streak := 0
 var shorts_index := 0
 
-func select_shorts(delta: int):
-	shorts_index=posmod(shorts_index+delta,SHORTS.size())
-	_save()
+const Content=preload("res://career_content.gd")
+const USER=-1
+const NONE=-2
+const FORMAT=1
+var d={}
+var slot=0
+var folder="user://careers"
+var error=""
+var recovered=false
+var legacy=false
+var rng=RandomNumberGenerator.new()
 
-func _init() -> void:
-	_load()
+func _init(path="user://careers",old_path=SAVE_PATH):
+	folder=path
+	rng.randomize()
+	legacy=(folder=="user://careers" or old_path!=SAVE_PATH) and FileAccess.file_exists(old_path)
+	if legacy:
+		var old=ConfigFile.new()
+		legacy=old.load(old_path)==OK and old.has_section("career")
+		if legacy:
+			for field in FIELDS: set(field,maxi(0,int(old.get_value("career",field,get(field)))))
+			shorts_index=clampi(shorts_index,0,SHORTS.size()-1)
+			conditioning=clampi(conditioning,2,10)
 
-func _promotion_index() -> int:
-	var result := 0
-	for i in PROMOTIONS.size():
-		if wins >= PROMOTIONS[i].wins:
-			result = i
-	return result
+const FIELDS=["wins","losses","draws","cash","total_purse","conditioning","win_streak","shorts_index"]
 
-func opponent_name() -> String:
-	return str(PROMOTIONS[_promotion_index()].opponent)
+func file_name(n):
+	return folder+"/slot_%d.cfg"%n
 
-func promotion() -> Dictionary:
-	return PROMOTIONS[_promotion_index()]
+func exists(n):
+	return FileAccess.file_exists(file_name(n)) or FileAccess.file_exists(file_name(n)+".bak")
 
-func league() -> String:
-	return str(promotion().name)
+func _read(path):
+	if not FileAccess.file_exists(path): return {}
+	var config=ConfigFile.new()
+	if config.load(path)!=OK or config.get_value("save","version",0)!=FORMAT: return {}
+	var world=config.get_value("save","world",{})
+	var stats=config.get_value("save","stats",{})
+	if not (world is Dictionary and stats is Dictionary and stats.has_all(FIELDS)): return {}
+	if not world.has_all(["player","roster","ladders","guarantees","offers","contract","division","league","week","gym","fatigue","fans","skills","log","ledger","event","deck","coach","sessions","belts","history","last","saved"]): return {}
+	if not (world.roster is Array and world.ladders is Array and world.player is Dictionary): return {}
+	if world.roster.size()!=33 or world.ladders.size()!=3: return {}
+	if world.league not in range(3) or world.division not in range(3) or world.gym not in range(Content.GYMS.size()): return {}
+	if stats.shorts_index not in range(SHORTS.size()) or world.event not in range(-1,Content.EVENTS.size()): return {}
+	if not (world.contract is Dictionary and world.offers is Array and world.skills is Array and world.skills.size()==3): return {}
+	if world.contract and not world.contract.has_all(["id","purse","weeks","stake","belt","eliminator"]): return {}
+	if world.event<0 and not world.contract and world.offers.size()!=2: return {}
+	for offer in world.offers+([world.contract] if world.contract else []):
+		if not (offer is Dictionary and offer.has_all(["id","purse","weeks","stake","belt","eliminator"]) and offer.id in range(33)): return {}
+	for i in 3:
+		var ladder_ids=world.ladders[i]
+		if not (ladder_ids is Array and ladder_ids.size()==12 and USER in ladder_ids): return {}
+		for id in range(i*11,i*11+11):
+			if id not in ladder_ids: return {}
+	for f in world.roster+[world.player]:
+		if not (f is Dictionary and f.has_all(["name","cm","style","skin","hair","form"])): return {}
+		if f.style not in range(6) or f.skin not in range(6) or f.hair not in range(6): return {}
+	return {"world":world,"stats":stats}
 
-func record_text() -> String:
-	return "%d-%d-%d | $%d purse" % [wins, losses, draws, total_purse]
-
-func difficulty() -> float:
-	var league_level := _promotion_index()
-	var base: float = [0.82, 1.00, 1.18][league_level]
-	base += minf(0.06, float(wins) * 0.008)
-	return clampf(base, 0.8, 1.3)
-
-func finish(outcome: int) -> void:
-	var promo: Dictionary = PROMOTIONS[_promotion_index()]
-	var purse: int
-	if outcome > 0:
-		wins += 1
-		win_streak += 1
-		purse = int(promo.win_purse)
-	elif outcome < 0:
-		losses += 1
-		win_streak = 0
-		purse = int(promo.loss_purse)
-	else:
-		draws += 1
-		win_streak = 0
-		purse = int(promo.draw_purse)
-	cash += purse
-	total_purse += purse
-	_save()
-
-func train() -> bool:
-	if cash < TRAINING_COST or conditioning >= MAX_CONDITIONING:
+func load_slot(n):
+	if n<1 or n>3: return false
+	var record=_read(file_name(n))
+	recovered=record.is_empty()
+	if recovered: record=_read(file_name(n)+".bak")
+	if record.is_empty():
+		error="Could not read this save or its backup."
 		return false
-	cash -= TRAINING_COST
-	conditioning += 1
-	_save()
+	slot=n
+	d=record.world
+	for field in FIELDS: set(field,record.stats[field])
+	error=""
 	return true
 
-func stamina_bonus() -> float:
-	return clampf(float(conditioning - 2) / float(MAX_CONDITIONING - 2) * 0.2, 0.0, 0.2)
+func _save():
+	if slot==0: return false
+	error="Save failed. Check free space and retry before leaving."
+	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))!=OK: return false
+	var path=file_name(slot)
+	var config=ConfigFile.new()
+	var stats={}
+	for field in FIELDS: stats[field]=get(field)
+	d.saved=Time.get_datetime_string_from_system(false,true)
+	config.set_value("save","version",FORMAT)
+	config.set_value("save","stats",stats)
+	config.set_value("save","world",d)
+	if config.save(path+".tmp")!=OK or _read(path+".tmp").is_empty(): return false
+	# Keep the last readable generation even if the primary was damaged.
+	if not recovered and not _read(path).is_empty():
+		if DirAccess.rename_absolute(path,path+".bak")!=OK: return false
+	if DirAccess.rename_absolute(path+".tmp",path)!=OK: return false
+	recovered=false
+	error=""
+	return true
 
-func _load() -> void:
-	var config := ConfigFile.new()
-	if config.load(SAVE_PATH) != OK:
-		return
-	wins = maxi(0, int(config.get_value("career", "wins", 0)))
-	losses = maxi(0, int(config.get_value("career", "losses", 0)))
-	draws = maxi(0, int(config.get_value("career", "draws", 0)))
-	cash = maxi(0, int(config.get_value("career", "cash", 250)))
-	total_purse = maxi(0, int(config.get_value("career", "total_purse", 0)))
-	conditioning = clampi(int(config.get_value("career", "conditioning", 2)), 2, MAX_CONDITIONING)
-	win_streak = maxi(0, int(config.get_value("career", "win_streak", 0)))
-	shorts_index = clampi(int(config.get_value("career","shorts_index",0)),0,SHORTS.size()-1)
+func create(n,profile,division,import_old=false):
+	if n<1 or n>3 or exists(n) or (import_old and not legacy): return false
+	if not import_old:
+		wins=0
+		losses=0
+		draws=0
+		cash=250
+		total_purse=0
+		conditioning=2
+		win_streak=0
+		shorts_index=0
+	slot=n
+	var league_id=unlocked()
+	d={"player":profile.duplicate(true),"division":division,"league":league_id,
+		"roster":[],"ladders":[],"guarantees":[NONE,NONE,NONE],"offers":[],"contract":{},
+		"week":1,"gym":0,"fatigue":0,"fans":wins*120,"skills":[0,0,(conditioning-2)*3],
+		"log":[],"ledger":[],"event":-1,"deck":[],"coach":0,"sessions":0,
+		"belts":[0,0,0],"history":[],"last":NONE,"saved":""}
+	var affinity=Content.AFFINITY[profile.style]
+	d.skills[affinity]=mini(30,d.skills[affinity]+3)
+	conditioning=mini(10,2+d.skills[2]/3)
+	for i in 33: d.roster.append(Content.roster_entry(division,i))
+	for i in 3:
+		var ranks=range(11*i,11*i+11)
+		ranks.append(USER)
+		d.ladders.append(ranks)
+	log_entry("Signed with "+league()+". Welcome to Dockside MMA.")
+	make_offers()
+	return _save()
 
-func _save() -> void:
-	var config := ConfigFile.new()
-	config.set_value("career", "wins", wins)
-	config.set_value("career", "losses", losses)
-	config.set_value("career", "draws", draws)
-	config.set_value("career", "cash", cash)
-	config.set_value("career", "total_purse", total_purse)
-	config.set_value("career", "conditioning", conditioning)
-	config.set_value("career", "win_streak", win_streak)
-	config.set_value("career","shorts_index",shorts_index)
-	var err := config.save(SAVE_PATH)
-	if err != OK:
-		push_warning("Could not save career data: %s" % error_string(err))
+func unlocked():
+	return 2 if wins>=5 else (1 if wins>=2 else 0)
+
+func promotion():
+	return PROMOTIONS[d.league if not d.is_empty() else unlocked()]
+
+func league():
+	return promotion().name
+
+func record_text():
+	return "%d-%d-%d | $%d purse"%[wins,losses,draws,total_purse]
+
+func opponent_name():
+	if d.is_empty(): return promotion().opponent
+	if d.contract.is_empty(): return "Open offers"
+	return d.roster[d.contract.id].name
+
+func division_name():
+	return Content.DIVISIONS[d.division] if not d.is_empty() else "Bantamweight"
+
+func fighter_name(i):
+	return d.player.name if i==USER else d.roster[i].name
+
+func ladder():
+	return d.ladders[d.league]
+
+func rank_of(i):
+	return ladder().find(i)
+
+func rank_label(i):
+	return "Champion" if rank_of(i)==0 else "#%d"%rank_of(i)
+
+func difficulty():
+	var level=unlocked() if d.is_empty() else d.league
+	var tier=0. if d.is_empty() or d.contract.is_empty() else (11-rank_of(d.contract.id))*.009
+	return [.82,.96,1.10][level]+tier
+
+func select_shorts(delta):
+	shorts_index=posmod(shorts_index+delta,SHORTS.size())
+	return _save()
+
+func log_entry(line):
+	d.log.push_front("W%d   %s"%[d.week,line])
+	if d.log.size()>60: d.log.pop_back()
+
+func transact(amount,why):
+	cash+=amount
+	d.ledger.push_front([d.week,why,amount,cash])
+	if d.ledger.size()>80: d.ledger.pop_back()
+
+func change_league(index):
+	if index<0 or index>unlocked() or index==d.league or not d.contract.is_empty() or d.event>=0: return false
+	if rank_of(USER)==0 or d.guarantees[d.league]==USER: return false
+	d.league=index
+	log_entry("Signed with "+league())
+	make_offers()
+	return _save()
+
+func vacate():
+	if d.event>=0 or not d.contract.is_empty() or rank_of(USER)!=0: return false
+	var ranks=ladder()
+	var successor=title_pick()
+	ranks.pop_front()
+	ranks.erase(successor)
+	ranks.push_front(successor)
+	d.guarantees[d.league]=NONE
+	ranks.insert(3,USER)
+	log_entry("Vacated the "+promotion().mark+" belt.")
+	return _save_after_offers()
+
+func remember(id,quality):
+	var form=d.player.form if id==USER else d.roster[id].form
+	form.push_front(quality)
+	if form.size()>3: form.pop_back()
+
+func title_pick():
+	var promised=d.guarantees[d.league]
+	if promised!=NONE and promised!=ladder()[0]: return promised
+	var best=NONE
+	var high=-1000
+	for r in range(1,4):
+		var id=ladder()[r]
+		var form=d.player.form if id==USER else d.roster[id].form
+		var value=(4-r)*2
+		for i in form.size(): value+=form[i]*(3-i)
+		if value>high:
+			high=value
+			best=id
+	return best
+
+func rival_id():
+	var best=NONE
+	for id in ladder():
+		if id!=USER and d.roster[id].heat>0 and (best==NONE or d.roster[id].heat>d.roster[best].heat): best=id
+	return best
+
+func make_offers():
+	d.offers=[]
+	var r=rank_of(USER)
+	var ranks=ladder()
+	var shot=title_pick()
+	var challenger=shot if r==0 else ranks[0]
+	var title=r==0 or shot==USER
+	var locked=d.guarantees[d.league]!=NONE
+	var target=challenger if title else ranks[maxi(1,r-2)]
+	if target==USER: target=ranks[2]
+	var rival=rival_id()
+	var alt=ranks[maxi(1,r-4)]
+	if rival!=NONE and rival!=target and rank_of(rival)>0 and abs(rank_of(rival)-r)<=4: alt=rival
+	if alt==USER or alt==target:
+		for candidate in ranks.slice(1):
+			if candidate not in [USER,target]:
+				alt=candidate
+				break
+	if r==0 or (title and locked): alt=target
+	for i in 2:
+		var id=target if i==0 else alt
+		var belt=title and id==target
+		var eliminator=not belt and not locked and r<=4 and rank_of(id)<=4 and (i==0 or title)
+		var heat=d.roster[id].heat
+		var stake="Title fight" if belt else ("Eliminator" if eliminator else ("Grudge match" if heat>=3 else "Ranked bout"))
+		var purse=int(promotion().win_purse*(1.+i*.55+int(belt)*1.25+int(eliminator)*.40)+mini(600,d.fans/12)+heat*12)
+		d.offers.append({"id":id,"purse":purse,"weeks":6 if i==0 else 2,"belt":belt,"eliminator":eliminator,"stake":stake})
+
+func _save_after_offers():
+	make_offers()
+	return _save()
+
+func book(index):
+	if d.event>=0 or not d.contract.is_empty() or index<0 or index>=d.offers.size(): return false
+	var gym=Content.GYMS[d.gym]
+	if cash<gym[3]: return false
+	if gym[3]>0: transact(-gym[3],gym[0]+" camp")
+	d.contract=d.offers[index].duplicate()
+	d.sessions=d.contract.weeks/2
+	d.coach=d.gym
+	d.offers.clear()
+	log_entry("Booked "+opponent_name()+" • "+d.contract.stake)
+	return _save()
+
+func join_gym(index):
+	if not d.contract.is_empty() or index<0 or index>=Content.GYMS.size(): return false
+	d.gym=index
+	return _save()
+
+func train_session(drill,score):
+	if d.sessions<=0 or d.contract.is_empty() or drill<0 or drill>3: return false
+	d.sessions-=1
+	d.week+=2
+	if drill==3:
+		d.fatigue=maxi(0,d.fatigue-28)
+		log_entry("Recovery block • fatigue now %d%%"%d.fatigue)
+	else:
+		var gym=Content.GYMS[d.coach]
+		var boost=Content.COACH_XP[d.coach] if gym[2]==drill else 0
+		var gain=mini(30-d.skills[drill],clampi(score,0,5)+boost) if score>0 else 0
+		d.skills[drill]=mini(30,d.skills[drill]+gain)
+		d.fatigue=mini(100,d.fatigue+13)
+		conditioning=mini(10,2+d.skills[2]/3)
+		log_entry("%s • %d/5 correct • +%d XP"%[Content.DRILLS[drill],score,gain])
+	return _save()
+
+func ready():
+	return not d.is_empty() and not d.contract.is_empty() and d.sessions==0
+
+func stamina_bonus():
+	if d.is_empty(): return clampf((conditioning-2)*.025,0.,.20)
+	return minf(.2,d.skills[2]/150.)-d.fatigue*.0016
+
+func draw_event():
+	if d.deck.is_empty():
+		d.deck=range(Content.EVENTS.size())
+		for i in range(d.deck.size()-1,0,-1):
+			var other=rng.randi_range(0,i)
+			var tmp=d.deck[i]
+			d.deck[i]=d.deck[other]
+			d.deck[other]=tmp
+	d.event=d.deck.pop_back()
+
+func settle(index):
+	if d.event<0 or index not in [0,1]: return false
+	var option=Content.EVENTS[d.event][2+index]
+	if cash+option[1]<0: return false
+	if option[1]!=0: transact(option[1],option[0])
+	d.fans+=option[2]
+	d.fatigue=clampi(d.fatigue+option[3],0,100)
+	var foe=d.roster[d.last]
+	foe.heat=clampi(foe.heat+option[4],0,10)
+	log_entry(foe.name+" / "+option[0]+" • +%d fans"%option[2])
+	d.event=-1
+	return _save_after_offers()
+
+func record_pair(winner,loser,belt):
+	var ranks=ladder()
+	var high=rank_of(winner)
+	var low=rank_of(loser)
+	remember(winner,5 if low<=3 else (3 if low<=5 else 1))
+	remember(loser,-4 if belt else -2)
+	if winner!=USER: d.roster[winner].w+=1
+	if loser!=USER: d.roster[loser].l+=1
+	if high>low:
+		ranks.remove_at(high)
+		ranks.insert(low,winner)
+	elif low<ranks.size()-1:
+		ranks.remove_at(low)
+		ranks.insert(low+1,loser)
+
+func simulate_card(foe):
+	var ranks=ladder()
+	var contender=title_pick()
+	# Complete an outstanding title booking before promising another.
+	if contender not in [USER,foe] and ranks[0] not in [USER,foe] and (d.guarantees[d.league]!=NONE or d.history.size()%3==0):
+		var champion=ranks[0]
+		var upset=rng.randf()<.38
+		var winner=contender if upset else champion
+		record_pair(winner,champion if upset else contender,true)
+		d.guarantees[d.league]=NONE
+		log_entry(fighter_name(winner)+" wins the "+promotion().mark+" title fight.")
+	var candidates=ranks.slice(1)
+	for id in [USER,foe,d.guarantees[d.league]]: candidates.erase(id)
+	for j in 2:
+		var i=rng.randi_range(0,candidates.size()-2)
+		var a=candidates[i]
+		var b=candidates[i+1]
+		candidates.erase(a)
+		candidates.erase(b)
+		var upset=rng.randf()<.43
+		record_pair(b if upset else a,a if upset else b,false)
+		log_entry(fighter_name(b if upset else a)+" beat "+fighter_name(a if upset else b)+".")
+
+func finish(outcome,method="decision"):
+	if not ready() or outcome not in [-1,0,1]: return false
+	var fight=d.contract
+	var id=fight.id
+	var foe=d.roster[id]
+	var previous=unlocked()
+	var purse=fight.purse
+	if outcome>0:
+		wins+=1
+		win_streak+=1
+		foe.series[0]+=1
+		record_pair(USER,id,fight.belt)
+		if fight.belt: d.belts[d.league]+=1
+	elif outcome<0:
+		losses+=1
+		win_streak=0
+		purse=int(purse*.45)
+		foe.series[1]+=1
+		record_pair(id,USER,fight.belt)
+	else:
+		draws+=1
+		win_streak=0
+		foe.series[2]+=1
+		purse=int(purse*.60)
+	if fight.belt and outcome!=0: d.guarantees[d.league]=NONE
+	if fight.eliminator and outcome!=0:
+		d.guarantees[d.league]=USER if outcome>0 else id
+	foe.heat=mini(10,foe.heat+(2 if outcome>0 else 3))
+	d.last=id
+	d.fans+=35+maxi(outcome,0)*90+int(method!="decision")*45+foe.heat*9
+	d.fatigue=maxi(0,d.fatigue-22)
+	transact(purse,"Purse • "+foe.name)
+	total_purse+=purse
+	var result=["LOSS","DRAW","WIN"][outcome+1]
+	var line="%s   %s   /   %s   /   %s   /   $%d"%[result,foe.name,method.to_upper(),promotion().mark,purse]
+	if fight.belt: line+="   /   TITLE"
+	elif fight.eliminator: line+="   /   ELIMINATOR"
+	d.history.push_front(line)
+	if not fight.belt and not fight.eliminator: simulate_card(id)
+	d.contract={}
+	d.week+=1
+	if unlocked()>previous: log_entry("Contract unlocked • "+PROMOTIONS[unlocked()].name)
+	log_entry(line)
+	draw_event()
+	return _save()

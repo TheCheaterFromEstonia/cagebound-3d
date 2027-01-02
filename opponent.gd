@@ -6,6 +6,8 @@ const MOVES = preload("res://fighter.gd").MOVES
 const APOTHEM := 4.2
 const EDGE_MARGIN := 0.62
 
+# Exhibition keeps the original neutral policy. Career styles follow Content.STYLES.
+var style=-1
 var blitz_timer := 0.0
 var blitz_cooldown := 0.0
 var blitz_index := 0
@@ -49,7 +51,7 @@ func decide(dt: float, cpu, player) -> Dictionary:
 	if player.attack != last_player_attack:
 		if player.attack >= 0:
 			reaction_left = rng.randf_range(.095,.22)
-			responds = rng.randf()<.65
+			responds = rng.randf()<(.81 if style==3 else .65)
 			defend_low = player.low if rng.randf()<.75 else not player.low
 		last_player_attack = player.attack
 
@@ -121,12 +123,14 @@ func decide(dt: float, cpu, player) -> Dictionary:
 
 	if cpu.attack<0 and cpu.stun<=0 and not block and choice_left<=0 and distance<=1.50:
 		if kick_wait<=0 and distance>=1.13:
-			kick_wait=rng.randf_range(4.5,7.0)
-			if cpu.energy>42 and rng.randf()<.46:
+			kick_wait=rng.randf_range(4.5,7.0)*(.72 if style==1 else 1.)
+			if cpu.energy>42 and rng.randf()<([.09,.77,.24,.31,.20,.30][style] if style>=0 else .46):
 				strike=5 if rng.randf()<.50 else (4 if distance<1.36 else 6)
 		if strike<0 and distance<=aim_range+.08:
 			var roll=rng.randf()
-			if cpu.energy<29:
+			if style==3 and player.attack>=0 and cpu.energy>=29:
+				strike=1
+			elif cpu.energy<29:
 				strike=0
 			elif distance<=1.055:
 				strike=2 if roll<.40 else (3 if roll<.72 else (0 if roll<.9 else 1))
@@ -136,10 +140,10 @@ func decide(dt: float, cpu, player) -> Dictionary:
 				strike=5-strike
 		if strike>=0:
 			previous_strike=strike
-			extend_combo=strike<4 and cpu.energy>38 and rng.randf()<.36
+			extend_combo=strike<4 and cpu.energy>38 and rng.randf()<(.61 if style in [0,4] else .36)
 			press_inside=strike==0 and extend_combo
-			aim_range=.97 if rng.randf()<.48 else 1.16
-			choice_left=MOVES[strike][1]+rng.randf_range(1.55,2.98)
+			aim_range=.97 if rng.randf()<([.55,.18,.78,.28,.84,.64][style] if style>=0 else .48) else 1.16
+			choice_left=MOVES[strike][1]+rng.randf_range(1.55,2.98)*(.73 if style==4 else 1.)
 			reset_left=MOVES[strike][1]+rng.randf_range(.80,1.43)
 
 	return {"move": move, "block": block, "strike": strike, "low":strike>=0 and rng.randf()<.24, "defend_low":defend_low}

@@ -44,6 +44,13 @@ func shot(label):
 	check(pic.save_png("res://dist/"+label+".png")==OK,label)
 
 func run():
+	var resume=OS.get_environment("CAGEBOUND_TEST_RELOAD")
+	if resume.begins_with("user://career_tests/menu-"):
+		var file=preload("res://career.gd").new(resume)
+		check(file.load_slot(1) and file.d.player.name=="Jules Banks" and file.d.history.size()==1 and file.wins==1 and file.d.skills==[8,6,5] and file.d.offers.size()==2,"Fresh process loaded record, skills, history and offers")
+		print(ProjectSettings.globalize_path(file.file_name(1)))
+		quit(int(failed))
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://dist"))
 	seed(456)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
@@ -122,12 +129,55 @@ func run():
 	for i in 3: await process_frame
 	menu=current_scene
 	check(menu.page=="home","M returns to menu")
+	var path="user://career_tests/menu-"+str(OS.get_process_id())+"-"+str(Time.get_ticks_usec())
+	menu.career=preload("res://career.gd").new(path)
 	menu.screen.get_node("CareerMode").grab_focus()
 	await tap(KEY_ENTER)
+	await tap(KEY_ENTER)
+	check(menu.hub.tab=="Create","New slot")
+	await shot("new-fighter")
+	menu.hub.name_field.text="Jules Banks"
+	menu.hub.name_field.text_changed.emit("Jules Banks")
+	for i in 6:
+		menu.screen.get_node("Next3").pressed.emit()
+		menu.screen.get_node("Next4").pressed.emit()
+		await process_frame
+		if i in [0,2,4]: await shot("hair"+str(i))
+	menu.screen.get_node("Next1").pressed.emit()
+	menu.screen.get_node("Create").pressed.emit()
+	check(menu.career.slot==1 and menu.career.d.player.name=="Jules Banks","Create fighter")
+	await shot("offers")
+	for i in range(1,7):
+		menu.screen.get_node("Tab"+str(i)).pressed.emit()
+		if i==2: menu.screen.get_node("Gym2").pressed.emit()
+		await shot("hub"+str(i))
+	menu.screen.get_node("Tab0").pressed.emit()
+	await click(menu.screen.get_node("Book0").get_global_rect().get_center())
+	var career=menu.career
+	check(career.d.sessions==3 and career.cash==180,"Sign with chosen gym")
+	await shot("camp")
+	for i in 3:
+		menu.screen.get_node("Drill"+str(i)).pressed.emit()
+		var hub=menu.hub
+		menu.set_process(false)
+		for j in 5:
+			hub.tick(hub.duration()*(.90 if i==2 else .50))
+			if j==1: await shot("drill"+str(i))
+			await tap([KEY_A,KEY_W,KEY_D][hub.cue] if i==1 else KEY_SPACE)
+		menu.set_process(true)
+		check(hub.drill==-1 and career.d.sessions==2-i,"Finish drill "+str(i))
+	check(career.d.skills==[8,6,5] and career.ready(),"Three skills and coaching")
+	await shot("booked")
+	var booked=career.opponent_name()
+	menu.screen.get_node("Tab6").pressed.emit()
+	menu.screen.get_node("Slot1").pressed.emit()
+	check(menu.career.ready() and menu.career.opponent_name()==booked,"Resume camp")
 	await tap(KEY_ENTER)
 	for i in 4: await process_frame
 	arena=current_scene
 	check(arena.ranked and arena.banner=="" and arena.hud.career_enabled,"Career live")
+	check(arena.hud.scorebug.player_name=="BANKS" and arena.cpu.body.profile.name==booked and arena.brain.style==arena.cpu.body.profile.style,"Real booked matchup")
+	check(arena.player.guard_bonus>0 and arena.player.punch_bonus>0,"Live training boosts")
 	check(arena.player.body.lower.shorts_material.albedo_color.is_equal_approx(Color(arena.career.SHORTS[arena.career.shorts_index][1])),"Career kit")
 	# Simulate promotion thresholds without finishing a bout or writing the career save.
 	arena.set_physics_process(false)
@@ -135,6 +185,7 @@ func run():
 	var original_wins=arena.career.wins
 	for wins in [0,1,2,4,5]:
 		arena.career.wins=wins
+		arena.career.d.league=arena.career.unlocked()
 		arena.hud.set_career(arena.career,true)
 		var expected="HFL" if wins<2 else ("NC" if wins<5 else "APEX")
 		check(arena.hud.overlay.promotion_mark==expected,"Promotion at %d wins: %s"%[wins,expected])
@@ -144,12 +195,32 @@ func run():
 	arena.hud.set_career(arena.career,false)
 	check(arena.hud.overlay.promotion_mark=="HFL","Exhibition independent of career progress")
 	arena.career.wins=original_wins
+	arena.career.d.league=0
 	arena.hud.set_career(arena.career,true)
-	arena.ended=true
-	arena.banner="DECISION\nENTER   /   REMATCH"
+	arena.player.position=Vector3(-.6,0,0)
+	arena.cpu.position=-arena.player.position
+	var g=arena.ground
+	g.shoot(arena,1)
+	for i in 130: g.step(arena,1./60)
+	check(g.state==g.DOWN,"Career takedown")
+	g.rise(arena)
+	for i in 40: g.step(arena,1./60)
+	check(g.state==g.STANDING and is_equal_approx(arena.player.scale.y,178./177.) and is_equal_approx(arena.cpu.scale.y,arena.cpu.body.profile.cm/177.),"Height after standing")
+	arena.cpu.hp=0
+	arena._physics_process(.016)
+	check(arena.ended and arena.career.wins==1 and arena.career.cash==360,"Career KO payout")
 	await tap(KEY_ENTER)
 	for i in 3: await process_frame
-	check(current_scene.page=="career","Return to career without saving a fake result")
+	check(current_scene.page=="career" and current_scene.career.d.event>=0,"Return to career event")
+	await shot("event")
+	current_scene.screen.get_node("Event1").pressed.emit()
+	current_scene.hub.go("Money")
+	await shot("finance")
+	current_scene.hub.go("Rivalries")
+	await shot("rematch")
+	var saved=preload("res://career.gd").new(path)
+	check(saved.load_slot(1) and saved.wins==1 and saved.d.event==-1 and saved.d.history.size()==1,"Event persisted")
+	print("Reload ",path)
 	current_scene.queue_free()
 	await create_timer(.45).timeout
 	quit(1 if failed else 0)

@@ -264,17 +264,52 @@ func piece(parent,id,mat):
 	parent.add_child(part)
 	return part
 
+var profile={}
+
+# Reuse the imported head and its material groups. Never edit shared vertices.
+func career_head(source):
+	var result=ArrayMesh.new()
+	for i in source.get_surface_count():
+		var mat=source.surface_get_material(i)
+		var group=mat.resource_name.get_slice(".",0)
+		var hair=group in ["Crop","Roots","Umber","Tips","Fade"]
+		if hair and (profile.hair==0 or (profile.hair==5 and group!="Fade")): continue
+		var arrays=source.surface_get_arrays(i)
+		# crop.py groups eyebrows and beard together. Keep the eyebrows.
+		if group=="Brow" and profile.hair in [2,3,5]:
+			var points=arrays[Mesh.ARRAY_VERTEX]
+			var indices=arrays[Mesh.ARRAY_INDEX]
+			var brows=PackedInt32Array()
+			for k in range(0,indices.size(),3):
+				if points[indices[k]].y>-.012:
+					brows.append_array(indices.slice(k,k+3))
+			if not brows.is_empty(): arrays[Mesh.ARRAY_INDEX]=brows
+		if hair and profile.hair in [2,4]:
+			var vertices=arrays[Mesh.ARRAY_VERTEX]
+			for k in vertices.size():
+				var v=vertices[k]
+				var crown=smoothstep(.062,.12,v.y)
+				var wave=sin(v.x*215.)*cos(v.z*194.)
+				v.y+=crown*(.024+.003*wave if profile.hair==4 else -.006)
+				vertices[k]=v
+			arrays[Mesh.ARRAY_VERTEX]=vertices
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		result.surface_set_material(result.get_surface_count()-1,mat)
+	return result
+
 func build(red):
 	if shapes.is_empty() and not load_shapes():
 		return false
-	var skin = paint("955638" if red else "c58765",.62)
+	var tone="955638" if red else "c58765"
+	if profile: tone=preload("res://career_content.gd").SKIN[profile.skin]
+	var skin=paint(tone,.62)
 	
 	var shorts = paint("531823" if red else "132841")
 	var tape = paint("d51427" if red else "1474de")
 	add_child(chest)
 	add_child(hips)
 	add_child(head)
-	head.mesh=shapes["head"]
+	head.mesh=career_head(shapes["head"]) if profile else shapes["head"]
 	head.scale=Vector3(1.11,1.02,1.04) if red else Vector3(1.035,1,1.02)
 	for j in head.mesh.get_surface_count():
 		var mat=head.mesh.surface_get_material(j).duplicate()
@@ -293,6 +328,12 @@ func build(red):
 			mat.albedo_color=mat.albedo_color.darkened(.24) if red else mat.albedo_color.lightened(.025)
 		elif key in ["Vermilion","Concha"] and red:
 			mat.albedo_color=mat.albedo_color.darkened(.3)
+		if profile:
+			var hair=Color(["38251c","211916","994426","c49a5e","191316","49362a"][profile.hair])
+			if key in ["Crop","Roots","Umber","Tips","Fade","Brow"]:
+				mat.albedo_color=hair.darkened(.55) if key in ["Brow","Roots"] else hair
+				if key=="Fade": mat.albedo_color=hair.lerp(skin.albedo_color,.38)
+			if key in ["Concha","Vermilion"]: mat.albedo_color=skin.albedo_color.lerp(Color("832f2c"),.36)
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		head.set_surface_override_material(j,mat)
 	var trunk_skin=skin.duplicate()

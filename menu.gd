@@ -13,9 +13,13 @@ var art = {}
 var page = ""
 var screen: Control
 var message: Label
+var hub=preload("res://career_hub.gd").new()
 var starting := false
 
 func _ready():
+	if get_tree().has_meta("career_session"):
+		career=get_tree().get_meta("career_session")
+		if career.slot: hub.tab="Office"
 	title.font_names = PackedStringArray(["Trebuchet MS","Arial","sans-serif"])
 	title.font_weight = 700
 	body.font_names = PackedStringArray(["Segoe UI","Arial","sans-serif"])
@@ -123,6 +127,10 @@ func arrow(parent,x,y):
 	mark.position = Vector2(x,y)
 
 func show_page(target):
+	if target!="career":
+		hub.drill=-1
+		hub.tab="Office" if career.slot else "Saves"
+		hub.confirm=false
 	if screen:
 		remove_child(screen)
 		screen.queue_free()
@@ -170,7 +178,8 @@ func home():
 	text(card,"RECORD",32,176,200,14,Color("ffdae1"))
 	text(card,"%d – %d – %d"%[career.wins,career.losses,career.draws],32,199,210,29,WHITE,true)
 	text(card,"NEXT OPPONENT",225,176,250,14,Color("ffdae1"))
-	text(card,career.opponent_name(),225,199,250,29,WHITE,true)
+	var opponent=career.opponent_name() if career.slot else "Choose save"
+	text(card,opponent,225,199,250,23 if opponent.length()>13 else 29,WHITE,true)
 	button(screen,"Settings",712,438,241,174,TILE,show_page.bind("settings"),"Settings",30)
 	button(screen,"Credits",975,438,241,174,TILE,show_page.bind("credits"),"Credits",30)
 	text(screen,"Arrow keys   Navigate         Enter   Select",64,650,550,16,MUTED)
@@ -194,41 +203,14 @@ func exhibition():
 	message.text="Exhibition colors are randomized at the bell."
 
 func career_screen():
-	var fighter = panel(screen,64,140,455,470)
-	text(fighter,"Player",28,16,400,40,WHITE,true)
-	text(fighter,career.league(),30,76,400,19,MUTED)
-	pic(fighter,"blue",99,126,272,342)
-	wash(fighter,96,405,280,63,Color("20212600"),TILE)
-	var sheet = panel(screen,542,140,674,470)
-	text(sheet,"Next fight",30,24,290,18,MUTED)
-	text(sheet,career.opponent_name(),30,53,380,34,WHITE,true)
-	text(sheet,"Balance",398,24,240,18,MUTED)
-	text(sheet,"$%d"%career.cash,398,53,250,34,WHITE,true)
-	text(sheet,"Record    "+career.record_text(),32,127,585,20)
-	panel(sheet,32,175,610,1,Color("414249"),0)
-	text(sheet,"Conditioning     %d / 10"%career.conditioning,32,206,337,22,WHITE,true)
-	button(sheet,"Train",396,195,244,56,Color("42434a"),train,"Train   /   $50")
-	text(sheet,"Shorts",32,297,190,20,MUTED)
-	var kit = career.SHORTS[career.shorts_index]
-	panel(sheet,232,299,26,26,Color(kit[1]),7)
-	text(sheet,kit[0],275,296,210,21,WHITE,true)
-	button(sheet,"Previous",510,282,60,55,Color("42434a"),shorts.bind(-1),"‹",32)
-	button(sheet,"Next",580,282,60,55,Color("42434a"),shorts.bind(1),"›",32)
-	button(sheet,"Fight",32,373,608,66,RED,start.bind(true),"Start career fight",23).grab_focus()
-	message.text="Bantamweight     /     3 × 1 min"
+	hub.draw(self)
 
-func train():
-	if career.train():
-		show_page("career")
-		message.text="Training complete. Stamina bonus   +%.1f%%"%(career.stamina_bonus()*100)
-	else:
-		message.text="Maximum conditioning reached." if career.conditioning>=10 else "Training requires $50."
-	screen.find_child("Train",true,false).grab_focus()
+func _process(dt):
+	if page=="career": hub.tick(dt)
 
-func shorts(delta):
-	career.select_shorts(delta)
-	show_page("career")
-	screen.find_child("Next" if delta>0 else "Previous",true,false).grab_focus()
+func _input(event):
+	if page=="career" and event is InputEventKey and event.pressed and not event.echo and hub.key(event.keycode):
+		get_viewport().set_input_as_handled()
 
 func settings_screen():
 	var audio = panel(screen,64,140,653,470)
@@ -290,7 +272,7 @@ func credits():
 	screen.get_node("Back").grab_focus()
 
 func start(ranked):
-	if starting: return
+	if starting or (ranked and (not career.ready() or career.error!='')): return
 	starting = true
 	get_tree().set_meta("bout_mode","career" if ranked else "exhibition")
 	if get_tree().change_scene_to_file("res://Arena.tscn")!=OK:

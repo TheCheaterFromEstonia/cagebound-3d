@@ -55,6 +55,18 @@ func _ready():
 	if from_menu:
 		ranked = get_tree().get_meta("bout_mode") == "career"
 		get_tree().remove_meta("bout_mode")
+	if ranked:
+		career=get_tree().get_meta("career_session")
+		if not career or not career.ready():
+			get_tree().change_scene_to_file.call_deferred("res://Menu.tscn")
+			return
+		player.body.profile=career.d.player
+		cpu.body.profile=career.d.roster[career.d.contract.id]
+		for f in [player,cpu]:
+			f.standing_scale=f.body.profile.cm/177.
+			f.scale=Vector3.ONE*f.standing_scale
+		player.punch_bonus=career.d.skills[0]*.0025
+		player.guard_bonus=career.d.skills[1]*.005
 	add_child(audio)
 	add_child(voice)
 	add_child(fx)
@@ -95,7 +107,11 @@ func choose_kits():
 		if Vector3(primary.r-color.r,primary.g-color.g,primary.b-color.b).length()>.57:
 			alternatives.append(color)
 	player.body.lower.shorts_material.albedo_color=primary
-	cpu.body.lower.shorts_material.albedo_color=alternatives.pick_random()
+	var second=alternatives.pick_random()
+	if ranked:
+		second=Color(palette[cpu.body.profile.kit][1])
+		if not alternatives.has(second): second=alternatives[cpu.body.profile.kit%alternatives.size()]
+	cpu.body.lower.shorts_material.albedo_color=second
 
 func corners():
 	ground.reset()
@@ -114,6 +130,7 @@ func corners():
 	cpu.position = -player.position
 	face_opponent(1)
 	for f in [player,cpu]:
+		f.scale=Vector3.ONE*f.standing_scale
 		f.momentum=Vector3.ZERO
 		f.body.velocity=Vector2.ZERO
 		f.body.recoil=Vector2.ZERO
@@ -129,6 +146,10 @@ func corners():
 		f.reset_physics_interpolation()
 	baseline = player.hp-cpu.hp
 	brain = Brain.new()
+	if ranked:
+		brain.style=cpu.body.profile.style
+		ground.style=brain.style
+		ground.shot_wait=[29.,32.,9.,24.,16.,12.][brain.style]
 	message = ""
 	seconds = 60
 
@@ -186,19 +207,10 @@ func _input(e):
 	if e is InputEventKey:
 		if debug_key(e.keycode):
 			return
-		if banner.begins_with("HARBOR"):
-			if e.keycode == KEY_C:
-				ranked = not ranked
-				choose_kits()
-				hud.set_career(career,ranked)
-				return
-			if ranked and e.keycode in [KEY_LEFT,KEY_RIGHT]:
-				career.select_shorts(-1 if e.keycode==KEY_LEFT else 1)
-				choose_kits()
-				return
-			if ranked and e.keycode == KEY_T:
-				career.train()
-				return
+		if banner.begins_with("HARBOR") and e.keycode==KEY_C:
+			get_tree().set_meta("menu_page","career")
+			get_tree().change_scene_to_file("res://Menu.tscn")
+			return
 		if (e.keycode==KEY_M and (paused or ended)) or (e.keycode==KEY_ESCAPE and ended):
 			get_tree().change_scene_to_file("res://Menu.tscn")
 			return
@@ -412,7 +424,7 @@ func conclude(outcome,event):
 	if event=="ko":
 		venue.crowd.react(1.0)
 	if ranked:
-		career.finish(outcome)
+		career.finish(outcome,event)
 	audio.cue("ko" if event=="ko" else "bell")
 	voice.say(event)
 

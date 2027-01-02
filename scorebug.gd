@@ -80,9 +80,12 @@ func _draw_wing(wing: Control, side: int) -> void:
 	wing.draw_rect(Rect2(0,0,WING,43),Color("0a0d12",.69))
 	wing.draw_rect(Rect2(0,0,WING,1),Color("ffffff36"))
 	wing.draw_rect(Rect2(183 if side==0 else 0,4,9,35),kits[side])
-	var words := "PLAYER" if side==0 else rival
+	var words := player_name if side==0 else rival
 	var width := face.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x + words.length()
 	_label(wing,words,Vector2(92+8*side,21),22,Color.WHITE,.19,minf(.9,164./maxf(width,1.)),.8)
+
+var player_name:="PLAYER"
+var division:="BANTAMWEIGHT BOUT"
 
 func _draw() -> void:
 	draw_rect(Rect2(192,2,256,47),Color(0,0,0,.22))
@@ -108,4 +111,4 @@ func _draw() -> void:
 		var y := 49.+5.*(1.-alpha)
 		draw_rect(Rect2(192,y,256,22),Color("0a0d12",.76*alpha))
 		draw_rect(Rect2(192,y,256,1),Color(1,1,1,.21*alpha))
-		_label(self,"BANTAMWEIGHT BOUT",Vector2(320,y+11),13,Color(1,1,1,alpha),0.,1.,1.4)
+		_label(self,division,Vector2(320,y+11),13,Color(1,1,1,alpha),0.,1.,1.4)

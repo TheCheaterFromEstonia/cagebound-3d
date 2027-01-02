@@ -35,7 +35,7 @@ static func entry(a,g,t):
 			yaw *= Basis(Vector3.UP,PI)
 			root -= angle.z*(.652-.048*drive-.184*fall)
 			root = start.origin.lerp(root,contact)
-		f.transform = Transform3D(start.basis.slerp(yaw,blend),root)
+		f.transform = Transform3D(start.basis.orthonormalized().slerp(yaw,blend).scaled(start.basis.get_scale().lerp(Vector3.ONE,blend)),root)
 		for i in 2: b.torso.set_blend_shape_value(i,0.)
 		var height = .818-.07*lock-.16*drive-.43*fall
 		var pitch = -.15-.21*lock+.21*drive+1.07*fall
@@ -68,7 +68,7 @@ static func legs(b,attacking,t,start,pose):
 		var saved = start*pose[8+6*i]
 		var planted = b.to_local(saved.origin)
 		var ankle = planted
-		var axis = b.global_basis.inverse()*saved.basis
+		var axis = (b.global_basis.inverse()*saved.basis).orthonormalized()
 		var pole = Vector3(.25*s,0,-1)
 		if attacking:
 			var lead = i==0

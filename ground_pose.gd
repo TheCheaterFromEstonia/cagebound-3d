@@ -207,6 +207,7 @@ static func stand(a,g):
 		var idx=int(f==a.cpu)
 		var upper=f==g.fighter(a,g.top)
 		var goal=Transform3D(g.heading*Basis(Vector3.UP,PI if upper else 0.),g.anchor+g.heading.z*(-.72 if upper else .72))
+		goal.basis=goal.basis.scaled(Vector3.ONE*f.standing_scale)
 		f.transform=g.origins[idx].interpolate_with(goal,g.transition)
 		f.pose(0,0)
 		f.body._blend_pose(g.poses[idx],g.transition,false)

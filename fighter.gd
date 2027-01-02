@@ -27,6 +27,9 @@ const MOVES = [
 const LABELS = ["JAB","CROSS","LEAD HOOK","REAR HOOK","TEEP","ROUNDHOUSE","HEAD KICK"]
 enum Phase { IDLE, LOAD, ACTIVE, RECOVER }
 var phase := Phase.IDLE
+var standing_scale:=1.
+var punch_bonus:=0.
+var guard_bonus:=0.
 var stamina_bonus := 0.0
 var momentum := Vector3.ZERO
 var hp := 100.0
@@ -344,7 +347,7 @@ func contact_power(other,extension,speed):
 	var entry=other.travel.dot(other.position.direction_to(position))
 	var entry_scale=clampf(1.+entry*.14,.74,1.30)
 	var quality=lerpf(.36,1.,placement)*lerpf(.65,1.,loaded)
-	return force*quality*lerpf(.73,1.08,minf(speed/6.8,1.))*entry_scale
+	return (1.+punch_bonus if attack<4 else 1.)*force*quality*lerpf(.73,1.08,minf(speed/6.8,1.))*entry_scale
 
 # Test relative swept segments so fast fists cannot skip a moving target.
 func sample_contact(other,dt):
@@ -488,7 +491,7 @@ func receive(event):
 	last_impact=.65
 	if event.blocked:
 		var timed=last_guard<=.14
-		posture=maxf(0,posture-damage*(1.9 if timed else 4.1))
+		posture=maxf(0,posture-damage*(1.-guard_bonus)*(1.9 if timed else 4.1))
 		if posture>0:
 			if not timed:
 				hp=minf(hp,maxf(.1,hp-damage*.1))

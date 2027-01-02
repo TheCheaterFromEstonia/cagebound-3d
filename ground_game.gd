@@ -133,7 +133,7 @@ func deny(a,side,key):
 			next_try=elapsed+.18
 			return
 	var f=fighter(a,side)
-	f.energy=maxf(0.,f.energy-7.)
+	f.energy=maxf(0.,f.energy-7.*(1.-f.guard_bonus))
 	edge=0.
 	attempt=0
 	cpu_wait=SETTLE_SECONDS
@@ -182,7 +182,7 @@ func choose_cpu(a):
 	var on_top=top==-1
 	var options=links(-1)
 	decisions+=1
-	if can_submit(-1) and cpu.energy>=30 and decisions>=2 and (stage==BACK or (decisions%3==0 and a.player.guard)):
+	if can_submit(-1) and cpu.energy>=30 and decisions>=2 and (style==5 or stage==BACK or (decisions%3==0 and a.player.guard)):
 		submit(a,-1)
 		return
 	if on_top and not a.player.guard and (raised or stage in [MOUNT,SIDE,BACK] or decisions%2==0):
@@ -218,6 +218,7 @@ var finish=""
 var blend=0.0
 var view_angle=0.0
 var cooldown=0.0
+var style=-1
 var shot_wait=0.0
 var cpu_wait=0.0
 var time=0.0
@@ -306,7 +307,7 @@ func shoot(a,side):
 	center=.55
 	width=.17
 	notice_time=0.
-	shot_wait=22.
+	shot_wait=[32.,33.,14.,26.,22.,15.][style] if style>=0 else 22.
 
 func rise(a):
 	clear_actions()

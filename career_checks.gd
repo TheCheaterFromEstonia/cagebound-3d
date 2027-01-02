@@ -1,0 +1,85 @@
+extends SceneTree
+const World=preload("res://career.gd")
+var failures=0
+func check(ok,label):
+	if not ok:
+		failures+=1
+		push_error(label)
+func _initialize():
+	var folder="user://career_tests/"+str(Time.get_ticks_usec())+"-"+str(OS.get_process_id())
+	var profile={"name":"Test Pilot","skin":1,"hair":2,"cm":178,"style":0,"form":[]}
+	for slot in [1,2,3]:
+		var c=World.new(folder)
+		check(c.create(slot,profile,slot-1),"Create "+c.error)
+		check(not c.create(slot,profile,slot-1),"Slot overwrite")
+		c.rng.seed=321
+		check(c.join_gym(1),"Gym "+c.error)
+		check(c.book(0) and c.cash==185,"Camp fee "+c.error)
+		check(c.train_session(0,5) and c.d.skills[0]==10,"Training")
+		var loaded=World.new(folder)
+		check(loaded.load_slot(slot) and loaded.d==c.d and loaded.cash==185,"Camp reload "+c.error)
+		check(loaded.d.sessions==2 and not loaded.finish(1),"No early payout")
+		c=loaded
+		c.rng.seed=1234
+		var seen={}
+		for i in 20:
+			if i>0:
+				if i==9 and c.rank_of(-1)==0: check(c.vacate(),"Vacate")
+				if i==9: check(c.change_league(1),"Transfer")
+				check(c.book(0),"Book")
+			for j in c.d.sessions: check(c.train_session(3,0),"Recover")
+			check(c.ready(),"Ready")
+			check(c.finish(1,"ko"),"Result "+c.error)
+			check(not c.finish(1),"No double payout")
+			check(not seen.has(c.d.event),"Repeated event")
+			seen[c.d.event]=true
+			var other=World.new(folder)
+			check(other.load_slot(slot) and other.d==c.d,"Result reload")
+			check(c.settle(1),"Event")
+			if i==7: check(c.rank_of(-1)==0 and c.d.belts[0]>0,"Win belt")
+		check(c.wins==20 and c.d.belts[1]>0 and c.unlocked()==2,"Promotion and belts")
+		check(c.d.history.size()==20 and c.d.fans>0 and c.total_purse>0,"History")
+		for i in c.d.ladders:
+			check(i.size()==12 and i.count(-1)==1,"Ladder")
+		var first=c.ladder()[1]
+		var second=c.ladder()[2]
+		var third=c.ladder()[3]
+		c.d.roster[first].form=[-4]
+		c.d.roster[second].form=[1]
+		c.d.roster[third].form=[5,5]
+		check(c.title_pick()==third,"Recent wins")
+		c.d.guarantees[c.d.league]=second
+		check(c.title_pick()==second,"Eliminator priority")
+		var file=FileAccess.open(c.file_name(slot),FileAccess.WRITE)
+		file.store_string("[save]\nversion=0")
+		file.close()
+		var restored=World.new(folder)
+		check(restored.load_slot(slot) and restored.recovered and restored.wins==20,"Load backup")
+		check(restored._save(),"Restore primary")
+	var legacy_path=folder+"/career.cfg"
+	var old=ConfigFile.new()
+	old.set_value("career","wins",5)
+	old.set_value("career","cash",990)
+	old.set_value("career","conditioning",7)
+	check(old.save(legacy_path)==OK,"Legacy fixture")
+	var digest=FileAccess.get_sha256(legacy_path)
+	var imported=World.new(folder+"/import",legacy_path)
+	check(imported.legacy and imported.create(2,profile,0,true),"Legacy import")
+	check(imported.cash==990 and imported.wins==5 and imported.conditioning==7 and imported.d.league==2,"Legacy stats")
+	check(FileAccess.get_sha256(legacy_path)==digest,"Legacy file unchanged")
+	# Mixed short-notice outcomes, paid choices, scarcity and competing title claims.
+	var mixed=World.new(folder+"/mixed")
+	check(mixed.create(1,profile,1),"New career")
+	mixed.rng.seed=451
+	for i in 24:
+		var bet=mixed.d.offers[i%2]
+		check(bet.id!=-1 and mixed.book(i%2),"Valid challenger")
+		for block in mixed.d.sessions: mixed.train_session(3,0)
+		var before=mixed.cash
+		var outcome=[-1,0,1,1][i%4]
+		var payout=int(bet.purse*[.45,.60,1.][outcome+1])
+		check(mixed.finish(outcome) and mixed.cash==before+payout,"Mixed payout")
+		check(mixed.settle(0) or mixed.settle(1),"Affordable option")
+	check(mixed.wins==12 and mixed.draws==6 and mixed.losses==6,"Mixed record")
+	print("Career • three divisions, 84 bouts, events, slots and backup recovery. Failures ",failures)
+	quit(int(failures>0))

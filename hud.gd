@@ -6,11 +6,6 @@ var scorebug := preload("res://scorebug.gd").new()
 var build_tag = preload("res://build_tag.gd").new()
 var career = null
 var career_enabled := false
-var _career_cash := -1
-var _career_conditioning := -1
-var _career_record := ""
-var _career_was_enabled := false
-
 func _ready():
 	# Blur only the fight. Keep the scorebug, status and debug text legible.
 	haze.material=ShaderMaterial.new()
@@ -50,20 +45,6 @@ func _process(dt: float) -> void:
 		scorebug.advance(dt)
 
 func set_career(career_data, enabled: bool) -> void:
-	if career_data != null and enabled and _career_cash >= 0 and enabled == _career_was_enabled and career_data.record_text() == _career_record:
-		if career_data.conditioning > _career_conditioning and career_data.cash < _career_cash:
-			var gain: float = (career_data.stamina_bonus() - float(_career_conditioning - 2) / 8.0 * 0.2) * 100.0
-			overlay.set_career_notice("TRAINED  /  STAMINA +%.1f%%  /  $50" % gain)
-		elif career_data.conditioning == _career_conditioning and career_data.cash == _career_cash:
-			if career_data.conditioning >= 10:
-				overlay.set_career_notice("CONDITIONING MAXED  /  STAMINA +20%")
-			elif career_data.cash < 50:
-				overlay.set_career_notice("TRAINING COSTS $50  /  CASH $%d" % career_data.cash)
-	if career_data != null:
-		_career_cash = career_data.cash
-		_career_conditioning = career_data.conditioning
-		_career_record = career_data.record_text()
-	_career_was_enabled = enabled
 	career = career_data
 	career_enabled = enabled
 	overlay.career = career_data
@@ -71,6 +52,13 @@ func set_career(career_data, enabled: bool) -> void:
 	# Lock the broadcaster mark to this bout, even if its result unlocks a new promotion.
 	var promotion = career_data.promotion() if enabled and career_data != null else Overlay.EXHIBITION
 	overlay.promotion_mark = promotion.mark
+	overlay.rival_name=career_data.opponent_name() if enabled else "Leo Varga"
+	scorebug.player_name="PLAYER"
+	scorebug.division="BANTAMWEIGHT BOUT"
+	if enabled and not career_data.d.is_empty():
+		scorebug.player_name=career_data.d.player.name.get_slice(" ",career_data.d.player.name.count(" ")).to_upper()
+		scorebug.division=career_data.division_name().to_upper()+(" TITLE" if career_data.d.contract.get("belt",false) else " BOUT")
+	overlay.player_name=scorebug.player_name
 	overlay.queue_redraw()
 
 class Overlay extends Control:
@@ -95,8 +83,6 @@ class Overlay extends Control:
 	var hp_target := [100.0, 100.0]
 	var hp_tail := [100.0, 100.0]
 	var tail_wait := [0.0, 0.0]
-	var career_notice := ""
-	var career_notice_time := 0.0
 
 	func _ready():
 		title.font_names = PackedStringArray(["Impact","Bahnschrift","sans-serif"])
@@ -124,10 +110,6 @@ class Overlay extends Control:
 		txt("CAGE",x,y,sz,PEARL,1,true,.16)
 		txt("BOUND",x,y,sz,RED,-1,true,.16)
 
-	func set_career_notice(label: String) -> void:
-		career_notice = label
-		career_notice_time = 1.8
-
 	func note_health(side: int, hp: float) -> void:
 		if hp < hp_target[side] - 0.02:
 			tail_wait[side] = 0.24
@@ -136,7 +118,6 @@ class Overlay extends Control:
 		hp_target[side] = hp
 
 	func step(dt: float) -> void:
-		career_notice_time = maxf(0.0, career_notice_time - dt)
 		for side in 2:
 			if tail_wait[side] > 0.0:
 				tail_wait[side] = maxf(0.0, tail_wait[side] - dt)
@@ -146,10 +127,12 @@ class Overlay extends Control:
 				hp_tail[side] = hp_target[side]
 		queue_redraw()
 
+	var rival_name="Leo Varga"
+	var player_name="PLAYER"
 	func opponent_short() -> String:
 		if not career_enabled or career == null:
 			return "VARGA"
-		var parts: PackedStringArray = str(career.opponent_name()).strip_edges().split(" ", false)
+		var parts: PackedStringArray = str(rival_name).strip_edges().split(" ", false)
 		return parts[-1].to_upper() if not parts.is_empty() else "OPPONENT"
 
 	func vitals(side):
@@ -159,7 +142,7 @@ class Overlay extends Control:
 		var edge = 56 if left else 1224
 		var dir = 1 if left else -1
 		var accent = BLUE if left else RED
-		var tag = "PLAYER" if left else opponent_short()
+		var tag = player_name if left else opponent_short()
 		slash(edge if left else edge-6,32,6,19,3,accent)
 		txt(tag,edge+dir*15,50,22,PEARL,-dir,true,.10)
 		var values = [f.energy,f.hp,f.posture]
@@ -326,8 +309,6 @@ class Overlay extends Control:
 		txt(("ESC" if banner.begins_with("PAUSED") else "ENTER")+"    "+action,640,652,22,PEARL,0,true,.08)
 		if show_controls:
 			txt("WASD   Move      SHIFT   Guard      LMB Jab    RMB Cross      Q / E   Hooks      R / F   Kicks      SHIFT + F   Head kick      T   Shoot / sprawl      F3   Debug      ESC   Pause",640,701,15)
-		elif intro and career_enabled:
-			txt("C   /   EXHIBITION      T   /   TRAIN      LEFT / RIGHT   SHORTS   < %s >      TAB   /   CONTROLS" % career.SHORTS[career.shorts_index][0].to_upper(),640,699,15,GRAY)
 		elif intro:
 			txt("C   /   CAREER MODE      TAB   /   CONTROLS      F3   /   DEBUG",640,699,15,GRAY)
 		else:
