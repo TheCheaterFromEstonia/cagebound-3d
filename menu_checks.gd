@@ -213,6 +213,16 @@ func run():
 	await shot("dashboard")
 	menu.screen.get_node("NextAction").pressed.emit()
 	await shot("offers")
+	var world=menu.career
+	var snapshot=world.d.duplicate(true)
+	world.d.offers[0].id=world.ladder()[0]
+	world.d.offers[0].stake="Title fight"
+	world.d.roster[world.ladder()[0]].name="Marek Nash"
+	world.d.roster[world.d.offers[1].id].name="Alexandru Montgomery"
+	menu.hub.go("Office")
+	await shot("champion")
+	world.d=snapshot
+	menu.hub.go("Office")
 	for i in range(1,7):
 		menu.screen.get_node("Tab"+str(i)).pressed.emit()
 		if i==2: menu.screen.get_node("Gym2").pressed.emit()

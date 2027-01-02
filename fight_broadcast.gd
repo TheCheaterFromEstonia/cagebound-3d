@@ -31,10 +31,12 @@ static func portrait(m,p,profile,rect,kit,red=false,close=false):
 	f.body.lower.shorts_material.albedo_color=Color(World.SHORTS[kit][1])
 	f.rotation.y=-.48 if red else .48
 	f.pose(0.,0.)
+	# A one-shot viewport can render before the skin buffers arrive.
+	if not close: freeze_lower(f.body.lower)
 	var camera=Camera3D.new()
 	view.add_child(camera)
-	camera.position=Vector3(0,1.42,-1.63 if close else -2.37)
-	camera.look_at(Vector3(0,1.38 if close else 1.21,0))
+	camera.position=Vector3(0,1.42 if close else 1.05,-1.63 if close else -3.54)
+	camera.look_at(Vector3(0,1.38 if close else .89,0))
 	camera.fov=33
 	for i in 3:
 		var light=DirectionalLight3D.new()
@@ -133,3 +135,38 @@ func tape(m,career_fight):
 	m.text(panel,"DIVISION LIMIT    /    %d LB"%C.LIMITS[weight],0,385,348,16,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
 	m.button(p,"StartFight",466,568,348,60,m.RED,enter.bind(m),"START FIGHT",22).grab_focus()
 	m.text(p,"ENTER    /    FIGHT" if ranked else "Use the arrows beside HFL to switch divisions.",0,666,1280,16,m.MUTED,false,HORIZONTAL_ALIGNMENT_CENTER)
+
+# Snapshot the two skinned meshes at the same pose as the rigid upper body.
+# Keep the original rig and shared mesh resources untouched.
+static func freeze_lower(rig):
+	for part in rig.get_children():
+		var transforms=[]
+		for j in part.skin.get_bind_count():
+			transforms.append(rig.get_bone_pose(part.skin.get_bind_bone(j))*part.skin.get_bind_pose(j))
+		var frozen=ArrayMesh.new()
+		for surface in part.mesh.get_surface_count():
+			var a=part.mesh.surface_get_arrays(surface)
+			var v=a[Mesh.ARRAY_VERTEX]
+			var n=a[Mesh.ARRAY_NORMAL]
+			var joints=a[Mesh.ARRAY_BONES]
+			var weights=a[Mesh.ARRAY_WEIGHTS]
+			var stride=weights.size()/v.size()
+			for i in v.size():
+				var point=Vector3.ZERO
+				var normal=Vector3.ZERO
+				for j in range(i*stride,(i+1)*stride):
+					if weights[j]<=0.: continue
+					var t=transforms[joints[j]]
+					point+=(t*v[i])*weights[j]
+					normal+=(t.basis*n[i])*weights[j]
+				v[i]=point
+				n[i]=normal.normalized()
+			a[Mesh.ARRAY_VERTEX]=v
+			a[Mesh.ARRAY_NORMAL]=n
+			a[Mesh.ARRAY_BONES]=null
+			a[Mesh.ARRAY_WEIGHTS]=null
+			frozen.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+			frozen.surface_set_material(surface,part.get_active_material(surface))
+		part.skeleton=NodePath()
+		part.skin=null
+		part.mesh=frozen
