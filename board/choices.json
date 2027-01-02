@@ -78,23 +78,24 @@
     "why": "Two offers let you weigh money against preparation in one click. Turning down a rival could also give him a reason to call you out."
   },
   {
-    "id": "career-belt-1",
+    "id": "career-belt-2",
+    "supersedes": "career-belt-1",
     "area": "Career · Rankings & belts",
-    "title": "You’re ranked #4 and just knocked out your rival. Who gets the title shot?",
+    "title": "When can #2 or #3 get a direct title shot?",
     "options": [
       [
-        "Win an eliminator",
-        "The #1 contender fights for the belt. Beat #2 in a guaranteed title eliminator to get the next shot. Your knockout raises your purse.",
-        "#4 vs #2",
-        "Winner faces the champion"
+        "Reward recent wins",
+        "The champion just beat #1. #2 beat an unranked fighter, but #3 beat two top-five opponents in a row. Give #3 the shot and book #2 against #4 in an eliminator.",
+        "#3 vs champion",
+        "#2 vs #4 · Eliminator"
       ],
       [
-        "Let hype count",
-        "A top-five fighter who sells out a rivalry fight can leapfrog #1. You get the shot now, but the contender you skipped can call you out.",
-        "#4 vs champion",
-        "Main event · Title fight"
+        "Follow the rankings",
+        "Same results. Skip #1 after the title loss and offer #2 the fight first. #3 gets the shot if #2 is unavailable or declines. Otherwise #3 fights #4 in the eliminator.",
+        "#2 vs champion",
+        "#3 vs #4 · Eliminator"
       ]
     ],
-    "why": "A guaranteed shot makes the rankings easier to trust. Rivalries can still affect your pay and who wants to fight you."
+    "why": "A win over a strong contender should matter. In both versions, winning an announced eliminator guarantees the next shot before any new contender is considered."
   }
 ]
