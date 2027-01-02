@@ -30,6 +30,7 @@ var heat := 0.0
 var surge := 0.0
 var cross_time := 0.0
 var cross_length := 0.0
+var room_db:=0.
 var _crowd_duck_left := 0.0
 var _crowd_duck_duration := 0.0
 var _audio_enabled := false
@@ -137,7 +138,7 @@ func _load_crowd_bed() -> void:
 		add_child(bed)
 		beds.append(bed)
 	_start_bed(beds[0])
-	beds[0].volume_db=CROWD_BASE_DB
+	beds[0].volume_db=room_db+CROWD_BASE_DB
 	cross_length=_rng.randf_range(3.2,5.6)
 
 func _start_bed(bed):
@@ -165,7 +166,7 @@ func _process(delta: float) -> void:
 		return
 	heat=move_toward(heat,0,delta*.21)
 	_crowd_duck_left=maxf(0,_crowd_duck_left-delta)
-	var level=CROWD_BASE_DB+heat*6.0-CROWD_DUCK_DB*_crowd_duck_left/maxf(.01,_crowd_duck_duration)
+	var level=room_db+CROWD_BASE_DB+heat*6.0-CROWD_DUCK_DB*_crowd_duck_left/maxf(.01,_crowd_duck_duration)
 	cross_time+=delta
 	var blend=smoothstep(cross_length-1.6,cross_length,cross_time)
 	if blend>0 and not beds[1].playing:
@@ -179,7 +180,7 @@ func _process(delta: float) -> void:
 		cross_time=0
 	if surge>0:
 		surge=maxf(0,surge-delta)
-		var gain=-9.0 if roar.get_meta("finish") else -15.0
+		var gain=room_db+(-9.0 if roar.get_meta("finish") else -15.0)
 		roar.volume_db=move_toward(roar.volume_db,gain,delta*230)
 		if surge<1.25:
 			roar.volume_db=gain+linear_to_db(maxf(.001,smoothstep(0,1.25,surge)))

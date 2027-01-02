@@ -278,7 +278,14 @@ func run():
 		var expected="HFL" if wins<2 else ("NC" if wins<5 else "APEX")
 		check(arena.hud.overlay.promotion_mark==expected,"Promotion at %d wins: %s"%[wins,expected])
 		if wins in [0,2,5]:
+			arena.venue.free()
+			arena.venue=preload("res://venue.gd").new()
+			arena.venue.level=arena.career.d.league
+			arena.add_child(arena.venue)
+			check(arena.venue.has_node("Architecture"),"Load Blender hall "+expected)
 			arena.frame(1)
+			await process_frame
+			await process_frame
 			await shot("promotion-"+expected)
 	arena.hud.set_career(arena.career,false)
 	check(arena.hud.overlay.promotion_mark=="HFL","Exhibition independent of career progress")

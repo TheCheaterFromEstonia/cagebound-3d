@@ -1,6 +1,7 @@
 ﻿extends Node3D
 
-const ROW_COUNTS := [92, 116, 132, 148, 164]
+var level:=0
+var rows:Array
 const TIER_RADII := [5.65, 6.95, 8.35, 10.05, 11.85]
 const TIER_HEIGHTS := [0.12, 0.18, 0.95, 1.78, 2.62]
 const SEED := 71429
@@ -18,19 +19,22 @@ func advance(dt: float):
 
 func react(strength: float):
 	reaction_age = 0.0
-	_crowd_shader.set_shader_parameter("intensity", clampf(strength,0,1))
+	_crowd_shader.set_shader_parameter("intensity", clampf(strength*[.42,.77,1.][level],0,1))
 	_crowd_shader.set_shader_parameter("reaction_time", reaction_age)
 
 func _ready() -> void:
 	_rng.seed = SEED
+	rows=[[32,46],[67,90,113],[92,116,132,148,164]][level]
+	_crowd_shader = ShaderMaterial.new()
+	_crowd_shader.shader = preload("res://spectators.gdshader")
 	_build_stadium_bowl()
-	_build_led_ribbons()
+	if level==2: _build_led_ribbons()
 	_build_spectators()
-	_build_aisles_and_distant_lights()
+	if level==2: _build_aisles_and_distant_lights()
 
 func _build_stadium_bowl() -> void:
 	# Five shadowed seating terraces rise into the roofline behind the cage.
-	for tier in range(TIER_RADII.size()):
+	for tier in range(rows.size()):
 		var radius: float = TIER_RADII[tier]
 		var y: float = TIER_HEIGHTS[tier] - 0.16
 		var ring := MeshInstance3D.new()
@@ -48,13 +52,11 @@ func _build_stadium_bowl() -> void:
 		ring.material_override = mat
 		add_child(ring)
 		_add_round_band(radius + 0.57, y + 0.075, 0.065, Color("242a33"))
+	if level<2: return
 	_add_round_band(12.95, 3.28, 0.56, Color("0b0e14"))
 	_add_round_band(13.45, 4.08, 0.16, Color("111721"))
 
 func _build_spectators() -> void:
-	var total := 0
-	for n in ROW_COUNTS:
-		total += n
 	var records := {
 		"torso": [], "head": [], "hair": [], "hat": [], "beard": [], "nose": [],
 		"eyes": [], "arms": [], "hands": [], "legs": [], "collar": [], "glasses": [], "lanyard": []
@@ -85,8 +87,8 @@ func _build_spectators() -> void:
 	var eye_color := Color("101318")
 
 	var index := 0
-	for tier in range(ROW_COUNTS.size()):
-		var seat_count: int = ROW_COUNTS[tier]
+	for tier in range(rows.size()):
+		var seat_count: int = rows[tier]
 		var base_r: float = TIER_RADII[tier]
 		var base_y: float = TIER_HEIGHTS[tier]
 		for seat in range(seat_count):
@@ -97,7 +99,7 @@ func _build_spectators() -> void:
 			var world_pos := Vector3(cos(angle) * radius, base_y + _rng.randf_range(-0.035, 0.035), sin(angle) * radius)
 			var facing := Basis(Vector3.UP, PI * 0.5 - angle)
 			var is_ringside := tier == 0
-			var cheering := _rng.randf() < (0.27 if is_ringside else 0.19)
+			var cheering := _rng.randf() < (.07 if level==0 else (.27 if is_ringside else .19))
 			var seated := not cheering and _rng.randf() < (0.48 if is_ringside else 0.72)
 			var height_scale := _rng.randf_range(0.88, 1.13)
 			var width_scale := _rng.randf_range(0.82, 1.18)
@@ -234,10 +236,8 @@ func _clothing_color(source: Color, factor: float) -> Color:
 	return Color(source.r * factor, source.g * factor, source.b * factor, 1.0)
 
 func _build_led_ribbons() -> void:
-	_crowd_shader = ShaderMaterial.new()
-	_crowd_shader.shader = preload("res://spectators.gdshader")
 	# Narrow, low energy ribbons retain atmosphere without competing with fighters.
-	for ribbon in [[12.2, 2.72, "#435771"], [13.35, 3.58, "#624640"]]:
+	for ribbon in [[8.85, 1.53, "#c11233"], [8.85, 1.60, "#ffb938"], [12.2, 2.72, "#435771"], [13.35, 3.58, "#624640"]]:
 		var band := MeshInstance3D.new()
 		var torus := TorusMesh.new()
 		torus.inner_radius = float(ribbon[0]) - 0.019

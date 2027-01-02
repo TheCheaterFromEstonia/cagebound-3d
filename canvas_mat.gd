@@ -3,6 +3,10 @@ extends Node3D
 const RADIUS := 4.55
 const TEX_SIZE := 2048
 
+var level:=0
+var sponsors=[]
+var brand=""
+
 func _ready() -> void:
 	_build_canvas()
 	_build_mat_graphics()
@@ -33,7 +37,7 @@ func _build_canvas() -> void:
 	surface.mesh = mesh
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = _make_artwork()
-	material.albedo_color=Color("bebfc3")
+	material.albedo_color=Color(["c4bcb1","b3c2d2","bebfc3"][level])
 	material.roughness = 0.96
 	material.metallic = 0.0
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -100,9 +104,10 @@ func _add_center_graphics(parent: Control) -> void:
 		var a := _texture_point(i, 465.0, center)
 		var b := _texture_point(i, 485.0, center)
 		_add_line(parent, a, b, Color(0.73, 0.17, 0.21, 0.55), 5.0)
-	_add_text(parent, "CAGEBOUND", Rect2(420, 820, 1208, 118), 100, Color("#202833"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	_add_text(parent, "RINGFUEL   /   MMA", Rect2(485, 938, 1078, 62), 37, Color("#a72f3c"), HORIZONTAL_ALIGNMENT_CENTER, true)
-	_add_text(parent, "HARBOR FIGHT LEAGUE  •  EST. 2012", Rect2(450, 1002, 1148, 42), 21, Color("#303945"), HORIZONTAL_ALIGNMENT_CENTER, false)
+	_add_text(parent, ["HFL","NORTHSTAR","APEX"][level], Rect2(420, 820, 1208, 118), 78 if level==1 else 100, Color("#202833"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	_add_text(parent, brand, Rect2(485, 938, 1078, 62), 37, Color("#a72f3c"), HORIZONTAL_ALIGNMENT_CENTER, true)
+	if level<2: return
+	_add_text(parent, "PRESENTED BY RINGFUEL", Rect2(450,1002,1148,42),21,Color("303945"),HORIZONTAL_ALIGNMENT_CENTER,false)
 	# Small bespoke fuel sigil: broken ring and diagonal bolt.
 	var sigil := center + Vector2(0, 170)
 	_add_circle(parent, sigil, 31.0, Color("#a72f3c"), 7.0)
@@ -112,8 +117,7 @@ func _add_center_graphics(parent: Control) -> void:
 
 func _add_perimeter_sponsors(parent: Control) -> void:
 	var c := Vector2(TEX_SIZE * 0.5, TEX_SIZE * 0.5)
-	var sponsors := ["RINGFUEL  /  FIGHT CLEAN", "CAGEBOUND FIGHT CLUB", "HARBOR ATHLETIC CO.", "NORTHSTAR EQUIPMENT", "BUILT FOR THE ROUND", "RINGFUEL  /  RECOVER", "CAGEBOUND MMA", "IRONHARBOR SPORTS"]
-	for i in range(8):
+	for i in range(0,8,[4,2,1][level]):
 		var a := _texture_point(i, 780.0, c)
 		var b := _texture_point((i + 1) % 8, 780.0, c)
 		var midpoint := (a + b) * 0.5
@@ -123,26 +127,37 @@ func _add_perimeter_sponsors(parent: Control) -> void:
 		if angle > PI * 0.5 or angle < -PI * 0.5:
 			angle += PI
 		var label := Label.new()
-		label.text = sponsors[i]
+		var slot=int(i/[4,2,1][level])%sponsors.size()
+		label.text = sponsors[slot].to_upper()
 		label.position = midpoint - Vector2(245, 23)
 		label.size = Vector2(490, 46)
 		label.pivot_offset = Vector2(245, 23)
 		label.rotation = angle
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 26)
+		label.add_theme_font_size_override("font_size", [22,30,36][level])
 		label.add_theme_color_override("font_color", Color("#303945"))
 		label.add_theme_color_override("font_shadow_color", Color(1, 1, 1, 0.35))
 		label.add_theme_constant_override("shadow_offset_x", 1)
 		label.add_theme_constant_override("shadow_offset_y", 1)
 		parent.add_child(label)
-		# Tiny red square marks give each corner a deliberate broadcast identity.
-		var mark := ColorRect.new()
-		mark.size = Vector2(13, 13)
-		mark.position = _texture_point(i, 835.0, c) - Vector2(6.5, 6.5)
-		mark.rotation = PI * 0.25
-		mark.color = Color("#b63c47")
-		parent.add_child(mark)
+		# Individual vector marks on the same baseline as each sponsor.
+		var icon=Node2D.new()
+		label.add_child(icon)
+		icon.position=Vector2(245-label.get_theme_font("font").get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.get_theme_font_size("font_size")).x*.5-34,23)
+		icon.scale=Vector2.ONE*[.72,.92,1.][level]
+		var ink=[Color("9b4524"),Color("1c547b"),Color("bb2334")][level]
+		icon.draw.connect(func():
+			if slot==0:
+				icon.draw_arc(Vector2.ZERO,18,0,TAU,24,ink,5,true)
+				icon.draw_polyline(PackedVector2Array([Vector2(5,-23),Vector2(-7,1),Vector2(6,-1),Vector2(-5,23)]),ink,5,true)
+			elif slot==1:
+				for y in [-7,6]: icon.draw_polyline(PackedVector2Array([Vector2(-19,y),Vector2(-7,y-5),Vector2(7,y+5),Vector2(19,y)]),ink,6,true)
+			elif slot==2:
+				for j in 3: icon.draw_line(Vector2(-20+j*13,15),Vector2(-8+j*13,-15),ink,8,true)
+			else:
+				icon.draw_circle(Vector2.ZERO,9,ink)
+				icon.draw_arc(Vector2.ZERO,18,-2.,2.8,24,ink,5,true))
 
 func _add_text(parent: Control, text: String, rect: Rect2, size: int, color: Color, align: HorizontalAlignment, bold: bool) -> void:
 	var label := Label.new()

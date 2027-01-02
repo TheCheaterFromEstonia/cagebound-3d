@@ -26,7 +26,7 @@ combat_debug.gd crowd.gd facial_damage.gdshader fight_audio.gd fight_fx.gd
 fighter_art.gd fighter.gd footwork.gd fighter_fade.glb ground_game.gd ground_pose.gd takedown.gd
 hud.gd scorebug.gd impact_debug.gd ko_fall.gd live_test.gd lower_body.gd lower_body.json
 athlete.glb legs.glb mma_glove.glb opponent.gd rig_debug.gd rocked.gdshader spectators.gdshader striker.json strike_transfer.glb
-venue.gd voice.gd
+venue.gd voice.gd harbor_hall.glb northstar_pavilion.glb apex_dome.glb
 """.split()
 
 

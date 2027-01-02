@@ -94,6 +94,8 @@ func _ready():
 		for f in [player,cpu]:
 			f.standing_scale=f.body.profile.cm/177.
 			f.scale=Vector3.ONE*f.standing_scale
+	venue.level=career.d.league if ranked else 0
+	audio.room_db=[-9.,-4.,0.][venue.level]
 	add_child(audio)
 	add_child(voice)
 	add_child(fx)
