@@ -711,7 +711,11 @@ func animate(f,dt,_speed):
 			knee_pole=legs[i][2].basis.y.slide(Vector3.UP).normalized()
 		var ankle=solve(legs[i],hip,foot,knee_pole,.442,.41,true)
 		var foot_basis=Basis(Vector3.UP,pivot)*Basis(Vector3.RIGHT,pitch) if leg and side==s else legs[i][2].basis
-		if toe_follow>0:
+		if high and toe_follow>0:
+			# Keep the ankle on the knee hinge as the shin rolls through the kick.
+			var pointed=legs[i][1].basis*Basis(Vector3.RIGHT,.48)
+			foot_basis=foot_basis.slerp(pointed,toe_follow)
+		elif toe_follow>0:
 			# During the roundhouse the toes trail the shin through the arc.
 			var shin=legs[i][1].basis.y.normalized()
 			var correction=Quaternion(foot_basis.y,shin)
