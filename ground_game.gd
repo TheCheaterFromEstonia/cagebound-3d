@@ -569,7 +569,7 @@ func step(a,dt):
 		if striker==0: a.cpu.guard=false
 		for i in 2:
 			var covering=a.player.guard if i==0 else a.cpu.guard
-			guard_blend[i]=move_toward(guard_blend[i],float(covering),dt*6.5)
+			guard_blend[i]=move_toward(guard_blend[i],float(covering),dt*4.8)
 		cursor=pingpong(time*1.12,1.)
 		for side in [1,-1]:
 			var f=fighter(a,side)

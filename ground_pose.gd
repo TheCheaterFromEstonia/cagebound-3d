@@ -132,8 +132,14 @@ static func down(a,g):
 				wrist=Vector3(.32*s,.37,-.66) if upper else Vector3(.24*s,.14,-.47)
 			if back:
 				wrist=Vector3(.145*s,.509,-.415) if upper else Vector3(.132*s,.611,-.09)
-			if g.guard_blend[idx]>0:
-				wrist=wrist.lerp(b.head.position+b.head.basis*Vector3(.107*s,.034,-.172),g.guard_blend[idx])
+			# Stay on a reachable arc even if the guard and post lie on
+			# opposite sides of the shoulder. A Cartesian lerp folded the wrist.
+			if g.state==g.DOWN:
+				var post=wrist-shoulder
+				var cover=b.head.position+b.head.basis*Vector3(.107*s,.034,-.172)-shoulder
+				var weight=smoothstep(0.,1.,g.guard_blend[idx])
+				var radius=lerpf(clampf(post.length(),.265,.563),clampf(cover.length(),.265,.563),weight)
+				wrist=shoulder+post.normalized().slerp(cover.normalized(),weight)*radius
 			if g.sub!=0:
 				var hold=hold_arm(g,b,other.body,upper,i,wrist,pole)
 				wrist=hold[0]
@@ -142,15 +148,15 @@ static func down(a,g):
 				var weight=drive(g.swing)
 				var direction=shoulder.direction_to(target)
 				var contact=target-direction*.253
-				if turtle or back: contact=target+Vector3(s*.278,.06,.025)
+				if turtle or back: contact=target+Vector3(s*.211,.047,.015)
 				# A compact load outside the shoulder. Unwind directly to the post
 				# instead of drawing the fist back through the high load again.
 				var load_amount=smoothstep(0,.19,g.swing)*(1.-smoothstep(.19,.46,g.swing))
 				var start=wrist-shoulder
 				var reach=contact-shoulder
 				var lift=Vector3(s*.068,.096 if upper else .035,.06 if upper else -.028)
-				var baseline=start.normalized()*clampf(start.length(),.19,.582)
-				var radius=lerpf(baseline.length(),clampf(reach.length(),.19,.582),weight)
+				var baseline=start.normalized()*clampf(start.length(),.265,.563)
+				var radius=lerpf(baseline.length(),clampf(reach.length(),.265,.574),weight)
 				if upper: radius=lerpf(radius,.30 if g.heavy else .35,load_amount*.83)
 				var offset_arm=baseline.normalized().slerp(reach.normalized(),weight)*radius+lift*load_amount
 				offset_arm.x+=s*.072*sin(weight*PI)
@@ -214,7 +220,10 @@ static func down(a,g):
 			var hand=b.arms[int(g.heavy)][2]
 			var aim=hand.position.direction_to(target)
 			var power=smoothstep(.12,.45,g.swing)*(1.-smoothstep(.59,.89,g.swing))
-			hand.basis=Basis(Quaternion.IDENTITY.slerp(Quaternion(hand.basis.y,aim),power))*hand.basis
+			# Grip stays stacked over the forearm, even on a missed punch.
+			var turn=hand.basis.y.angle_to(aim)
+			var swivel=minf(1.,deg_to_rad(22.)/maxf(turn,.0001))
+			hand.basis=Basis(Quaternion.IDENTITY.slerp(Quaternion(hand.basis.y,aim),power*swivel))*hand.basis
 		SHOT_POSE.attach_head(b)
 		b.lower.follow(b)
 
