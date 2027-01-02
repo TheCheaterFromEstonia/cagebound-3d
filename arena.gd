@@ -24,6 +24,7 @@ var rival := "VARGA"
 var score := 0
 var baseline := 0.0
 var debug_view
+var meter=preload("res://frame_meter.gd").new()
 var debug_layer = CanvasLayer.new()
 var history := []
 const HISTORY_LIMIT = 24
@@ -80,6 +81,9 @@ func _ready():
 		if not f.build(f == cpu):
 			label.text = "Check athlete.glb, legs.glb, fighter_fade.glb, mma_glove.glb, striker.json and lower_body.json.\n" + label.text
 			return
+	var display=ConfigFile.new()
+	if display.load("user://settings.cfg")==OK: meter.enabled=display.get_value("display","fps",false)
+	add_child(meter)
 	add_child(hud)
 	hud.overlay.ground=ground
 	choose_kits()
@@ -293,6 +297,7 @@ func face_opponent(dt):
 			f.rotation.y=lerp_angle(f.rotation.y,atan2(-heading.x,-heading.z),minf(1,dt*22))
 
 func frame(dt):
+	meter.visible=meter.enabled and not debugging()
 	var mid = (player.position+cpu.position)*.5
 	var gap = player.position-cpu.position
 	var intro = banner.begins_with("HARBOR")
@@ -470,7 +475,7 @@ func contact(attacker,defender,event):
 		defender.body.mark_face(defender.body.head.to_local(event.point).x,hp_before-defender.hp)
 	if defender.hp<=0:
 		defender.ragdoll.begin(defender.body,defender.body.global_basis.inverse()*impulse*strength*2.6)
-	defender.momentum+=impulse*strength*(1.64 if i==4 else .68)
+	defender.momentum+=impulse*strength*(4.35 if i==4 else .68)
 	defender.body.velocity+=Vector2(1.05 if event.zone==0 else -.88,side_sign*(.98 if i in [2,3,5,Fighter.HEAD_KICK] else .32))*strength
 	record_event({"tick":sim_tick,"attacker":"P1" if attacker==player else "CPU",
 		"move":Fighter.LABELS[i],"zone":ZONES[event.zone],"point":event.point,

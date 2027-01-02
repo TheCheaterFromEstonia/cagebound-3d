@@ -43,6 +43,7 @@ const ENTRY_SECONDS=4.5
 var misses=0
 var next_try=0.
 var decisions=0
+var guard_blend=[0.,0.]
 var last_punch=-1
 var shot_exposed=false
 var last_cpu_key=0
@@ -70,6 +71,7 @@ func clear_actions():
 	initiative=0.
 	last_cpu_key=0
 	decisions=0
+	guard_blend=[0.,0.]
 	last_punch=-1
 	misses=0
 	previous=-1
@@ -565,6 +567,9 @@ func step(a,dt):
 		posture_amount=move_toward(posture_amount,float(raised),dt*3.6)
 		a.player.guard=a.player.rocked<=0 and Input.is_key_pressed(KEY_SHIFT) and striker!=1 and sub==0 and attempt!=1 and moving<=0
 		if striker==0: a.cpu.guard=false
+		for i in 2:
+			var covering=a.player.guard if i==0 else a.cpu.guard
+			guard_blend[i]=move_toward(guard_blend[i],float(covering),dt*6.5)
 		cursor=pingpong(time*1.12,1.)
 		for side in [1,-1]:
 			var f=fighter(a,side)

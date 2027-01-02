@@ -76,6 +76,7 @@ func _draw():
 	if panels:
 		fighter_card(14,arena.player,"P1",BLUE)
 		fighter_card(right,arena.cpu,"CPU",RED)
+		frametimes(mid-233)
 		event_card(14)
 		detail_card(right)
 		var mode="FROZEN" if arena.frozen else ("1/4 SPEED" if arena.slow else "REAL TIME")
@@ -226,3 +227,24 @@ func ring(cam,p,r,tint):
 	draw_circle(center,radius,Color(tint,.08))
 	draw_arc(center,radius,0,TAU,36,tint,1.8,true)
 	draw_circle(center,2.0,tint)
+
+func frametimes(x):
+	var frames=arena.meter.samples
+	card(x,81,466,86,COLD)
+	if frames.size()<2: return
+	var peak=frames[0]
+	var total=0.
+	var points=PackedVector2Array()
+	for i in frames.size():
+		var ms=frames[i]
+		peak=maxf(peak,ms)
+		total+=ms
+		points.append(Vector2(x+452-(frames.size()-1-i)*2.22,159-minf(50.,ms)))
+	label(x+13,101,"FRAME TIME     %d frames     %.1f ms mean     %.1f ms peak"%[frames.size(),total/frames.size(),peak],FG,13)
+	for threshold in [16.67,33.33]:
+		var y=159-threshold
+		box(x+54,y,400,1,Color("536579"))
+		label(x+10,y+4,"%.1f"%threshold,DIM,11)
+	draw_polyline(points,COLD,1.6,true)
+	for i in frames.size():
+		if frames[i]>50: draw_circle(points[i],2,LIVE)

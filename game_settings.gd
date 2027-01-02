@@ -4,6 +4,7 @@ var path: String
 const BUSES = ["Master", "Crowd", "Effects", "Announcer"]
 var levels := [100, 100, 100, 100]
 var fullscreen := false
+var fps := false
 var vsync := true
 
 func _init(config_path: String = "user://settings.cfg"):
@@ -13,6 +14,7 @@ func _init(config_path: String = "user://settings.cfg"):
 		for i in BUSES.size():
 			levels[i] = clampi(int(cfg.get_value("audio", BUSES[i], 100)), 0, 100)
 		fullscreen = cfg.get_value("display","fullscreen",false)
+		fps = cfg.get_value("display","fps",false)
 		vsync = cfg.get_value("display","vsync",true)
 	apply_audio()
 	if OS.get_environment("CAGEBOUND_PLAYTEST")!="1" and OS.get_environment("CAGEBOUND_OFFSCREEN")!="1" and not OS.get_cmdline_args().has("--position"):
@@ -44,5 +46,6 @@ func save():
 	for i in BUSES.size():
 		cfg.set_value("audio",BUSES[i],levels[i])
 	cfg.set_value("display","fullscreen",fullscreen)
+	cfg.set_value("display","fps",fps)
 	cfg.set_value("display","vsync",vsync)
 	return cfg.save(path)

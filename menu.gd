@@ -14,9 +14,12 @@ var page = ""
 var screen: Control
 var message: Label
 var hub=preload("res://career_hub.gd").new()
+var meter=preload("res://frame_meter.gd").new()
 var starting := false
 
 func _ready():
+	meter.enabled=options.fps
+	add_child(meter)
 	if get_tree().has_meta("career_session"):
 		career=get_tree().get_meta("career_session")
 		if career.slot: hub.tab="Office"
@@ -231,8 +234,8 @@ func settings_screen():
 		if i==0: slider.grab_focus()
 	var display = panel(screen,738,140,478,470)
 	text(display,"Display",32,23,416,38,WHITE,true)
-	for key in ["fullscreen","vsync"]:
-		var toggle = button(display,key,32,111 if key=="fullscreen" else 188,414,60,Color("38393e"),toggle_display.bind(key))
+	for key in ["fullscreen","vsync","fps"]:
+		var toggle = button(display,key,32,83+["fullscreen","vsync","fps"].find(key)*64,414,52,Color("38393e"),toggle_display.bind(key))
 		toggle.text=display_text(key)
 	text(display,"Controls",32,283,415,22,WHITE,true)
 	text(display,"Move   WASD      Guard   Shift      Body   Space",32,330,421,17,MUTED)
@@ -241,12 +244,15 @@ func settings_screen():
 	message.text="Changes save automatically."
 
 func display_text(key):
-	return ("Full screen" if key=="fullscreen" else "VSync")+"     /     "+("On" if options.get(key) else "Off")
+	return {"fullscreen":"Full screen","vsync":"VSync","fps":"FPS counter"}[key]+"     /     "+("On" if options.get(key) else "Off")
 
 func toggle_display(key):
 	options.set(key,not options.get(key))
 	screen.find_child(key,true,false).text = display_text(key)
-	options.apply_display()
+	if key=="fps":
+		meter.enabled=options.fps
+		meter.visible=options.fps
+	else: options.apply_display()
 	save_options()
 
 func adjust(value,i,reading):
