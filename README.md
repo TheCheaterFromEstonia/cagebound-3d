@@ -2,7 +2,7 @@
 
 **A three-round MMA fight can turn on a single read.** Slip inside a kick, shoot for the legs, or make your opponent pay for dropping their guard. Build a fighter across eight weight divisions or jump straight into an exhibition.
 
-[**Download CAGEBOUND v0.1.0 for Windows x64**](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/download/v0.1.0/CAGEBOUND.exe) · [Release notes](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/tag/v0.1.0)
+[**Download CAGEBOUND v0.1.0 for Windows x64**](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/download/v0.1.0/CAGEBOUND.exe) · [Release notes](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/tag/v0.1.0) · [Changelog](CHANGELOG.md)
 
 ![Head kick at Harbor Fight League](screenshots/striking.png)
 
