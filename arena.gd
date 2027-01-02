@@ -8,6 +8,11 @@ var brain = Brain.new()
 var hud = preload("res://hud.gd").new()
 var venue = preload("res://venue.gd").new()
 var angle := 0.0
+var view_mid:=Vector3.ZERO
+var view_yaw:=0.
+var view_radius:=4.46
+var view_eye:=1.48
+var view_aim:=.90
 var camera = Camera3D.new()
 var seconds := 60.0
 var round_no := 1
@@ -342,19 +347,54 @@ func frame(dt):
 	var mid = (player.position+cpu.position)*.5
 	var gap = player.position-cpu.position
 	var intro = banner.begins_with("HARBOR")
-	var aspect=get_viewport().get_visible_rect().size.aspect()
-	var half_width=gap.length()*.5+.76
-	var back = maxf(4.42,half_width/(maxf(.5,aspect)*tan(deg_to_rad(camera.fov*.5))*.90))
-	if drill and drill.mode==2: back=maxf(back,5.55)
-	var target = atan2(gap.z,-gap.x)
-	angle = lerp_angle(angle,target,minf(1,dt*8))
-	var offset = Vector3(0,2.22,back).rotated(Vector3.UP,angle)
-	if ground.active():
-		offset=offset.lerp(Vector3(0,3.05,2.52).rotated(Vector3.UP,ground.view_angle),ground.blend)
+	var aspect=maxf(.5,get_viewport().get_visible_rect().size.aspect())
+	var target=atan2(gap.z,-gap.x)
+	# Movement inputs use this heading. Keep the visual follow independent.
+	angle=lerp_angle(angle,target,minf(1,dt*8))
+	var floor_mix=ground.blend if ground.active() else 0.
+	var fallen=not ground.active() and (player.hp<=0 or cpu.hp<=0)
+	var height=maxf(player.standing_scale,cpu.standing_scale)
+	var snap=dt>=1.
+	var follow=1. if snap else 1.-exp(-dt*9.)
+	var special=intro or drill!=null
+	var lens=37. if special else lerpf(34.,37.,floor_mix)
+	var eye=2.22 if special else 1.48*height
+	var aim=.90 if special else .90*height
+	var radius=4.42 if special else 4.46*height
+	if fallen and not special:
+		eye=2.20*height
+		aim=.78*height
+		radius=4.95*height
+		lens=36.
+	# Hold the lens steady through punches. Pull back for wide spacing.
+	var margin=.76 if special else .69*height
+	var fit=(gap.length()*.5+margin)/(aspect*tan(deg_to_rad(lens*.5))*.91)
+	radius=maxf(radius,fit)
+	if drill and drill.mode==2: radius=maxf(radius,5.55)
 	if intro:
-		offset = Vector3(0,1.56,4.35)
-	camera.position = camera.position.lerp(mid+offset,minf(1,dt*9))
-	camera.look_at(mid+Vector3.UP*(.79 if intro else .90-.55*ground.blend))
+		radius=4.35
+		eye=1.56
+		aim=.79
+	elif ground.active():
+		eye=lerpf(eye,3.05,floor_mix)
+		aim=lerpf(.73*height,.28,floor_mix)
+		radius=lerpf(radius+.38*height,2.52,floor_mix)
+	var yaw=0. if intro else lerp_angle(angle,ground.view_angle,floor_mix)
+	# Interpolate polar coordinates to avoid diving toward the fighters on turns.
+	var zoom=1. if snap else 1.-exp(-dt*(10. if radius>view_radius else 5.5))
+	view_radius=lerpf(view_radius,radius,zoom)
+	view_eye=lerpf(view_eye,eye,follow)
+	view_aim=lerpf(view_aim,aim,follow)
+	view_yaw=lerp_angle(view_yaw,yaw,follow)
+	view_mid=view_mid.lerp(mid,follow)
+	camera.fov=lerpf(camera.fov,lens,follow)
+	camera.position=view_mid+Vector3(0,view_eye,view_radius).rotated(Vector3.UP,view_yaw)
+	camera.look_at(view_mid+Vector3.UP*view_aim)
+	# Clip the near-side audience when the orbit passes behind their seats.
+	var eye_distance=Vector2(camera.position.x,camera.position.z).length()
+	var nearest=minf(camera.position.distance_to(player.position),camera.position.distance_to(cpu.position))
+	camera.near=clampf(eye_distance-4.1,.05,maxf(.05,minf(view_radius,nearest)-1.65))
+
 	venue.track(camera.position)
 	hud.refresh(player,cpu,round_no,seconds,message,banner)
 
