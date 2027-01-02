@@ -1,10 +1,10 @@
 extends Control
 
 # Clubhouse uses the 1280 × 720 design viewport. The fight HUD is a separate scene layer.
-const RED = Color("e51e39")
-const TILE = Color("19222f")
+const RED = Color("e6234a")
+const TILE = Color("20202ff2")
 const WHITE = Color("fafafa")
-const MUTED = Color("b9bac3")
+const MUTED = Color("c7c6db")
 var career = preload("res://career.gd").new()
 var options = preload("res://game_settings.gd").new()
 var title = SystemFont.new()
@@ -24,8 +24,10 @@ func _ready():
 	if get_tree().has_meta("career_session"):
 		career=get_tree().get_meta("career_session")
 		if career.slot: hub.tab="Office"
-	title.font_names = PackedStringArray(["Trebuchet MS","Arial","sans-serif"])
-	title.font_weight = 700
+	headline.font_names=PackedStringArray(["Impact","Bahnschrift","Arial"])
+	headline.font_italic=true
+	title.font_names=PackedStringArray(["Segoe UI","Arial","sans-serif"])
+	title.font_weight = 800
 	body.font_names = PackedStringArray(["Segoe UI","Arial","sans-serif"])
 	body.font_weight = 600
 	for key in ["blue","red","arena"]:
@@ -109,7 +111,7 @@ func button(parent,id,x,y,w,h,color,callback,caption="",size_px=20):
 		if state=="pressed": fill = color.darkened(.16)
 		var box = style(fill,radius)
 		if state=="focus":
-			box = style(Color.TRANSPARENT,radius+4,WHITE)
+			box = style(Color.TRANSPARENT,radius+2,LIME)
 			box.set_expand_margin_all(5)
 		node.add_theme_stylebox_override(state,box)
 		node.add_theme_color_override("font_"+state+"_color",WHITE)
@@ -132,7 +134,7 @@ func arrow(parent,x,y):
 
 func show_page(target):
 	if target not in ["career","tape"]:
-		hub.tab="Office" if career.slot else "Saves"
+		hub.tab="Home" if career.slot else "Saves"
 		hub.confirm=false
 		hub.deleting=0
 	if screen:
@@ -150,8 +152,9 @@ func show_page(target):
 	if target in ["exhibition","tape"]:
 		broadcast.tape(self,target=="tape")
 		return
-	panel(screen,62,54,7,37,RED,1)
-	text(screen,"Cagebound" if target=="home" else target.capitalize(),87,39,560,45,WHITE,true)
+	backdrop(screen)
+	icon(screen,"cage",60,45,49,LIME,DARK,-.1)
+	big(screen,target.to_upper(),123,35,426,43)
 	if page!="home":
 		button(screen,"Back",1064,48,152,48,TILE,show_page.bind("home"),"Back    Esc",17)
 	else:
@@ -166,36 +169,97 @@ func show_page(target):
 			button(screen,"Cancel",385,365,245,65,TILE,show_page.bind("home"),"Stay").grab_focus()
 			button(screen,"Quit",650,365,245,65,RED,get_tree().quit,"Quit game")
 
+const LIME=Color("daff47")
+const BLUE=Color("44dbff")
+const PEACH=Color("ff7b51")
+const VIOLET=Color("b89bff")
+const GOLD=Color("ffcd53")
+const DARK=Color("101018")
+var headline=SystemFont.new()
+
+func icon(parent,key,x,y,side,color=WHITE,cut=DARK,tilt=0.):
+	var node=preload("res://fight_icons.gd").new()
+	node.kind=key
+	node.ink=color
+	node.fill=cut
+	add_at(parent,node,x,y,side,side)
+	node.pivot_offset=Vector2.ONE*side*.5
+	node.rotation=tilt
+	return node
+
+func poster(parent,x,y,w,h,first,last,salt=0.):
+	var bg=ColorRect.new()
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://fight_print.gdshader")
+	mat.set_shader_parameter("low",first)
+	mat.set_shader_parameter("high",last)
+	mat.set_shader_parameter("seed",salt)
+	bg.material=mat
+	return add_at(parent,bg,x,y,w,h)
+
+func big(parent,words,x,y,w,sz,color=WHITE,align=HORIZONTAL_ALIGNMENT_LEFT):
+	var label=text(parent,words,x,y,w,sz,color,true,align)
+	label.add_theme_font_override("font",headline)
+	label.clip_text=true
+	label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	return label
+
+func backdrop(parent,hero=false):
+	poster(parent,0,0,1280,720,Color("10111c"),Color("29203e"),.1)
+	pic(parent,"arena",0,0,1280,720,Color("c0bdd147"))
+	wash(parent,0,0,1280,720,Color("0a0913e6"),Color("19101b4d"),true)
+	if hero:
+		poster(parent,650,0,630,720,Color("422471"),Color("f83150"),.31)
+		wash(parent,650,0,410,720,Color("110e1c"),Color("180e2000"),true)
+		icon(parent,"cage",673,20,691,Color("ffffff19"),Color("140a220d"),-.21)
+	wash(parent,0,460,1280,260,Color("08091400"),Color("080912ed"))
+
+func tile(parent,id,x,y,w,h,action,first,last,salt):
+	var b=button(parent,id,x,y,w,h,first,action)
+	poster(b,0,0,w,h,first,last,salt)
+	var trim=panel(b,0,0,w,h,Color.TRANSPARENT,2)
+	trim.add_theme_stylebox_override("panel",style(Color.TRANSPARENT,3,Color("ffffff20")))
+	b.focus_entered.connect(func(): trim.add_theme_stylebox_override("panel",style(Color.TRANSPARENT,3,LIME)))
+	b.focus_exited.connect(func(): trim.add_theme_stylebox_override("panel",style(Color.TRANSPARENT,3,Color("ffffff20"))))
+	return b
+
 func home():
-	pic(screen,"arena",0,0,1280,720,Color("98a7be99"))
-	wash(screen,0,0,1280,720,Color("080c14fc"),Color("0d141d63"),true)
-	wash(screen,320,0,960,720,Color("19112200"),Color("91273842"),true)
-	var f=preload("res://career_content.gd").roster_entry(3,6) if not career.slot else career.d.player
-	broadcast.portrait(self,screen,f,Rect2(526,0,742,720),career.shorts_index if career.slot else 5,true,true)
-	wash(screen,0,400,1280,320,Color("060a1000"),Color("06090eff"))
-	panel(screen,73,71,55,5,RED,0)
-	text(screen,"MIXED MARTIAL ARTS",73,90,480,17,MUTED,true)
-	text(screen,"CAGEBOUND",65,117,642,84,WHITE,true)
-	var items=[["Exhibition","FIGHT NOW","exhibition"],["CareerMode","CAREER","career"],["Settings","SETTINGS","settings"],["Credits","CREDITS","credits"]]
-	for i in items.size():
-		var entry=items[i]
-		var y=277+i*78
-		var b=button(screen,entry[0],72,y,443,68,Color("151e2bf0"),show_page.bind(entry[2]))
-		var rail=panel(b,0,0,5,68,Color("465469"),0)
-		text(b,"0%d"%(i+1),24,21,59,17,MUTED,true)
-		text(b,entry[1],78,12,308,29,WHITE,true)
-		arrow(b,397,24)
-		b.focus_entered.connect(func(): rail.add_theme_stylebox_override("panel",style(RED,0)))
-		b.focus_exited.connect(func(): rail.add_theme_stylebox_override("panel",style(Color("465469"),0)))
-		if i==0: b.grab_focus()
-	text(screen,"Arrow keys         Enter    Select",74,646,609,16,MUTED)
-	button(screen,"Exit",1090,632,126,48,TILE,show_page.bind("quit"),"Exit",17)
+	backdrop(screen,true)
+	var f=preload("res://career_content.gd").roster_entry(3,4) if not career.slot else career.d.player
+	broadcast.portrait(self,screen,f,Rect2(585,-12,790,745),career.shorts_index if career.slot else 5,true,true)
+	wash(screen,520,454,760,266,Color("09091500"),Color("090915fe"))
+	icon(screen,"cage",64,47,51,LIME,DARK,-.1)
+	text(screen,"MIXED MARTIAL ARTS",131,58,420,18,WHITE,true)
+	big(screen,"CAGEBOUND",57,91,639,108)
+	var fight=tile(screen,"Exhibition",65,267,322,211,show_page.bind("exhibition"),Color("a30a46"),Color("ff542c"),.21)
+	icon(fight,"glove",164,46,141,Color("ffbd94"),Color("b21c37"),.23)
+	text(fight,"EXHIBITION",21,17,263,16,Color("ffdfc8"),true)
+	big(fight,"FIGHT",20,53,150,52)
+	big(fight,"NOW",20,103,145,52)
+	arrow(fight,23,171)
+	var career_tile=tile(screen,"CareerMode",405,267,263,211,show_page.bind("career"),Color("4520a6"),Color("9e4bfb"),.43)
+	icon(career_tile,"belt",80,52,170,GOLD,Color("29144f"),-.27)
+	big(career_tile,"CAREER",20,12,225,47)
+	arrow(career_tile,23,171)
+	for i in 2:
+		var b=button(screen,["Settings","Credits"][i],65+i*311,497,293,76,Color("262638ed"),show_page.bind(["settings","credits"][i]))
+		icon(b,"settings" if i==0 else "star",22,20,36,BLUE if i==0 else GOLD,Color("262638"))
+		text(b,["SETTINGS","CREDITS"][i],77,22,195,21,WHITE,true)
+	text(screen,"ARROWS    Navigate        ENTER    Select",66,641,487,15,MUTED)
+	button(screen,"Exit",537,628,131,48,TILE,show_page.bind("quit"),"Exit",17)
+	var tag="YOUR FIGHTER" if career.slot else "FEATURED FIGHTER"
+	text(screen,tag,760,538,437,15,LIME,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	big(screen,f.name.to_upper(),698,558,502,45 if f.name.length()<17 else 34,WHITE,HORIZONTAL_ALIGNMENT_RIGHT)
+	text(screen,preload("res://career_content.gd").STYLES[f.style].to_upper()+"     /     "+str(f.cm)+" CM",730,632,468,16,MUTED,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	fight.grab_focus()
 
 func career_screen():
 	hub.draw(self)
 
 func settings_screen():
 	var audio = panel(screen,64,140,653,470)
+	panel(audio,0,0,653,4,BLUE,0)
+	icon(audio,"settings",563,22,53,BLUE,TILE)
 	text(audio,"Audio",32,23,500,38,WHITE,true)
 	var names = ["Master volume","Arena crowd","Fight effects","Announcer"]
 	for i in names.size():
@@ -206,16 +270,19 @@ func settings_screen():
 		slider.name = options.BUSES[i]
 		slider.value = options.levels[i]
 		slider.step = 1
-		slider.add_theme_stylebox_override("grabber_area",style(RED,4))
-		slider.add_theme_stylebox_override("grabber_area_highlight",style(RED,4))
+		slider.add_theme_stylebox_override("grabber_area",style(BLUE,4))
+		slider.add_theme_stylebox_override("grabber_area_highlight",style(BLUE,4))
 		slider.value_changed.connect(adjust.bind(i,reading))
 		add_at(audio,slider,239,y-3,296,38)
 		if i==0: slider.grab_focus()
 	var display = panel(screen,738,140,478,470)
+	panel(display,0,0,478,4,VIOLET,0)
+	icon(display,"bolt",400,18,53,VIOLET,TILE)
 	text(display,"Display",32,23,416,38,WHITE,true)
 	for key in ["fullscreen","vsync","fps"]:
 		var toggle = button(display,key,32,83+["fullscreen","vsync","fps"].find(key)*64,414,52,Color("38393e"),toggle_display.bind(key))
 		toggle.text=display_text(key)
+		toggle.add_theme_color_override("font_color",LIME if options.get(key) else WHITE)
 	text(display,"Controls",32,283,415,22,WHITE,true)
 	text(display,"Move   WASD      Guard   Shift      Body   Space",32,330,421,17,MUTED)
 	text(display,"Jab / Cross   Mouse      Hooks   Q / E",32,365,421,17,MUTED)
@@ -228,6 +295,7 @@ func display_text(key):
 func toggle_display(key):
 	options.set(key,not options.get(key))
 	screen.find_child(key,true,false).text = display_text(key)
+	screen.find_child(key,true,false).add_theme_color_override("font_color",LIME if options.get(key) else WHITE)
 	if key=="fps":
 		meter.enabled=options.fps
 		meter.visible=options.fps

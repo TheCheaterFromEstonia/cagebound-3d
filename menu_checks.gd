@@ -210,11 +210,18 @@ func run():
 	menu.screen.get_node("Next1").pressed.emit()
 	menu.screen.get_node("Create").pressed.emit()
 	check(menu.career.slot==1 and menu.career.d.player.name=="Jules Banks","Create fighter")
+	await shot("dashboard")
+	menu.screen.get_node("NextAction").pressed.emit()
 	await shot("offers")
 	for i in range(1,7):
 		menu.screen.get_node("Tab"+str(i)).pressed.emit()
 		if i==2: menu.screen.get_node("Gym2").pressed.emit()
 		await shot("hub"+str(i))
+	menu.screen.get_node("Tab5").pressed.emit()
+	menu.screen.get_node("EditStyle").pressed.emit()
+	menu.screen.get_node("Next6").pressed.emit()
+	menu.screen.get_node("ApplyStyle").pressed.emit()
+	check(menu.career.d.player.dye==1 and menu.career.d.player.name=="Jules Banks","Edit active fighter")
 	menu.screen.get_node("Tab0").pressed.emit()
 	await click(menu.screen.get_node("Book0").get_global_rect().get_center())
 	var career=menu.career
@@ -237,7 +244,8 @@ func run():
 	var booked=career.opponent_name()
 	menu.screen.get_node("Tab6").pressed.emit()
 	menu.screen.get_node("Slot1").pressed.emit()
-	check(menu.career.ready() and menu.career.opponent_name()==booked,"Resume camp")
+	menu.screen.get_node("NextAction").pressed.emit()
+	check(menu.career.ready() and menu.career.d.player.dye==1 and menu.career.opponent_name()==booked,"Resume camp")
 	await tap(KEY_ENTER)
 	check(menu.page=="tape" and menu.broadcast.cards[1].name==booked,"Career tape")
 	await create_timer(.48).timeout
