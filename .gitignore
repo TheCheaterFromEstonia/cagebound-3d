@@ -23,3 +23,34 @@ models/*.blend
 fighter_face.glb
 build_hash.txt
 board/*.capture.json
+
+# Local production workspace
+/board/
+/tools/
+/models/
+/src/
+/audio/bake_sfx.py
+/*_checks.gd
+/AGENTS.md
+/ARCHITECTURE.md
+/CHANGELOG.md
+/CURRENT.md
+/DESIGN.md
+/Play CAGEBOUND.cmd
+/Swarm Board.cmd
+/audio/ringside/arena/takes.json
+/balance_bench.gd
+/bun.lock
+/capture_frame.gd
+/check_tag.gd
+/combat_tests.gd
+/index.html
+/live_test.gd
+/metadata.json
+/motion_preview.gd
+/package-lock.json
+/package.json
+/poses.gd
+/tsconfig.json
+/verify.gd
+/vite.config.ts

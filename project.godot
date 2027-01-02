@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/version="0.1.0-dev"
+config/version="0.1.0"
 config/name="CAGEBOUND"
 run/main_scene="res://Menu.tscn"
 [display]

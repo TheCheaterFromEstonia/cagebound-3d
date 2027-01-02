@@ -1,77 +1,46 @@
-# Cagebound 3D
+# CAGEBOUND
 
-**Cagebound** is a browser-based 3D MMA fighting game (v0.0.7). Step into a fully 3D octagon built with Three.js, trade strikes at range and in the pocket, level-change for takedowns, defend sprawls, scramble on the ground, and finish fights by knockout or submission — all simulated with a custom fixed-timestep engine and rendered with smooth interpolated animation.
+**A three-round MMA fight can turn on a single read.** Slip inside a kick, shoot for the legs, or make your opponent pay for dropping their guard. Build a fighter across eight weight divisions or jump straight into an exhibition.
 
-## Game modes
+[**Download CAGEBOUND v0.1.0 for Windows x64**](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/download/v0.1.0/CAGEBOUND.exe) · [Release notes](https://github.com/TheCheaterFromEstonia/cagebound-3d/releases/tag/v0.1.0)
 
-- **Career** — climb the promotion ladder from regional shows to the top card, bout by bout.
-- **Exhibition** — pick an opponent and fight a one-off bout.
-- **AI Showcase** — CPU-vs-CPU fights; sit back and watch the AI styles clash.
-- **Heavy Bag Gym** — free training against the bag to lab your combinations.
-- **Balance Lab & Benchmark** — tuning tools for strike/fighter stats and a GPU performance benchmark.
+![Head kick at Harbor Fight League](screenshots/striking.png)
 
-## Fighting
+## From Harbor to Apex
 
-- **Striking:** jab, cross, hooks and kicks at different ranges, with counters, guard-breaking pressure and rocked states. Kicks deal damage and can finish fights, but they can't rock you.
-- **Clinches & grappling:** takedowns with a timed sprawl skill-check on defense, ground-and-pound, positional passes and escapes, and submission attempts with their own timing windows.
-- **AI opponents:** distinct fighting styles (pressure, counter-striker, kicker, grappler…) with stamina-aware behavior, including sustained blitz flurries that mix punches instead of repeating one strike.
-- **Judging:** rounds are scored on weighted damage, volume, impact and counters, with per-judge styles — a dominant round can earn a 10–8 on a judge's card.
-- **Knockouts:** articulated ragdoll falls with varied joint motion and fencing-response poses; the fighter's detailed head (face, hair, swelling, cuts) stays attached and correctly oriented through the whole collapse.
+Choose a style and start around 60 overall. Book a full camp or take a short-notice fight for a bigger payday. Two wins unlock Northstar Combat. Five open the door to Apex Championship. Sign on the Home dashboard when your contract and title commitments are clear.
+
+| Run your career | Make the camp count |
+| --- | --- |
+| ![Career Home and promotion offers](screenshots/home.png) | ![Training options and coaching](screenshots/camp.png) |
+
+Your overall comes from striking, grappling, takedowns and cardio. Simulated training tops out at 80. Earn 3/5 in live drills to keep improving, 4/5 from 90 and perfect scores from 95. Each point beyond 95 also needs another Apex win. Four Apex wins unlock the path to 99.
+
+## On the mat
+
+Win top position and press **D** to posture up. Wait for **POSTURED** before punching. Quick shots keep the pressure on. Power shots take longer to load, and tired fighters hit softer. From underneath, cover up or time an escape.
+
+![Postured ground strike from mount](screenshots/mount.png)
 
 ## Controls
 
-| Input | Action |
+| Action | Input |
 | --- | --- |
-| `W A S D` | Move |
-| `Shift` (hold) | Block / defend |
-| `J` or `LMB` | Jab |
-| `K` or `RMB` | Cross |
-| `Q` / `E` | Hooks |
-| `R` / `F` | Kicks |
-| `T` | Takedown / pass / escape (timed) |
-| `G` | Submission attempt |
-| `Esc` | Pause |
+| Move · guard · target body | WASD · Shift · hold Space with a strike |
+| Jab · cross | Left · right mouse |
+| Hooks · kicks | Q / E · R / F |
+| Head kick | Shift + F |
+| Shoot · timed sprawl | T |
+| Ground transitions · counter | Follow the displayed direction |
+| Ground punches | Left mouse or J for quick · right mouse or K for power |
+| Submission · show details | G · Tab |
+| Pause | Esc |
+| Combat debug panel | F3 · F4 slow motion · F5 freeze · F6 step |
 
-Mouse-only play is supported for punches; a keyboard-only mode is available in Settings.
+## Play and save
 
-## Tech stack
+Download **CAGEBOUND.exe** from Releases and run it on Windows x64. The game data is embedded. No installer, Godot editor or separate data pack is needed.
 
-- **React 19 + TypeScript** (strict) with **Vite 8**
-- **Three.js 0.187** — custom-built fighters, octagon, crowd and effects (no model assets)
-- **Tailwind CSS 4**, **Motion**, **Lucide** icons
-- Fixed 60 Hz simulation with render interpolation for smooth motion on high-refresh displays
-- Broadcast-style HUD with a UFC-inspired scorebug (corner names, round, clock)
+Career autosaves use three slots under `%APPDATA%\Godot\app_userdata\CAGEBOUND\careers`. Paste that path into File Explorer to back up your saves. Copy the whole folder, including backups, when moving to another PC. Replacing the EXE leaves your saves in place.
 
-## Running locally
-
-Requires Node.js (npm). From the repository root:
-
-```bash
-npm install     # install dependencies
-npm run dev     # development server (http://localhost:3000)
-npm run build   # production build into dist/
-npm run preview # preview the production build
-npm run lint    # typecheck (tsc --noEmit)
-```
-
-## Project structure
-
-```
-src/
-  App.tsx            screens: menu, career, fight, lab, benchmark, settings
-  components/        FightArena, FightHud, menus, results, settings
-  game/
-    engine.ts        core simulation: physics, combat, grappling, AI, scoring
-    engine/          extracted engine modules (AI styles, stats, scoring, judging, interpolation)
-    constants.ts     fighters, promotions, strike frame data, balance values
-    fighterRig3d.ts  articulated 3D fighter rigs and pose/ragdoll sync
-    scene3d.ts       octagon, crowd, lighting and effects
-    ragdoll.ts       KO ragdoll simulation
-  index.css          global styles
-```
-
-## Releases
-
-Version history and detailed per-release changes live in [`CHANGELOG.md`](CHANGELOG.md). Each release is also published as a GitHub Release with a full source ZIP attached.
-
-**Current version:** 0.0.7
+Single-player · Keyboard and mouse · Built with Godot 4.8

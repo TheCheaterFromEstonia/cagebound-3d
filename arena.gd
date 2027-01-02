@@ -142,8 +142,6 @@ func _ready():
 		drill.setup(self,training)
 	elif from_menu:
 		begin_round()
-	if OS.get_environment("CAGEBOUND_PLAYTEST") == "1":
-		add_child(load("res://live_test.gd").new())
 
 func choose_kits():
 	var palette=career.SHORTS

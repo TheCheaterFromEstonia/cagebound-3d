@@ -254,10 +254,10 @@ class Overlay extends Control:
 			txt(item[0],x+18,602,17,Color("11151d"))
 			txt(item[1],x+37,602,17,item[3],-1)
 			x+=item[2]
-		if show_controls and g.notice_time<=0:
-			var hit_help="LMB / RMB   Strike      " if g.top==1 or g.stage<4 else ""
+		if g.notice_time<=0 and (show_controls or g.postured(1)):
+			var hit_help="LMB / J   Quick     RMB / K   Power" if g.postured(1) else "Shift   Cover      Match the yellow key to counter"
 			box(368,515,544,31,Color("080b11e8"))
-			txt(hit_help+"Shift   Cover      Match the yellow key to counter",640,538,16,PEARL)
+			txt(hit_help,640,538,16,PEARL)
 
 	func _draw():
 		if fighters.is_empty():

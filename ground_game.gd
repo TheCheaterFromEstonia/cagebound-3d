@@ -51,6 +51,8 @@ var last_player_key=0
 var idle=0.
 var initiative=0.
 var strike_queue=-1
+var punch_duration=.5
+var punch_power=1.
 var last_hinges={}
 var pose_dt=0.
 var flinch_side=0
@@ -140,7 +142,7 @@ func deny(a,side,key):
 	attempt=0
 	cpu_wait=SETTLE_SECONDS
 	initiative=.25*side
-	show_note("STOPPED  /  "+technique.to_upper() if side==1 else "READ  /  CHANGE KEY OR LAND A STRIKE")
+	show_note("STOPPED  /  "+technique.to_upper() if side==1 else "READ  /  CHANGE DIRECTION")
 
 func commit_move(a):
 	var side=attempt
@@ -156,7 +158,8 @@ func commit_move(a):
 	if spec[1]==POST:
 		raised=side==top and not raised
 		initiative=side*.16
-		show_note("POSTURED UP" if raised else "LOW POSTURE")
+		if raised and side==-1: cpu_wait=.66
+		show_note("POSTURING UP" if raised else "LOW POSTURE")
 		return
 	save_pose(a)
 	previous=stage
@@ -187,9 +190,14 @@ func choose_cpu(a):
 	if can_submit(-1) and cpu.energy>=30 and decisions>=2 and (style==5 or stage==BACK or (decisions%3==0 and a.player.guard)):
 		submit(a,-1)
 		return
-	if on_top and not a.player.guard and (raised or stage in [MOUNT,SIDE,BACK] or decisions%2==0):
-		punch(a,-1,cpu.energy>=24 and (raised or a.player.hp<30 or decisions%2==0))
-		return
+	if on_top and stage<=MOUNT and not a.player.guard:
+		if can_punch(-1):
+			punch(a,-1,cpu.energy>=24 and (decisions%2==0 or a.player.hp<30))
+			cpu_wait=.52 if decisions%3!=0 else SETTLE_SECONDS
+			return
+		if not raised and (stage in [SIDE,MOUNT] or decisions%2==0):
+			start_move(a,-1,KEY_D)
+			return
 	var order=[KEY_W,KEY_A,KEY_D]
 	if not on_top:
 		if stage==GUARD and (raised or a.player.guard): order=[KEY_D,KEY_S,KEY_W,KEY_A]
@@ -350,7 +358,7 @@ func handle(a,key):
 		return true
 	if moving>0: return true
 	if striker!=0:
-		if striker==1 and swing>.70 and key in [KEY_J,KEY_K]:
+		if striker==1 and postured(1) and swing>.60 and key in [KEY_J,KEY_K]:
 			strike_queue=int(key==KEY_K)
 		return true
 	if key in [KEY_J,KEY_K]:
@@ -474,15 +482,29 @@ func hold_prompt():
 	var action=HOLDS[stage][1 if sub==1 else 2][lock_step]
 	return ("Finish   /   " if sub==1 else "Escape   /   ")+action
 
+func postured(side):
+	return state==DOWN and side==top and stage<=MOUNT and raised and posture_amount>=.999 and winner==0
+
+func can_punch(side):
+	return postured(side) and attempt==0 and moving<=0 and sub==0 and striker==0
+
 func punch(a,side,power):
+	if not can_punch(side):
+		if side==1 and state==DOWN:
+			if side!=top: show_note("REVERSE TO GET ON TOP")
+			elif stage>MOUNT: show_note("MOVE TO SIDE CONTROL OR MOUNT")
+			else: show_note("D   /   POSTURE UP FIRST" if not raised else "SETTING POSTURE")
+		return
 	var f=fighter(a,side)
-	var cost=(11 if power else 6)*f.STAMINA_SCALE
+	var cost=(13 if power else 8)*f.STAMINA_SCALE
 	if f.energy<cost:
 		if side==1: show_note("LOW STAMINA")
 		return
-	if side!=top and stage in [TURTLE,BACK]:
-		if side==1: show_note("FACE YOUR OPPONENT FIRST")
-		return
+	# Sample energy once so the pose clock and damage agree through contact.
+	var tired=1.-smoothstep(10.,66.,f.energy)
+	punch_duration=(.705 if power else .51)*(1.+.58*tired)
+	if side==-1: punch_duration+=.14
+	punch_power=1.-.38*tired
 	f.energy-=cost
 	f.guard=false
 	if side==1:
@@ -495,6 +517,7 @@ func punch(a,side,power):
 	hit=false
 
 func resolve_punch(a):
+	if not postured(striker): return
 	var target=fighter(a,-striker)
 	var source=fighter(a,striker)
 	var arm=source.body.arms[int(heavy)]
@@ -503,13 +526,13 @@ func resolve_punch(a):
 		a.audio.cue("swing",.45)
 		return
 	var covered=target.guard
-	var damage=source.DAMAGE_SCALE*(8.0 if heavy else 4.)*([.84,1.,1.12,1.26,.94,.9][stage]*(1.+.27*posture_amount) if striker==top else .56)
+	var damage=source.DAMAGE_SCALE*(11. if heavy else 5.4)*[.84,1.,1.12,1.26][stage]*punch_power*(1.+source.punch_bonus)
 	if covered:
 		damage*=.15
 	target.hp=maxf(0,target.hp-damage)
 	a.audio.cue("block" if covered else "punch",damage/10.)
 	if not covered:
-		flinch=.2
+		flinch=(.20 if heavy else .12)*punch_power
 		flinch_side=-striker
 		initiative=striker*.16
 		target.body.mark_face(target.body.head.to_local(knuckle).x,damage)
@@ -565,7 +588,9 @@ func step(a,dt):
 		idle+=dt
 		flinch=maxf(0,flinch-dt)
 		initiative=move_toward(initiative,0.,dt*.08)
+		var lifting=raised and posture_amount<1.
 		posture_amount=move_toward(posture_amount,float(raised),dt*3.6)
+		if lifting and posture_amount==1.: notice_time=0.
 		a.player.guard=a.player.rocked<=0 and Input.is_key_pressed(KEY_SHIFT) and striker!=1 and sub==0 and attempt!=1 and moving<=0
 		if striker==0: a.cpu.guard=false
 		for i in 2:
@@ -594,9 +619,11 @@ func step(a,dt):
 			step_lock(a,dt)
 		elif striker!=0:
 			if striker==1: cpu_wait-=dt
-			var duration=.65 if heavy else .45
-			if striker==-1: duration=.96 if heavy else .84
-			swing=minf(1.,swing+dt/duration)
+			if not postured(striker):
+				striker=0
+				strike_queue=-1
+			else:
+				swing=minf(1.,swing+dt/punch_duration)
 		elif idle>12.:
 			show_note("REFEREE STAND-UP")
 			rise(a)
@@ -609,7 +636,9 @@ func step(a,dt):
 		if not hit and swing>=.5:
 			hit=true
 			resolve_punch(a)
-		if swing>=1:
+		if winner!=0:
+			strike_queue=-1
+		elif swing>=1:
 			striker=0
 			if strike_queue>=0 and cpu_wait<=0:
 				strike_queue=-1
@@ -629,7 +658,7 @@ func prompt():
 	if sub!=0: return HOLDS[stage][0]+"    /    "+str(clampi(lock_step+1,1,3))+" OF 3"
 	if attempt==-1: return technique.to_upper()
 	if attempt==1 or moving>0: return technique.to_upper()
-	return POSITIONS[stage]+("   /   TOP" if top==1 else "   /   BOTTOM")+("   /   POSTURED" if raised else "")
+	return POSITIONS[stage]+("   /   TOP" if top==1 else "   /   BOTTOM")+("   /   POSTURED" if postured(top) else "")
 
 func action_label(code,actions,detail):
 	if code==KEY_G: return HOLDS[stage][0].capitalize() if detail else "Submit"

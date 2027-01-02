@@ -3,7 +3,10 @@ const SHOT_POSE=preload("res://takedown.gd")
 
 # The bottom fighter's hips define a stable local frame for both bodies.
 static func drive(t):
-	return smoothstep(.11,.50,t)*(1.-smoothstep(.54,.99,t))
+	return smoothstep(.165,.50,t)*(1.-smoothstep(.54,.99,t))
+
+static func chamber(t):
+	return smoothstep(0.,.23,t)*(1.-smoothstep(.23,.54,t))
 
 static func down(a,g):
 	var bottom=g.fighter(a,-g.top)
@@ -32,16 +35,13 @@ static func down(a,g):
 		var lean=-1.05 if g.stage==0 else -.82
 		var pitch=-.31 if upper else PI*.5
 		if upper:
-			lean+=.40*g.posture_amount-.14*load_up
+			lean+=.485*g.posture_amount-.14*load_up
 			if g.sub!=0:
 				lean=lerpf(lean,-1.30 if g.stage!=g.GUARD else -1.43,g.lock_amount)
-			if g.striker!=0:
-				# Bottom strikes can reach a low opponent. A high posture keeps
-				# the head clear rather than pulling the defender into range.
-				var weight=1. if g.striker==g.top else (1.-g.posture_amount)
-				var impact=-1.27
-				if g.striker==g.top: impact=[-1.19,-1.09,-.99,-.92][g.stage] if g.stage<4 else lean
-				lean=lerpf(lean,impact,weight*drive(g.swing))
+			if g.striker==g.top:
+				var impact=[-1.19,-1.09,-.99,-.92][g.stage]
+				lean+=chamber(g.swing)*(.14 if g.heavy else .055)
+				lean=lerpf(lean,impact,drive(g.swing))
 		else:
 			lean=PI*.5+breath-.12*load_up
 		if turtle:
@@ -75,16 +75,18 @@ static func down(a,g):
 				lean-=.14*g.lock_amount if upper else -.045*g.lock_amount
 		if upper and (turtle or back):
 			bank=.23 if back else -.22
-			if g.striker==g.top: lean-=.39*drive(g.swing)
 		if g.striker!=0 and g.fighter(a,g.striker)==f:
 			var side=1. if g.heavy else -1.
-			yaw+=side*(.14 if g.heavy else .085)*drive(g.swing)
+			var coil=chamber(g.swing)
+			var drop=drive(g.swing)
+			yaw+=side*((.24 if g.heavy else .14)*drop-(.34 if g.heavy else .17)*coil)
+			bank+=side*(.11*coil-.095*drop)
 		b.hips.position=Vector3(0,height,0)
 		b.hips.basis=Basis(Vector3.RIGHT,pitch)
 		b.chest.basis=Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,bank)*Basis(Vector3.RIGHT,lean)
 		b.chest.position=b.hips.position+b.chest.basis.y*.035
 		var snap=g.flinch if g.fighter(a,g.flinch_side)==f else 0.
-		b.head.quaternion=(b.chest.basis*Basis(Vector3.RIGHT,(.36 if turtle else (-.17 if upper else -.12))+snap*.6)*Basis(Vector3.UP,snap*1.35)).get_rotation_quaternion()
+		b.head.quaternion=(b.chest.basis*Basis(Vector3.RIGHT,(.36 if turtle else (-.17 if upper else -.12))+snap*.6)*Basis(Vector3.UP,snap*1.35*(1. if g.heavy else -1.))).get_rotation_quaternion()
 		SHOT_POSE.attach_head(b)
 		for i in 2:
 			var s=i*2-1
@@ -128,6 +130,15 @@ static func down(a,g):
 			var shoulder=b.chest.transform*Vector3(.194*s,.488,0)
 			var wrist=Vector3(.29*s,.26,-.64) if upper else Vector3(.21*s,.31,.52)
 			var pole=Vector3(s,-.35,.4 if upper else -.44)
+			if upper and g.stage<=g.MOUNT:
+				# Keep both hands forward over the chest until one peels off to load.
+				pole=pole.lerp(Vector3(.45*s,-.6,.85),g.posture_amount)
+				var brace=target+Vector3(.16*s,.225,.28)
+				if g.striker==g.top and i!=int(g.heavy):
+					# Press the near shoulder while the opposite fist descends.
+					var support=b.to_local(other.body.arms[1-i][0].global_position)
+					brace=brace.lerp(support+Vector3.UP*.18,drive(g.swing)*.76)
+				wrist=wrist.lerp(brace,g.posture_amount)
 			if turtle:
 				wrist=Vector3(.32*s,.37,-.66) if upper else Vector3(.24*s,.14,-.47)
 			if back:
@@ -147,21 +158,18 @@ static func down(a,g):
 			if g.striker!=0 and g.fighter(a,g.striker)==f and i==int(g.heavy):
 				var weight=drive(g.swing)
 				var direction=shoulder.direction_to(target)
-				var contact=target-direction*.253
-				if turtle or back: contact=target+Vector3(s*.211,.047,.015)
-				# A compact load outside the shoulder. Unwind directly to the post
-				# instead of drawing the fist back through the high load again.
-				var load_amount=smoothstep(0,.19,g.swing)*(1.-smoothstep(.19,.46,g.swing))
+				var contact=target-direction*.223
+				# Lift outside the guard, then turn the shoulder and descend.
+				var coil=chamber(g.swing)
 				var start=wrist-shoulder
 				var reach=contact-shoulder
-				var lift=Vector3(s*.068,.096 if upper else .035,.06 if upper else -.028)
-				var baseline=start.normalized()*clampf(start.length(),.265,.563)
-				var radius=lerpf(baseline.length(),clampf(reach.length(),.265,.574),weight)
-				if upper: radius=lerpf(radius,.30 if g.heavy else .35,load_amount*.83)
-				var offset_arm=baseline.normalized().slerp(reach.normalized(),weight)*radius+lift*load_amount
-				offset_arm.x+=s*.072*sin(weight*PI)
-				wrist=shoulder+offset_arm.normalized()*radius
-				pole=pole.lerp(Vector3(1.3*s,.05,.31 if upper else -.36),weight)
+				var load_dir=Vector3(s*.048,.04,-.275) if g.heavy else Vector3(s*.025,-.16,-.30)
+				var radius=lerpf(clampf(start.length(),.265,.563),load_dir.length(),coil)
+				radius=lerpf(radius,clampf(reach.length(),.265,.574),weight)
+				var path=start.normalized().slerp(load_dir.normalized(),coil)
+				path=path.slerp(reach.normalized(),weight)
+				wrist=shoulder+path*radius
+				pole=pole.lerp(Vector3(.42*s,-.64,.81),maxf(coil,weight))
 			b.solve(b.arms[i],shoulder,wrist,pole,.315,.269)
 			var hand=b.arms[i][2]
 			hand.basis=b.arms[i][1].basis
@@ -224,6 +232,15 @@ static func down(a,g):
 			var turn=hand.basis.y.angle_to(aim)
 			var swivel=minf(1.,deg_to_rad(22.)/maxf(turn,.0001))
 			hand.basis=Basis(Quaternion.IDENTITY.slerp(Quaternion(hand.basis.y,aim),power*swivel))*hand.basis
+		# The elbow hinge defines the bend plane, not the grip. Roll the
+		# knuckles outward while loading and turn them over during extension.
+		if upper and g.stage<=g.MOUNT and g.posture_amount>0.:
+			for i in 2:
+				var glove=b.arms[i][2]
+				var turn=1.28
+				if g.striker==g.top and i==int(g.heavy):
+					turn+=.35*chamber(g.swing)-.95*drive(g.swing)
+				glove.basis*=Basis(Vector3.UP,(i*2-1)*turn*g.posture_amount)
 		SHOT_POSE.attach_head(b)
 		b.lower.follow(b)
 

@@ -31,7 +31,7 @@ func _ready():
 	body.font_names = PackedStringArray(["Segoe UI","Arial","sans-serif"])
 	body.font_weight = 600
 	for key in ["blue","red","arena"]:
-		var img = Image.load_from_file("res://board/art-"+key+".webp")
+		var img = Image.load_from_file("res://art/art-"+key+".webp")
 		if img==null or img.is_empty():
 			push_error("Missing menu render: "+key)
 			continue
@@ -41,8 +41,6 @@ func _ready():
 	if get_tree().has_meta("menu_page"):
 		get_tree().remove_meta("menu_page")
 	show_page(first)
-	if OS.get_environment("CAGEBOUND_PLAYTEST")=="1":
-		test_entry()
 
 func add_at(parent,node,x,y,w,h):
 	parent.add_child(node)
@@ -337,19 +335,3 @@ func _unhandled_key_input(event):
 	if event.is_pressed() and not event.is_echo() and event.keycode==KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		show_page("quit" if page=="home" else ("career" if page=="tape" else "home"))
-
-func test_entry():
-	# Drive the same focused buttons as the player in the opt-in packaged check.
-	for expected in ["home","exhibition"]:
-		await RenderingServer.frame_post_draw
-		if page!=expected or art.size()!=3:
-			push_error("Unexpected menu screen: "+page)
-			get_tree().quit(1)
-			return
-		screen.find_child("Exhibition" if expected=="home" else "StartFight",true,false).grab_focus()
-		for down in [true,false]:
-			var key = InputEventKey.new()
-			key.keycode = KEY_ENTER
-			key.pressed = down
-			Input.parse_input_event(key)
-		Input.flush_buffered_events()
