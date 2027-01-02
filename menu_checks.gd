@@ -60,6 +60,12 @@ func run():
 	await shot("home")
 	await tap(KEY_ENTER)
 	check(menu.page=="exhibition","Enter opens Exhibition")
+	check(menu.page=="exhibition" and menu.broadcast.cards.size()==2,"Exhibition tape")
+	for i in 8:
+		menu.screen.find_child("Heavier",true,false).pressed.emit()
+		await process_frame
+	check(menu.broadcast.division==1,"Eight exhibition divisions")
+	await create_timer(.48).timeout
 	await shot("exhibition")
 	await tap(KEY_ESCAPE)
 	for page in ["settings","credits","career"]:
@@ -78,8 +84,10 @@ func run():
 			check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Crowd")),"Mute crowd separately")
 			var path="res://dist/settings-check.cfg"
 			var test_options=preload("res://game_settings.gd").new(path)
+			test_options.fps=true
 			test_options.levels[1]=31
 			check(test_options.save()==OK and preload("res://game_settings.gd").new(path).levels[1]==31,"Saved crowd level reloads independently")
+			check(preload("res://game_settings.gd").new(path).fps,"FPS setting persisted")
 			menu.options.levels=before
 			menu.options.apply_audio()
 			for bus in menu.options.BUSES:
@@ -173,6 +181,10 @@ func run():
 	menu.screen.get_node("Slot1").pressed.emit()
 	check(menu.career.ready() and menu.career.opponent_name()==booked,"Resume camp")
 	await tap(KEY_ENTER)
+	check(menu.page=="tape" and menu.broadcast.cards[1].name==booked,"Career tape")
+	await create_timer(.48).timeout
+	await shot("tape")
+	await tap(KEY_ENTER)
 	for i in 4: await process_frame
 	arena=current_scene
 	check(arena.ranked and arena.banner=="" and arena.hud.career_enabled,"Career live")
@@ -220,6 +232,16 @@ func run():
 	await shot("rematch")
 	var saved=preload("res://career.gd").new(path)
 	check(saved.load_slot(1) and saved.wins==1 and saved.d.event==-1 and saved.d.history.size()==1,"Event persisted")
+	var spare=preload("res://career.gd").new(path)
+	check(spare.create(2,saved.d.player,0) and spare.book(0),"Spare slot for delete test")
+	current_scene.hub.go("Saves")
+	current_scene.screen.get_node("Delete2").pressed.emit()
+	await shot("delete-slot")
+	current_scene.screen.get_node("CancelDelete").pressed.emit()
+	check(saved.exists(2),"Cancel keeps save")
+	current_scene.screen.get_node("Delete2").pressed.emit()
+	current_scene.screen.get_node("ConfirmDelete").pressed.emit()
+	check(not saved.exists(2) and saved.exists(1),"Only selected slot and backup deleted")
 	print("Reload ",path)
 	current_scene.queue_free()
 	await create_timer(.45).timeout

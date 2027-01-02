@@ -1,6 +1,12 @@
 extends RefCounted
 
-const DIVISIONS=["Bantamweight","Lightweight","Middleweight"]
+const DIVISIONS=["Flyweight","Bantamweight","Featherweight","Lightweight","Welterweight","Middleweight","Light Heavyweight","Heavyweight"]
+const LIMITS=[125,135,145,155,170,185,205,265]
+const HEIGHTS=[165,170,174,177,180,183,187,190]
+const COUNTRIES=["Estonia","Brazil","Canada","England","France","Georgia","Ireland","Japan","Mexico","Nigeria","Poland","Spain","Sweden","USA","Australia","New Zealand","South Africa","Finland","Germany","Kazakhstan","China","Netherlands"]
+const BEARDS=["Clean shaven","Stubble","Beard"]
+const HAIR_COLORS=["Natural","Black","Chestnut","Copper","Blond","Silver"]
+const DYES=["","191618","523023","9a4826","c9a264","928e86"]
 const STYLES=["Boxer","Kickboxer","Wrestler","Counter striker","Pressure fighter","Submission artist"]
 const SKIN=["643923","8b5034","a76d4b","c18b63","d89d78","e0b294"]
 const HAIR=["Shaved","Dark fade","Copper crop","Blond fade","Coils","Buzz cut"]
@@ -25,11 +31,12 @@ const DRILLS=["Pad timing","Grapple reads","Jump rope"]
 
 static func roster_entry(division,index):
 	var n=(index*13+division*7)%33
-	var family=(n*7+division*4)%33
-	if index%11==0 and division==0: family=index
-	var base=[170,177,183][division]
+	var family=(index*7+division*5)%33
+	if index==0 and division==1: family=0
+	var base=HEIGHTS[division]
 	return {"name":FIRST[(index+division*11)%33]+" "+LAST[family],
-		"style":(index*5+division*3)%6,"skin":(n+index/3+division*2)%6,
+		"age":22+(index*7+division*3)%16,"country":(index*3+division)%COUNTRIES.size(),
+		"beard":(index/2+division)%3,"dye":0,"style":(index*5+division*3)%6,"skin":(n+index/3+division*2)%6,
 		"hair":(index*5+index/4+division)%6,"cm":base+(index*7+division*5)%13-6,
 		"kit":(index*7+division)%20,"w":3+index/2+(10-index%11),"l":n%6,
 		"form":[], "heat":0,"series":[0,0,0]}

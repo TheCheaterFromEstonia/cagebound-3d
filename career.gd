@@ -28,7 +28,7 @@ var shorts_index := 0
 const Content=preload("res://career_content.gd")
 const USER=-1
 const NONE=-2
-const FORMAT=1
+const FORMAT=2
 var d={}
 var slot=0
 var folder="user://careers"
@@ -60,14 +60,16 @@ func exists(n):
 func _read(path):
 	if not FileAccess.file_exists(path): return {}
 	var config=ConfigFile.new()
-	if config.load(path)!=OK or config.get_value("save","version",0)!=FORMAT: return {}
+	if config.load(path)!=OK: return {}
+	var version=config.get_value("save","version",0)
+	if version not in [1,FORMAT]: return {}
 	var world=config.get_value("save","world",{})
 	var stats=config.get_value("save","stats",{})
 	if not (world is Dictionary and stats is Dictionary and stats.has_all(FIELDS)): return {}
 	if not world.has_all(["player","roster","ladders","guarantees","offers","contract","division","league","week","gym","fatigue","fans","skills","log","ledger","event","deck","coach","sessions","belts","history","last","saved"]): return {}
 	if not (world.roster is Array and world.ladders is Array and world.player is Dictionary): return {}
 	if world.roster.size()!=33 or world.ladders.size()!=3: return {}
-	if world.league not in range(3) or world.division not in range(3) or world.gym not in range(Content.GYMS.size()): return {}
+	if world.league not in range(3) or world.division not in range(Content.DIVISIONS.size()) or world.gym not in range(Content.GYMS.size()): return {}
 	if stats.shorts_index not in range(SHORTS.size()) or world.event not in range(-1,Content.EVENTS.size()): return {}
 	if not (world.contract is Dictionary and world.offers is Array and world.skills is Array and world.skills.size()==3): return {}
 	if world.contract and not world.contract.has_all(["id","purse","weeks","stake","belt","eliminator"]): return {}
@@ -82,7 +84,28 @@ func _read(path):
 	for f in world.roster+[world.player]:
 		if not (f is Dictionary and f.has_all(["name","cm","style","skin","hair","form"])): return {}
 		if f.style not in range(6) or f.skin not in range(6) or f.hair not in range(6): return {}
+	# V1 stored 135, 155 and 185 as indices zero through two.
+	# Convert only in memory until the next successful autosave.
+	if version==1:
+		if world.division not in range(3): return {}
+		world.division=[1,3,5][world.division]
+	for id in range(USER,33):
+		var f=world.roster[id] if id!=USER else world.player
+		f.merge({"age":24 if id==USER else 22+id%16,"country":0 if id==USER else id%Content.COUNTRIES.size(),
+			"dye":0,"beard":0 if f.hair in [2,3,5] else 2})
+		if f.country not in range(Content.COUNTRIES.size()) or f.dye not in range(Content.DYES.size()) or f.beard not in range(3): return {}
 	return {"world":world,"stats":stats}
+
+# The hub calls this only from the named slot's confirmation screen.
+func delete_slot(n):
+	if n not in [1,2,3] or not exists(n): return false
+	for suffix in [".tmp",".bak",""]:
+		var path=file_name(n)+suffix
+		if FileAccess.file_exists(path) and DirAccess.remove_absolute(path)!=OK: return false
+	if slot==n:
+		slot=0
+		d={}
+	return not exists(n)
 
 func load_slot(n):
 	if n<1 or n>3: return false
@@ -131,12 +154,14 @@ func create(n,profile,division,import_old=false):
 		win_streak=0
 		shorts_index=0
 	slot=n
+	if not import_old: shorts_index=clampi(profile.get("kit",0),0,SHORTS.size()-1)
 	var league_id=unlocked()
 	d={"player":profile.duplicate(true),"division":division,"league":league_id,
 		"roster":[],"ladders":[],"guarantees":[NONE,NONE,NONE],"offers":[],"contract":{},
 		"week":1,"gym":0,"fatigue":0,"fans":wins*120,"skills":[0,0,(conditioning-2)*3],
 		"log":[],"ledger":[],"event":-1,"deck":[],"coach":0,"sessions":0,
 		"belts":[0,0,0],"history":[],"last":NONE,"saved":""}
+	d.player.merge({"age":24,"country":0,"dye":0,"beard":2})
 	var affinity=Content.AFFINITY[profile.style]
 	d.skills[affinity]=mini(30,d.skills[affinity]+3)
 	conditioning=mini(10,2+d.skills[2]/3)
@@ -181,10 +206,21 @@ func rank_of(i):
 func rank_label(i):
 	return "Champion" if rank_of(i)==0 else "#%d"%rank_of(i)
 
+func overall(id):
+	# Skill points are earned by training. Opposition strength follows
+	# promotion, rank and current form, with room for an upset.
+	if id==USER:
+		var xp=d.skills[0]+d.skills[1]+d.skills[2]
+		return clampi(53+roundi(xp*.38)+mini(13,wins),0,100)
+	var foe=d.roster[id]
+	var form=0
+	for result in foe.form: form+=result
+	return clampi(50+11*d.league+2*(11-rank_of(id))+clampi(form,-5,5),0,100)
+
 func difficulty():
 	var level=unlocked() if d.is_empty() else d.league
-	var tier=0. if d.is_empty() or d.contract.is_empty() else (11-rank_of(d.contract.id))*.009
-	return [.82,.96,1.10][level]+tier
+	if d.is_empty() or d.contract.is_empty(): return [.82,.96,1.10][level]
+	return clampf(.82+(overall(d.contract.id)-50)*.0085,.78,1.25)
 
 func select_shorts(delta):
 	shorts_index=posmod(shorts_index+delta,SHORTS.size())
@@ -424,3 +460,11 @@ func finish(outcome,method="decision"):
 	log_entry(line)
 	draw_event()
 	return _save()
+
+static func contrast_kit(primary,preferred):
+	var a=Color(SHORTS[primary][1])
+	for shift in SHORTS.size():
+		var i=(preferred+shift)%SHORTS.size()
+		var b=Color(SHORTS[i][1])
+		if Vector3(a.r-b.r,a.g-b.g,a.b-b.b).length()>.57: return i
+	return preferred

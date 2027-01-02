@@ -130,8 +130,6 @@ class Overlay extends Control:
 	var rival_name="Leo Varga"
 	var player_name="PLAYER"
 	func opponent_short() -> String:
-		if not career_enabled or career == null:
-			return "VARGA"
 		var parts: PackedStringArray = str(rival_name).strip_edges().split(" ", false)
 		return parts[-1].to_upper() if not parts.is_empty() else "OPPONENT"
 

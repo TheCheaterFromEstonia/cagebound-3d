@@ -20,6 +20,7 @@ var audio = preload("res://fight_audio.gd").new()
 var voice = preload("res://voice.gd").new()
 var fx = preload("res://fight_fx.gd").new()
 var ranked := false
+var matchup={}
 var rival := "VARGA"
 var score := 0
 var baseline := 0.0
@@ -68,6 +69,14 @@ func _ready():
 			f.scale=Vector3.ONE*f.standing_scale
 		player.punch_bonus=career.d.skills[0]*.0025
 		player.guard_bonus=career.d.skills[1]*.005
+	if not ranked and from_menu and get_tree().has_meta("matchup"):
+		matchup=get_tree().get_meta("matchup")
+		get_tree().remove_meta("matchup")
+		player.body.profile=matchup.cards[0]
+		cpu.body.profile=matchup.cards[1]
+		for f in [player,cpu]:
+			f.standing_scale=f.body.profile.cm/177.
+			f.scale=Vector3.ONE*f.standing_scale
 	add_child(audio)
 	add_child(voice)
 	add_child(fx)
@@ -90,6 +99,11 @@ func _ready():
 	debug_layer.layer = 10
 	add_child(debug_layer)
 	hud.set_career(career,ranked)
+	if matchup:
+		hud.overlay.rival_name=matchup.cards[1].name
+		hud.overlay.player_name=matchup.cards[0].name.get_slice(" ",1).to_upper()
+		hud.scorebug.player_name=hud.overlay.player_name
+		hud.scorebug.division=career.Content.DIVISIONS[matchup.division].to_upper()+" BOUT"
 	corners()
 	frame(1)
 	failure.hide()
@@ -104,6 +118,7 @@ func _ready():
 func choose_kits():
 	var palette=career.SHORTS
 	var index=career.shorts_index if ranked else randi_range(0,palette.size()-1)
+	if matchup: index=matchup.kits[0]
 	var primary=Color(palette[index][1])
 	var alternatives=[]
 	for kit in palette:
@@ -113,8 +128,8 @@ func choose_kits():
 	player.body.lower.shorts_material.albedo_color=primary
 	var second=alternatives.pick_random()
 	if ranked:
-		second=Color(palette[cpu.body.profile.kit][1])
-		if not alternatives.has(second): second=alternatives[cpu.body.profile.kit%alternatives.size()]
+		second=Color(palette[career.contrast_kit(index,cpu.body.profile.kit)][1])
+	if matchup: second=Color(palette[matchup.kits[1]][1])
 	cpu.body.lower.shorts_material.albedo_color=second
 
 func corners():
@@ -150,7 +165,7 @@ func corners():
 		f.reset_physics_interpolation()
 	baseline = player.hp-cpu.hp
 	brain = Brain.new()
-	if ranked:
+	if ranked or matchup:
 		brain.style=cpu.body.profile.style
 		ground.style=brain.style
 		ground.shot_wait=[29.,32.,9.,24.,16.,12.][brain.style]

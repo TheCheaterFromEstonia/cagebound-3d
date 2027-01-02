@@ -4,7 +4,7 @@ const World=preload("res://career.gd")
 const C=preload("res://career_content.gd")
 const ACCENT=Color("ff687b")
 const GREEN=Color("80e4b7")
-const INK=Color("303139")
+const INK=Color("293747")
 const TABS=["Office","Rankings","Gym","Money","Rivalries","Fighter","Saves"]
 var m
 var c
@@ -12,7 +12,8 @@ var p
 var d
 var tab="Saves"
 var draft={}
-var division=1
+var division=3
+var deleting=0
 var target_slot=0
 var name_field
 var drill=-1
@@ -30,6 +31,7 @@ var offset=0
 
 func go(where="Office",note=""):
 	drill=-1
+	deleting=0
 	confirm=false
 	offset=0
 	tab=where
@@ -55,12 +57,15 @@ func draw(menu):
 		creator()
 		return
 	if c.slot:
-		line("%s    /    %s    /    %d-%d-%d    /    $%d"%[d.player.name,c.promotion().mark,c.wins,c.losses,c.draws,c.cash],327,54,718,21,m.WHITE,true)
+		line("%s    /    %s    /    %d-%d-%d    /    $%d"%[d.player.name,c.promotion().mark,c.wins,c.losses,c.draws,c.cash],363,59,687,19,m.WHITE,true)
+		line("%d OVR"%c.overall(-1),247,57,116,22,Color("f7c568"),true)
 		if drill>=0:
 			practice()
 			return
 		for i in TABS.size():
-			btn("Tab"+str(i),TABS[i],64+i*166,118,155,go.bind(TABS[i]),tab==TABS[i],42)
+			var x=64+i*165
+			m.button(p,"Tab"+str(i),x,117,161,45,m.TILE if tab==TABS[i] else Color.TRANSPARENT,go.bind(TABS[i]),TABS[i].to_upper(),16)
+			m.panel(p,x,162,161,3,m.RED if tab==TABS[i] else INK,0)
 		m.message.text="Slot %d    /    Autosaved %s    /    Week %d    /    %d fans"%[c.slot,d.saved,d.week,d.fans]
 		if c.recovered: m.message.text="Recovered from backup. Use Saves to save this copy."
 		if c.error!="": m.message.text=c.error
@@ -75,7 +80,32 @@ func draw(menu):
 
 	if c.error!="": m.message.text=c.error
 
+func ask_delete(n):
+	deleting=n
+	m.show_page("career")
+
+func erase(n):
+	if n!=deleting or n not in [1,2,3]: return
+	var active=c.slot==n
+	if not c.delete_slot(n):
+		go("Saves","Could not delete the slot. Check file permissions.")
+		return
+	if active:
+		m.career=World.new(c.folder)
+		m.get_tree().remove_meta("career_session")
+	go("Saves","Deleted slot %d."%n)
+
 func slots():
+	if deleting:
+		var file=World.new(c.folder)
+		var who=file.d.player.name if file.load_slot(deleting) else "Unreadable career"
+		m.panel(p,235,219,810,327)
+		line("Delete slot %d?"%deleting,272,246,712,36,m.WHITE,true)
+		line(who,272,317,702,25,ACCENT,true)
+		line("This permanently removes the career and its backup.",272,376,717,19)
+		btn("CancelDelete","Keep career",272,450,339,go.bind("Saves")).grab_focus()
+		btn("ConfirmDelete","Delete slot %d"%deleting,639,450,360,erase.bind(deleting),true)
+		return
 	line("Career files",64,188,500,32,m.WHITE,true)
 	if c.slot:
 		btn("Save","Save slot %d now"%c.slot,1000,186,215,manual,true)
@@ -91,6 +121,8 @@ func slots():
 		m.panel(p,x,255,370,350)
 		line("0%d    /    %s"%[n,"BACKUP" if file.recovered else ("CAREER" if present else "AVAILABLE")],x+25,280,318,15,ACCENT,true)
 		line(file.d.player.name if read else ("Unreadable file" if present else "New fighter"),x+25,330,320,29,m.WHITE,true)
+		if present:
+			btn("Delete"+str(n),"Delete",x+245,273,98,ask_delete.bind(n),false,36)
 		if read:
 			line(file.division_name()+"   /   "+file.promotion().mark,x+25,388,315)
 			line(file.record_text(),x+25,424,319)
@@ -118,8 +150,8 @@ func select(n):
 		else: m.message.text=file.error
 	else:
 		target_slot=n
-		division=1
-		draft={"name":"Alex Stone","cm":177,"hair":1,"skin":3,"style":0,"form":[]}
+		division=3
+		draft={"age":24,"country":0,"dye":0,"beard":2,"kit":0,"name":"Alex Stone","cm":177,"hair":1,"skin":3,"style":0,"form":[]}
 		go("Create")
 
 func activate(file):
@@ -128,43 +160,47 @@ func activate(file):
 	go()
 
 func creator():
-	m.panel(p,64,145,560,475)
-	line("SLOT 0%d   /   NEW FIGHTER"%target_slot,92,168,470,16,ACCENT,true)
-	name_field=m.add_at(p,LineEdit.new(),92,207,505,52)
+	var middle=C.HEIGHTS[division]
+	m.panel(p,64,123,620,510)
+	line("FIGHTER PROFILE     /     SLOT 0%d"%target_slot,86,139,540,15,ACCENT,true)
+	name_field=m.add_at(p,LineEdit.new(),86,179,574,46)
 	name_field.mouse_filter=Control.MOUSE_FILTER_STOP
 	name_field.max_length=20
 	name_field.add_theme_font_size_override("font_size",24)
 	name_field.text=draft.name
 	name_field.placeholder_text="Fighter name"
 	name_field.text_changed.connect(func(value): draft.name=value)
-	var values=[C.DIVISIONS[division],"%d cm"%draft.cm,C.STYLES[draft.style],C.HAIR[draft.hair],"Tone "+str(1+draft.skin)]
-	for i in 5:
-		var y=277+53*i
-		line(["Division","Height","Base style","Hair","Skin"][i],94,y+6,150,17,m.MUTED)
-		btn("Prev"+str(i),"<",253,y,46,cycle.bind(i,-1),false,40)
-		m.text(p,values[i],301,y+6,247,18,m.WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
-		btn("Next"+str(i),">",550,y,46,cycle.bind(i,1),false,40)
-	m.panel(p,201,497,32,24,Color(C.SKIN[draft.skin]),6)
-	btn("Create","Start fresh    /    $250",92,551,505,create.bind(false),true)
-	preview(draft,650,145,566,410,0)
+	var values=[C.DIVISIONS[division],"%d cm"%draft.cm,C.STYLES[draft.style],C.HAIR[draft.hair],"Tone "+str(1+draft.skin),C.BEARDS[draft.beard],C.HAIR_COLORS[draft.dye],C.COUNTRIES[draft.country],str(draft.age),c.SHORTS[draft.kit][0]]
+	for i in values.size():
+		var y=233+78*(i%5)
+		var x=86+297*(i/5)
+		line(["DIVISION","HEIGHT","BASE STYLE","HAIR","SKIN","FACIAL HAIR","HAIR COLOR","REPRESENTING","AGE","SHORTS"][i],x,y,210,14,m.MUTED,true)
+		btn("Prev"+str(i),"<",x,y+24,36,cycle.bind(i,-1),false,39)
+		m.text(p,values[i],x+38,y+31,200,17,m.WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
+		btn("Next"+str(i),">",x+240,y+24,36,cycle.bind(i,1),false,39)
+		if i in [4,9]:
+			m.panel(p,x+233,y+2,43,15,Color(C.SKIN[draft.skin] if i==4 else c.SHORTS[draft.kit][1]),2)
+	preview(draft,705,123,511,394,draft.kit)
+	line("%d LB     /     %s"%[C.LIMITS[division],C.DIVISIONS[division].to_upper()],726,143,459,17,m.WHITE,true)
+	btn("Create","Start career     /     $250",705,529,511,create.bind(false),true,52)
 	if c.legacy:
-		btn("Import","Import original record, cash and conditioning",650,569,566,create.bind(true))
-		btn("Slots","Change slot",852,48,184,go.bind("Saves"))
+		btn("Import","Import original record, cash and conditioning",705,591,511,create.bind(true),false,42)
 	else:
-		btn("Slots","Choose a different slot",650,569,566,go.bind("Saves"))
-	var head_start=["Punch power","Guard strength","Stamina"][C.AFFINITY[draft.style]]
-	m.message.text="%s   /   %s +3 XP   /   All moves stay available."%[C.STYLES[draft.style],head_start]
+		btn("Slots","Change slot",705,591,511,go.bind("Saves"),false,42)
+	var focus=["Punch power","Guard strength","Stamina"][C.AFFINITY[draft.style]]
+	m.message.text="%s   /   %s +3 XP   /   Suggested height %d cm"%[C.STYLES[draft.style],focus,middle]
 
 func cycle(row,direction):
-	var mid=[170,177,183]
 	if row==0:
-		division=posmod(division+direction,3)
-		draft.cm=mid[division]
+		division=posmod(division+direction,C.DIVISIONS.size())
+		draft.cm=C.HEIGHTS[division]
 	elif row==1:
-		draft.cm=mid[division]+posmod(draft.cm-mid[division]+6+direction,13)-6
+		draft.cm=C.HEIGHTS[division]+posmod(draft.cm-C.HEIGHTS[division]+6+direction,13)-6
+	elif row==8: draft.age=18+posmod(draft.age-18+direction,23)
 	else:
-		var key=["style","hair","skin"][row-2]
-		draft[key]=posmod(draft[key]+direction,6)
+		var key=["style","hair","skin","beard","dye","country","age","kit"][row-2]
+		var count=[C.STYLES,C.HAIR,C.SKIN,C.BEARDS,C.DYES,C.COUNTRIES,[],c.SHORTS][row-2].size()
+		draft[key]=posmod(draft[key]+direction,count)
 	go("Create")
 
 func create(legacy):
@@ -178,36 +214,7 @@ func create(legacy):
 
 func preview(profile,x,y,w,h,kit,portrait=false):
 	m.panel(p,x,y,w,h)
-	var container=m.add_at(p,SubViewportContainer.new(),x,y,w,h)
-	var view=SubViewport.new()
-	view.size=Vector2i(w,h)
-	view.own_world_3d=true
-	view.msaa_3d=Viewport.MSAA_2X
-	view.transparent_bg=true
-	view.render_target_update_mode=SubViewport.UPDATE_ONCE
-	container.add_child(view)
-	var f=preload("res://fighter.gd").new()
-	view.add_child(f)
-	f.body.profile=profile
-	if not f.build(profile.has('kit')): return
-	if not portrait: f.scale=Vector3.ONE*profile.cm/177.
-	f.body.lower.shorts_material.albedo_color=Color(c.SHORTS[kit][1])
-	f.rotation.y=-.47
-	f.pose(0.,0.)
-	var camera=Camera3D.new()
-	view.add_child(camera)
-	camera.position=Vector3(0,1.3,-2.36)
-	camera.look_at(Vector3(0,1.27,0))
-	camera.fov=33
-	if portrait:
-		camera.position=Vector3(0,1.52,-1.47)
-		camera.look_at(Vector3(0,1.42,0))
-		camera.fov=32
-	for i in 2:
-		var light=DirectionalLight3D.new()
-		view.add_child(light)
-		light.rotation=Vector3(-.6,2.4 if i==0 else -1.6,0)
-		light.light_energy=1.6 if i==0 else .7
+	return m.broadcast.portrait(m,p,profile,Rect2(x,y,w,h),kit,profile.has("w"),portrait)
 
 func office():
 	var gym=C.GYMS[d.gym]
@@ -228,7 +235,8 @@ func office():
 			preview(foe,x+381,311,172,184,foe.kit,true)
 			m.wash(p,x+381,455,172,40,Color(m.TILE,0),m.TILE)
 			line(offer.stake.to_upper()+"    /    "+("FULL CAMP" if i==0 else "SHORT NOTICE"),x+24,320,505,15,ACCENT,true)
-			line(c.rank_label(offer.id)+"   "+foe.name,x+24,351,362,27,m.WHITE,true)
+			line(c.rank_label(offer.id)+"   "+foe.name,x+24,350,291,25,m.WHITE,true)
+			line("%d OVR"%c.overall(offer.id),x+295,357,95,18,Color("f7c568"),true)
 			line("%s    /    %d cm    /    %d-%d"%[C.STYLES[foe.style],foe.cm,foe.w,foe.l],x+24,403,378,17,m.MUTED)
 			var blocks="3 blocks" if offer.weeks==6 else "1 block"
 			line("%d weeks   /   %s   /   $%d to win"%[offer.weeks,blocks,offer.purse],x+24,447,377,18)
@@ -245,15 +253,15 @@ func camp():
 	var gym=C.GYMS[d.coach]
 	m.panel(p,64,244,465,377)
 	line(d.contract.stake.to_upper()+"   /   $%d TO WIN"%d.contract.purse,88,269,420,15,ACCENT,true)
-	line("vs "+foe.name,88,310,415,31,m.WHITE,true)
-	line("%s   /   %d cm"%[C.STYLES[foe.style],foe.cm],88,362,406,19)
+	line("vs "+foe.name,88,310,413,28,m.WHITE,true)
+	line("%s   /   %d cm   /   %d OVR"%[C.STYLES[foe.style],foe.cm,c.overall(d.contract.id)],88,362,406,19)
 	line(gym[0]+"   /   "+gym[1],88,423,415,18,m.MUTED)
 	line("Fatigue %d%%   /   Stamina %+.1f%%"%[d.fatigue,c.stamina_bonus()*100],88,464,411)
 	line("Shorts    /    "+c.SHORTS[c.shorts_index][0],88,545,409,18)
 	m.panel(p,427,545,72,29,Color(c.SHORTS[c.shorts_index][1]),7)
 	if c.ready():
-		preview(foe,555,244,661,292,foe.kit)
-		btn("Fight","Fight now    /    "+c.promotion().mark,555,553,661,m.start.bind(true),true,68).grab_focus()
+		preview(foe,555,244,661,292,c.contrast_kit(c.shorts_index,foe.kit))
+		btn("Fight","Tale of the tape    /    "+c.promotion().mark,555,553,661,m.show_page.bind("tape"),true,68).grab_focus()
 	else:
 		line("Camp    /    1 block left" if d.sessions==1 else "Camp    /    %d blocks left"%d.sessions,558,242,642,28,m.WHITE,true)
 		for i in 4:
@@ -290,7 +298,7 @@ func rankings():
 		line("C" if r==0 else str(r),80,y,43,17,color,true)
 		line(f.name,130,y,227,17,color,true)
 		line(C.STYLES[f.style],364,y,183,17,m.MUTED)
-		line("%d cm"%f.cm,552,y,97,17,m.MUTED)
+		line("%d OVR"%c.overall(id),552,y,105,17,Color("f7c568"),true)
 		line("%d-%d"%([c.wins,c.losses] if id==-1 else [f.w,f.l]),665,y,110,17,color)
 	m.panel(p,803,187,413,433)
 	line("Promotions",826,210,355,25,m.WHITE,true)

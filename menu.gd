@@ -2,7 +2,7 @@ extends Control
 
 # Clubhouse uses the 1280 × 720 design viewport. The fight HUD is a separate scene layer.
 const RED = Color("e51e39")
-const TILE = Color("202126")
+const TILE = Color("19222f")
 const WHITE = Color("fafafa")
 const MUTED = Color("b9bac3")
 var career = preload("res://career.gd").new()
@@ -13,6 +13,7 @@ var art = {}
 var page = ""
 var screen: Control
 var message: Label
+var broadcast=preload("res://fight_broadcast.gd").new()
 var hub=preload("res://career_hub.gd").new()
 var meter=preload("res://frame_meter.gd").new()
 var starting := false
@@ -52,9 +53,9 @@ func add_at(parent,node,x,y,w,h):
 func style(color,radius=22,border=Color.TRANSPARENT):
 	var box = StyleBoxFlat.new()
 	box.bg_color = color
-	box.set_corner_radius_all(radius)
+	box.set_corner_radius_all(mini(5,radius))
 	if border.a>0:
-		box.set_border_width_all(3)
+		box.set_border_width_all(2)
 		box.border_color = border
 	return box
 
@@ -101,7 +102,7 @@ func button(parent,id,x,y,w,h,color,callback,caption="",size_px=20):
 	node.accessibility_name = caption if caption!="" else id.capitalize()
 	node.add_theme_font_override("font",title)
 	node.add_theme_font_size_override("font_size",size_px)
-	var radius = 22 if h>100 else 13
+	var radius = 4
 	for state in ["normal","hover","pressed","focus","disabled"]:
 		var fill = color
 		if state=="hover": fill = color.lightened(.08)
@@ -130,10 +131,11 @@ func arrow(parent,x,y):
 	mark.position = Vector2(x,y)
 
 func show_page(target):
-	if target!="career":
+	if target not in ["career","tape"]:
 		hub.drill=-1
 		hub.tab="Office" if career.slot else "Saves"
 		hub.confirm=false
+		hub.deleting=0
 	if screen:
 		remove_child(screen)
 		screen.queue_free()
@@ -141,9 +143,15 @@ func show_page(target):
 	screen = Control.new()
 	screen.name = "Screen"
 	add_at(self,screen,0,0,1280,720)
-	panel(screen,0,0,1280,720,Color("0c0d10"),0)
-	wash(screen,0,0,1280,340,Color("19191e"),Color("19191e00"))
-	panel(screen,62,54,10,39,RED,4)
+	panel(screen,0,0,1280,720,Color("090e15"),0)
+	wash(screen,0,0,1280,340,Color("111c29"),Color("111c2900"))
+	if target=="home":
+		home()
+		return
+	if target in ["exhibition","tape"]:
+		broadcast.tape(self,target=="tape")
+		return
+	panel(screen,62,54,7,37,RED,1)
 	text(screen,"Cagebound" if target=="home" else target.capitalize(),87,39,560,45,WHITE,true)
 	if page!="home":
 		button(screen,"Back",1064,48,152,48,TILE,show_page.bind("home"),"Back    Esc",17)
@@ -151,8 +159,6 @@ func show_page(target):
 		text(screen,"H A R B O R    F I G H T    L E A G U E",750,59,465,15,MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	message = text(screen,"",52,650,1176,17,MUTED,false,HORIZONTAL_ALIGNMENT_CENTER)
 	match page:
-		"home": home()
-		"exhibition": exhibition()
 		"career": career_screen()
 		"settings": settings_screen()
 		"credits": credits()
@@ -162,48 +168,29 @@ func show_page(target):
 			button(screen,"Quit",650,365,245,65,RED,get_tree().quit,"Quit game")
 
 func home():
-	var hero = button(screen,"Exhibition",64,142,626,470,Color("26282e"),show_page.bind("exhibition"))
-	# Keep cutouts and the arena inside the rounded frame.
-	pic(hero,"arena",2,30,622,418,Color("a599acaa"))
-	wash(hero,2,28,622,280,Color("26282e"),Color("26282e00"))
-	pic(hero,"blue",33,133,266,335)
-	pic(hero,"red",382,122,187,346)
-	wash(hero,2,350,622,98,Color("26282e00"),Color("26282e"))
-	panel(hero,20,448,586,22,Color("26282e"),0)
-	text(hero,"Exhibition",33,19,450,50,WHITE,true)
-	text(hero,"Bantamweight   /   3 rounds",36,90,480,18,MUTED)
-	arrow(hero,567,42)
-	var card = button(screen,"CareerMode",712,142,504,274,RED,show_page.bind("career"))
-	text(card,"Career Mode",30,22,420,39,WHITE,true)
-	arrow(card,451,39)
-	text(card,career.league(),32,83,430,19)
-	panel(card,32,151,438,1,Color("ffffff60"),0)
-	text(card,"RECORD",32,176,200,14,Color("ffdae1"))
-	text(card,"%d – %d – %d"%[career.wins,career.losses,career.draws],32,199,210,29,WHITE,true)
-	text(card,"NEXT OPPONENT",225,176,250,14,Color("ffdae1"))
-	var opponent=career.opponent_name() if career.slot else "Choose save"
-	text(card,opponent,225,199,250,23 if opponent.length()>13 else 29,WHITE,true)
-	button(screen,"Settings",712,438,241,174,TILE,show_page.bind("settings"),"Settings",30)
-	button(screen,"Credits",975,438,241,174,TILE,show_page.bind("credits"),"Credits",30)
-	text(screen,"Arrow keys   Navigate         Enter   Select",64,650,550,16,MUTED)
-	button(screen,"Exit",1090,641,126,44,TILE,show_page.bind("quit"),"Quit game",16)
-	hero.grab_focus()
-
-func exhibition():
-	var stage = panel(screen,64,138,1152,477,Color("1c1d22"))
-	pic(stage,"arena",90,0,972,477,Color("ffffff61"))
-	wash(stage,90,0,300,477,Color("1c1d22"),Color("1c1d2200"),true)
-	wash(stage,762,0,300,477,Color("1c1d2200"),Color("1c1d22"),true)
-	pic(stage,"blue",27,88,309,389)
-	pic(stage,"red",870,88,211,389)
-	text(stage,career.EXHIBITION.name,0,46,1152,48,WHITE,true,HORIZONTAL_ALIGNMENT_CENTER)
-	text(stage,"Bantamweight    /    3 × 1 min",0,121,1152,20,WHITE,false,HORIZONTAL_ALIGNMENT_CENTER)
-	panel(stage,260,203,632,86,Color("101115ed"),16)
-	text(stage,"Player",290,217,220,38,WHITE,true,HORIZONTAL_ALIGNMENT_RIGHT)
-	text(stage,"VS",530,228,92,25,Color("ff425c"),true,HORIZONTAL_ALIGNMENT_CENTER)
-	text(stage,"Varga",642,217,252,38,WHITE,true)
-	button(stage,"StartFight",426,350,300,66,RED,start.bind(false),"Start fight",24).grab_focus()
-	message.text="Exhibition colors are randomized at the bell."
+	pic(screen,"arena",0,0,1280,720,Color("98a7be99"))
+	wash(screen,0,0,1280,720,Color("080c14fc"),Color("0d141d63"),true)
+	wash(screen,320,0,960,720,Color("19112200"),Color("91273842"),true)
+	var f=preload("res://career_content.gd").roster_entry(3,6) if not career.slot else career.d.player
+	broadcast.portrait(self,screen,f,Rect2(526,0,742,720),career.shorts_index if career.slot else 5,true,true)
+	wash(screen,0,400,1280,320,Color("060a1000"),Color("06090eff"))
+	panel(screen,73,71,55,5,RED,0)
+	text(screen,"MIXED MARTIAL ARTS",73,90,480,17,MUTED,true)
+	text(screen,"CAGEBOUND",65,117,642,84,WHITE,true)
+	var items=[["Exhibition","FIGHT NOW","exhibition"],["CareerMode","CAREER","career"],["Settings","SETTINGS","settings"],["Credits","CREDITS","credits"]]
+	for i in items.size():
+		var entry=items[i]
+		var y=277+i*78
+		var b=button(screen,entry[0],72,y,443,68,Color("151e2bf0"),show_page.bind(entry[2]))
+		var rail=panel(b,0,0,5,68,Color("465469"),0)
+		text(b,"0%d"%(i+1),24,21,59,17,MUTED,true)
+		text(b,entry[1],78,12,308,29,WHITE,true)
+		arrow(b,397,24)
+		b.focus_entered.connect(func(): rail.add_theme_stylebox_override("panel",style(RED,0)))
+		b.focus_exited.connect(func(): rail.add_theme_stylebox_override("panel",style(Color("465469"),0)))
+		if i==0: b.grab_focus()
+	text(screen,"Arrow keys         Enter    Select",74,646,609,16,MUTED)
+	button(screen,"Exit",1090,632,126,48,TILE,show_page.bind("quit"),"Exit",17)
 
 func career_screen():
 	hub.draw(self)
@@ -289,7 +276,7 @@ func start(ranked):
 func _unhandled_key_input(event):
 	if event.is_pressed() and not event.is_echo() and event.keycode==KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		show_page("quit" if page=="home" else "home")
+		show_page("quit" if page=="home" else ("career" if page=="tape" else "home"))
 
 func test_entry():
 	# Drive the same focused buttons as the player in the opt-in packaged check.

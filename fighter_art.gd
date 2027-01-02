@@ -276,7 +276,7 @@ func career_head(source):
 		if hair and (profile.hair==0 or (profile.hair==5 and group!="Fade")): continue
 		var arrays=source.surface_get_arrays(i)
 		# crop.py groups eyebrows and beard together. Keep the eyebrows.
-		if group=="Brow" and profile.hair in [2,3,5]:
+		if group=="Brow" and profile.get("beard",2)==0:
 			var points=arrays[Mesh.ARRAY_VERTEX]
 			var indices=arrays[Mesh.ARRAY_INDEX]
 			var brows=PackedInt32Array()
@@ -330,8 +330,10 @@ func build(red):
 			mat.albedo_color=mat.albedo_color.darkened(.3)
 		if profile:
 			var hair=Color(["38251c","211916","994426","c49a5e","191316","49362a"][profile.hair])
+			if profile.get("dye",0)>0: hair=Color(preload("res://career_content.gd").DYES[profile.dye])
 			if key in ["Crop","Roots","Umber","Tips","Fade","Brow"]:
 				mat.albedo_color=hair.darkened(.55) if key in ["Brow","Roots"] else hair
+				if key=="Brow" and profile.get("beard",2)==1: mat.albedo_color=hair.lerp(skin.albedo_color,.68)
 				if key=="Fade": mat.albedo_color=hair.lerp(skin.albedo_color,.38)
 			if key in ["Concha","Vermilion"]: mat.albedo_color=skin.albedo_color.lerp(Color("832f2c"),.36)
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
