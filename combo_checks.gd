@@ -148,6 +148,7 @@ func cross_trial(rate,distance,linked=false,guard=false,low=false):
 	var tag="%d Hz cross %.2f linked=%s guard=%s low=%s"%[rate,distance,linked,guard,low]
 	if low: a.request(1,true)
 	else: press(0 if linked else 1)
+	var rear_ball=a.body.legs[1][2].to_global(a.body.BALL)
 	var crosses=0
 	var previous_angle=0.
 	var peak=0.
@@ -161,6 +162,15 @@ func cross_trial(rate,distance,linked=false,guard=false,low=false):
 		var e=a.sample_contact(b,dt)
 		a.stop_at_surface(b,e)
 		if a.attack==1 and not a.landed and not low:
+			if not linked and not guard and distance==1.30:
+				var pivot=a.body.legs[1][2].to_global(a.body.BALL)
+				check(pivot.distance_to(rear_ball)<.003,tag+" rear forefoot drift")
+				if not e.is_empty():
+					var hip=rad_to_deg(a.body.hips.rotation.y)
+					var shoulder_yaw=rad_to_deg(a.body.chest.rotation.y)
+					print(tag," hip %.1f shoulders %.1f impact %.3f"%[hip,shoulder_yaw,a.elapsed])
+					check(hip>39. and hip<48. and shoulder_yaw>57. and shoulder_yaw<67.,tag+" turn")
+					check(a.elapsed<=.18+dt,tag+" delivery")
 			var arm=a.body.arms[1]
 			var shoulder=arm[0].position
 			var elbow=arm[1].position

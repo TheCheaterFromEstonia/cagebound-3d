@@ -449,6 +449,18 @@ func animate(f,dt,_speed):
 	var head_cross=id==1 and not f.low
 	var straight=head_jab or head_cross
 	var pocket=1.-smoothstep(1.09,1.32,target_distance) if head_cross else 0.
+	# Pivot the rear foot and pelvis first. Let the shoulder finish the
+	# turn as the arm straightens. Use the contact phase on the way back.
+	var hip_lead=0.
+	var shoulder_finish=0.
+	if id==1:
+		var room=1.-.42*pocket
+		hip_lead=smoothstep(.08,.64,u)*(1.-smoothstep(1.02,1.90,u))*cancel*room
+		shoulder_finish=smoothstep(.32,.86,u)*(1.-smoothstep(1.09,1.92,u))*cancel*room
+		yaw+=.14*hip_lead
+		center.x-=.009*hip_lead
+		# Carry the rear shoulder forward as it rotates across the target.
+		center.z-=.012*shoulder_finish
 	var long_jab=smoothstep(1.19,1.36,target_distance) if head_jab else 0.
 	var roll=smoothstep(.22,.85,u)*(1.-smoothstep(1.08,1.79,u))*cancel if head_jab else 0.
 	if repeat and head_jab: roll=maxf(roll,.56*carry)
@@ -518,7 +530,7 @@ func animate(f,dt,_speed):
 		var lift_height=maxf(0,plant.y-BASE_FEET[i].y)
 		var heel=gait.roll[i]
 		if i==1 and not leg:
-			heel=maxf(heel,(.056 if rear else .026)*drive)
+			heel=maxf(heel,(.056 if rear else .026)*drive+.009*hip_lead)
 		plant.y=BASE_FEET[i].y+lift_height+heel
 		if leg and s!=side:
 			var step=smoothstep(.0,Footwork.TAKEOFF,u)*(1-smoothstep(1.68,2.28,u))*cancel
@@ -540,7 +552,7 @@ func animate(f,dt,_speed):
 		if not leg or s!=side:
 			var heading=TOE_YAW[i]
 			if leg: heading+=(1.42 if high else (1.22 if rear else -.16))*chamber
-			elif rear and s==1: heading+=drive*.61
+			elif rear and s==1: heading+=drive*.61+.116*hip_lead
 			elif hook and s==-1: heading-=drive*.32
 			var height=plant.y-lift_height
 			var pitch=-PI*.5-asin(clampf(height/BALL.length(),0,1))+atan2(.044,.178)
@@ -569,7 +581,7 @@ func animate(f,dt,_speed):
 	hips.position=center
 	hips.basis=pelvis_basis
 	chest.position=center+Vector3.UP*.045
-	var twist=-.38+side*(drive*(1.41 if rear else .72)-load_up*.17)
+	var twist=-.38+side*(drive*(1.41 if rear else .72)-load_up*.17)+.105*shoulder_finish
 	if head_cross:
 		# Let the rear arm leave the cheek before squaring the shoulders.
 		# A shorter cross needs less trunk rotation to keep the elbow inside.

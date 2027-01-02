@@ -20,7 +20,7 @@ func rest_between_rounds():
 	if hp>0: hp=minf(100.,hp+CORNER_HP)
 
 const MOVES = [
-	[3.0,.41,6.0*STAMINA_SCALE,.17,1.26], [5.6,.59,12.0*STAMINA_SCALE,.236,1.28],
+	[3.0,.41,6.0*STAMINA_SCALE,.17,1.26], [6.0,.576,12.0*STAMINA_SCALE,.222,1.28],
 	[7.1,.54,11.0*STAMINA_SCALE,.225,1.04], [8.2,.62,14.0*STAMINA_SCALE,.258,1.08],
 	[3.9,.85,15.0*STAMINA_SCALE,.35,1.38], [6.5,1.01,21.0*STAMINA_SCALE,.43,1.52],
 	[8.6,1.16,28.0*STAMINA_SCALE,.49,1.27]]
@@ -79,7 +79,7 @@ var chain := 0
 # Earliest handoff in seconds, inertial blend shoulder carry and extra whiff recovery.
 const LINKS = {
 	0: {1: [.205,.145,.16,.04], 0: [.215,.102,.09,0.]},
-	1: {2: [.284,.155,.21,.04]},
+	1: {2: [.270,.155,.21,.04]},
 	2: {1: [.270,.142,.16,.04]},
 	3: {2: [.310,.155,.21,.04]}
 }

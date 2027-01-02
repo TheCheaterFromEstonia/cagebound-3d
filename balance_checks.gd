@@ -22,7 +22,7 @@ func reset():
 func incoming(id,power=1.,zone=0,counter=false,blocked=false):
 	return {"move":id,"zone":zone,"counter":counter,"blocked":blocked,"power":power}
 
-func jab(range_m,speed,rate):
+func straight(range_m,speed,rate,move=0):
 	reset()
 	var a=arena.player
 	var b=arena.cpu
@@ -34,7 +34,7 @@ func jab(range_m,speed,rate):
 	a.pose(0.,0.)
 	b.pose(0.,0.)
 	b.travel=Vector3.BACK*speed
-	a.start(0)
+	a.start(move)
 	for frame in rate:
 		a.tick(dt,false)
 		if a.attack<0:break
@@ -97,12 +97,21 @@ func run():
 		reset()
 		a.start(i)
 		b.receive(incoming(i))
-		check(is_equal_approx(100.-b.hp,[3.,5.6,7.1,8.2,3.9,6.5,8.6][i]*.75),"Standing damage "+str(i))
+		check(is_equal_approx(100.-b.hp,[3.,6.,7.1,8.2,3.9,6.5,8.6][i]*.75),"Standing damage "+str(i))
 		check(is_equal_approx(100.-a.energy,[6.,12.,11.,14.,15.,21.,28.][i]*.75),"Energy "+str(i))
+	for timed in [true,false]:
+		reset()
+		b.last_guard=0. if timed else .4
+		var outcome=b.receive(incoming(1,1.,0,false,true))
+		check(outcome=="BLOCK" and is_equal_approx(b.hp,100. if timed else 99.55),"Cross block damage")
+		check(is_equal_approx(b.posture,100.-4.5*(1.9 if timed else 4.1)),"Cross block posture")
 	for rate in [30,60,120]:
-		var short=jab(.84,0.,rate)
-		var flush=jab(1.22,0.,rate)
-		var incoming_jab=jab(1.49,2.,rate)
+		var short=straight(.84,0.,rate)
+		var flush=straight(1.22,0.,rate)
+		var cross_damage=straight(1.22,0.,rate,1)
+		print("Clean 1.22m at %d Hz, jab %.2f / cross %.2f"%[rate,flush,cross_damage])
+		check(cross_damage>flush*1.5,"Clean cross outdamages jab "+str(rate))
+		var incoming_jab=straight(1.49,2.,rate)
 		print("JAB ",rate," Hz: cramped %.2f / clean %.2f / stepping in %.2f"%[short,flush,incoming_jab])
 		check(short>0 and flush>short*2. and incoming_jab>flush*1.1,"Contact quality "+str(rate))
 	rock_checks()
