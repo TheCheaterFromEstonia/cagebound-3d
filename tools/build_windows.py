@@ -23,7 +23,7 @@ TEMPLATE = Path(os.getenv("GODOT_WINDOWS_TEMPLATE", TEMPLATE)).resolve()
 FILES = """
 Menu.tscn menu.gd fight_broadcast.gd fight_icons.gd fight_print.gdshader game_settings.gd frame_meter.gd Arena.tscn arena.gd build_tag.gd canvas_mat.gd career.gd circuit.gd press_room.gd career_content.gd career_hub.gd camp_drill.gd chain.gdshader
 combat_debug.gd crowd.gd facial_damage.gdshader fight_audio.gd fight_fx.gd
-fighter_art.gd fighter.gd footwork.gd fighter_fade.glb ground_game.gd ground_pose.gd takedown.gd
+fighter_art.gd fighter.gd footwork.gd fighter_fade.glb haircuts.glb kit.gdshader ground_game.gd ground_pose.gd takedown.gd
 hud.gd scorebug.gd impact_debug.gd ko_fall.gd live_test.gd lower_body.gd lower_body.json
 athlete.glb legs.glb mma_glove.glb opponent.gd rig_debug.gd rocked.gdshader spectators.gdshader striker.json strike_transfer.glb
 venue.gd voice.gd harbor_hall.glb northstar_pavilion.glb apex_dome.glb

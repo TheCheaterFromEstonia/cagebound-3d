@@ -9,7 +9,10 @@ const HAIR_COLORS=["Natural","Black","Chestnut","Copper","Blond","Silver"]
 const DYES=["","191618","523023","9a4826","c9a264","928e86"]
 const STYLES=["Boxer","Kickboxer","Wrestler","Counter striker","Pressure fighter","Submission artist"]
 const SKIN=["643923","8b5034","a76d4b","c18b63","d89d78","e0b294"]
-const HAIR=["Shaved","Dark fade","Copper crop","Blond fade","Coils","Buzz cut"]
+const HAIR=["Shaved","Dark fade","Copper crop","Blond fade","Coils","Buzz cut",
+	"Middle part","Slick back","Long curtains","Quiff","High top","Topknot","Mohawk","Side part",
+	"French crop","Cornrows","Afro","Faux hawk","Fringe","Surfer","Curly fringe","Mullet"]
+const SPONSORS=["Jetwave","Polar Run","Orbit Fit","Voltshift"]
 const FIRST=["Leo","Nico","Ivo","Caleb","Yuri","Dario","Rafi","Dante","Kenji","Omar","Arun",
 	"Marek","Noah","Luka","Elias","Ciro","Jalen","Ivan","Enzo","Soren","Yuto","Malik",
 	"Tomas","Amir","Kai","Bruno","Hugo","Leon","Andre","Emil","Rayan","Finn","Thiago"]
@@ -27,7 +30,7 @@ const GYMS=[
 	["Redline Lab","Maya Frost",3,120,"Change levels as the jab retracts."]]
 const COACH_XP=[1,2,1,1,2,2]
 const AFFINITY=[0,2,3,1,2,1]
-const DRILLS=["Combo calls","Guard reads","Footwork","Shot entries"]
+const DRILLS=["Combo calls","Pass defense","Footwork","Shot entries"]
 const STATS=["Striking","Grappling","Cardio","Takedowns"]
 
 static func roster_entry(division,index):
@@ -38,7 +41,7 @@ static func roster_entry(division,index):
 	return {"name":FIRST[(index+division*11)%33]+" "+LAST[family],
 		"age":22+(index*7+division*3)%16,"country":(index*3+division)%COUNTRIES.size(),
 		"beard":(index/2+division)%3,"dye":0,"style":(index*5+division*3)%6,"skin":(n+index/3+division*2)%6,
-		"hair":(index*5+index/4+division)%6,"cm":base+(index*7+division*5)%13-6,
+		"sponsor":index%4,"hair":(index*7+division*3)%HAIR.size(),"cm":base+(index*7+division*5)%13-6,
 		"kit":(index*7+division)%20,"w":3+index/2+(10-index%11),"l":n%6,
 		"form":[], "heat":0,"series":[0,0,0]}
 

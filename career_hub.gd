@@ -502,11 +502,17 @@ func fighter():
 		m.panel(p,826,y+8,280,11,INK,5)
 		if d.skills[i]: m.panel(p,826,y+8,280*d.skills[i]/30.,11,accent,5)
 		line("%d / 30"%d.skills[i],1120,y,95,16)
-	btn("EditStyle","Edit appearance",88,557,495,edit_style,true,52)
-	line("Title wins     HFL  %d     /     NC  %d     /     APEX  %d"%d.belts,650,505,556,18,GREEN)
+	btn("EditStyle","Edit appearance",81,556,165,edit_style,true,52)
+	btn("Sponsor","Kit sponsor   /   "+C.SPONSORS[d.player.get("sponsor",0)]+"     >",650,498,560,change_sponsor)
+	m.message.text="Title wins     HFL  %d     /     NC  %d     /     APEX  %d"%d.belts
 	btn("KitPrev","<",650,569,65,action.bind(c.select_shorts.bind(-1),"Fighter"))
 	line("Shorts    /    "+c.SHORTS[c.shorts_index][0],765,578,342,21,m.WHITE,true)
 	btn("KitNext",">",1150,569,65,action.bind(c.select_shorts.bind(1),"Fighter"))
+
+func change_sponsor():
+	d.player.sponsor=(d.player.get("sponsor",0)+1)%C.SPONSORS.size()
+	c._save()
+	go("Fighter")
 
 func feed():
 	line("RINGSIDE",64,180,302,28,m.WHITE,true)
@@ -524,13 +530,14 @@ func feed():
 		m.poster(p,x,243,370,208,m.DARK,color.darkened(.22),j*.18)
 		m.panel(p,x,451,370,177,m.TILE,0)
 		m.broadcast.portrait(m,p,who,Rect2(x+144,243,226,208),c.shorts_index if post.id==-1 else who.kit,true,true)
-		line("@"+c.PROMOTIONS[post.league].mark.to_lower()+"fight",x+17,257,174,16,color,true)
+		var account=who.name.to_lower().replace(" ","") if post.topic in ["Callout","Press room","Around camp"] else c.PROMOTIONS[post.league].mark.to_lower()+"fight"
+		line("@"+account,x+17,257,174,16,color,true)
 		line("W%02d"%post.week,x+17,294,125,14,m.WHITE,true)
 		m.wash(p,x,353,370,98,Color("11121b00"),m.DARK)
 		m.big(p,post.topic.to_upper(),x+16,395,336,31)
 		var body=line(post.body,x+16,460,339,16,m.WHITE,true)
 		body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		body.size.y=94
+		body.size.y=99
 		line(C.DIVISIONS[post.division],x+16,576,186,16,m.MUTED)
 		btn("Like"+str(i),("Liked" if post.liked else "Like")+"   %d"%(post.hearts+int(post.liked)),x+209,565,145,heart.bind(j),post.liked,44)
 	m.message.text="Follow results, callouts and interviews as the season unfolds."

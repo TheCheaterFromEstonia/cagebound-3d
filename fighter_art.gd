@@ -194,6 +194,12 @@ func load_shapes():
 		push_error("Cannot load fighter_fade.glb")
 		return false
 	loaded["head"]=face.meshes[0].mesh.get_mesh()
+	var catalog=GLTFState.new()
+	if GLTFDocument.new().append_from_file("res://haircuts.glb",catalog)!=OK: return false
+	for i in catalog.meshes.size():
+		loaded[catalog.json.meshes[i].name]=catalog.meshes[i].mesh.get_mesh()
+	for i in range(6,preload("res://career_content.gd").HAIR.size()):
+		if not loaded.has("Cut%02d"%i): return false
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://striker.json"))
 	var parts = ["arm","forearm","tape","torso"]
 	if not data is Dictionary or not data.has_all(parts):
@@ -273,7 +279,7 @@ func career_head(source):
 		var mat=source.surface_get_material(i)
 		var group=mat.resource_name.get_slice(".",0)
 		var hair=group in ["Crop","Roots","Umber","Tips","Fade"]
-		if hair and (profile.hair==0 or (profile.hair==5 and group!="Fade")): continue
+		if hair and (profile.hair==0 or (profile.hair>=5 and group!="Fade")): continue
 		var arrays=source.surface_get_arrays(i)
 		# crop.py groups eyebrows and beard together. Keep the eyebrows.
 		if group=="Brow" and profile.get("beard",2)==0:
@@ -296,6 +302,11 @@ func career_head(source):
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		result.surface_set_material(result.get_surface_count()-1,mat)
 	return result
+
+func hair_color():
+	var natural=["38251c","211916","994426","c49a5e","191316","49362a"]
+	if profile.get("dye",0)>0: return Color(preload("res://career_content.gd").DYES[profile.dye])
+	return Color(natural[profile.hair] if profile.hair<6 else "36241d")
 
 func build(red):
 	if shapes.is_empty() and not load_shapes():
@@ -329,15 +340,23 @@ func build(red):
 		elif key in ["Vermilion","Concha"] and red:
 			mat.albedo_color=mat.albedo_color.darkened(.3)
 		if profile:
-			var hair=Color(["38251c","211916","994426","c49a5e","191316","49362a"][profile.hair])
-			if profile.get("dye",0)>0: hair=Color(preload("res://career_content.gd").DYES[profile.dye])
+			var hair=hair_color()
 			if key in ["Crop","Roots","Umber","Tips","Fade","Brow"]:
 				mat.albedo_color=hair.darkened(.55) if key in ["Brow","Roots"] else hair
 				if key=="Brow" and profile.get("beard",2)==1: mat.albedo_color=hair.lerp(skin.albedo_color,.68)
 				if key=="Fade": mat.albedo_color=hair.lerp(skin.albedo_color,.38)
 			if key in ["Concha","Vermilion"]: mat.albedo_color=skin.albedo_color.lerp(Color("832f2c"),.36)
+		if key in ["Crop","Roots","Umber","Tips","Fade"]:
+			mat.roughness=1.
+			mat.metallic=0.
+			mat.metallic_specular=0.
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		head.set_surface_override_material(j,mat)
+	if profile and profile.hair>=6:
+		var cut=piece(head,"Cut%02d"%profile.hair,paint("221815"))
+		cut.material_override.albedo_color=hair_color()
+		cut.material_override.roughness=1.
+		cut.material_override.metallic_specular=0.
 	var trunk_skin=skin.duplicate()
 	trunk_skin.vertex_color_use_as_albedo=true
 	torso=piece(chest,"torso",trunk_skin)
@@ -365,7 +384,7 @@ func build(red):
 		add_child(foot)
 		legs.append([thigh,calf,foot])
 	add_child(lower)
-	lower.build(shapes["lower"],skin,shorts)
+	lower.build(shapes["lower"],skin,shorts,profile.get("sponsor",int(red)))
 	return true
 
 # Solve the hinge in the plane selected by its pole. A small bend avoids lockout.

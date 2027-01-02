@@ -8,7 +8,13 @@ const ORIGINS = [
 	Vector3(-.098,-.852,0),Vector3(.098,-.852,0)
 ]
 
-var shorts_material: StandardMaterial3D
+class Kit extends ShaderMaterial:
+	var albedo_color:Color:
+		set(value):
+			albedo_color=value
+			set_shader_parameter("kit",value)
+
+var shorts_material: Kit
 
 static func load_legs() -> Dictionary:
 	var state := GLTFState.new()
@@ -30,7 +36,7 @@ static func load_legs() -> Dictionary:
 		return {}
 	return {"mesh":state.meshes[0].mesh.get_mesh(),"binding":binding}
 
-func build(data,skin_material,cloth_material):
+func build(data,skin_material,cloth_material,sponsor=0):
 	var clothing := Skin.new()
 	for i in NAMES.size():
 		add_bone(NAMES[i])
@@ -43,13 +49,12 @@ func build(data,skin_material,cloth_material):
 	arrays.resize(Mesh.ARRAY_MAX)
 	var points = PackedVector3Array()
 	var normals = PackedVector3Array()
-	var colors = PackedColorArray()
+	var uv = PackedVector2Array()
 	for j in range(0,src.v.size(),3):
 		points.append(Vector3(src.v[j],src.v[j+1],src.v[j+2]))
 		normals.append(Vector3(src.n[j],src.n[j+1],src.n[j+2]))
-	for mix_value in src.trim:
-		colors.append(Color.WHITE.lerp(Color("737580"),mix_value))
-	arrays[Mesh.ARRAY_COLOR] = colors
+	for v in points: uv.append(Vector2(v.x,v.y))
+	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(src.i)
@@ -57,10 +62,10 @@ func build(data,skin_material,cloth_material):
 	arrays[Mesh.ARRAY_WEIGHTS] = PackedFloat32Array(src.weights)
 	var geometry = ArrayMesh.new()
 	geometry.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	shorts_material=cloth_material.duplicate()
-	shorts_material.vertex_color_use_as_albedo = true
-	shorts_material.vertex_color_is_srgb = true
-	shorts_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shorts_material=Kit.new()
+	shorts_material.shader=preload("res://kit.gdshader")
+	shorts_material.albedo_color=cloth_material.albedo_color
+	shorts_material.set_shader_parameter("sponsor",sponsor)
 	var material = skin_material.duplicate()
 	material.vertex_color_use_as_albedo = true
 	var nails = material.duplicate()

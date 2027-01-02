@@ -71,9 +71,11 @@ func practice(arena,i):
 				key.keycode=KEY_Q if move==2 else KEY_E
 				key.pressed=true
 				arena._input(key)
-		if i==1:
-			hold(KEY_SHIFT,true)
-			hold(KEY_SPACE,d.sequence[d.step])
+		if i==1 and arena.ground.attempt==-1 and arena.ground.elapsed>.38:
+			var key=InputEventKey.new()
+			key.keycode=arena.ground.direction
+			key.pressed=true
+			arena._input(key)
 		if i==3 and d.clock>1.17:
 			var key=InputEventKey.new()
 			key.keycode=KEY_T
@@ -86,7 +88,7 @@ func practice(arena,i):
 			hold(KEY_W,goal.z<-.13)
 			hold(KEY_S,goal.z>.13)
 		d.tick(1./60)
-		if tick==62: await shot("drill"+str(i))
+		if tick==(112 if i==3 else 62): await shot("drill"+str(i))
 	for code in [KEY_SHIFT,KEY_SPACE,KEY_A,KEY_D,KEY_W,KEY_S]: hold(code,false)
 	check(d.score==5 and d.finished,"Drill %d actual controls score %d / 5"%[i,d.score])
 	await tap(KEY_ENTER)
@@ -233,6 +235,8 @@ func run():
 		if i==2: menu.screen.get_node("Gym2").pressed.emit()
 		await shot("hub"+str(i))
 	menu.screen.get_node("Tab5").pressed.emit()
+	menu.screen.get_node("Sponsor").pressed.emit()
+	check(menu.career.d.player.sponsor==1,"Choose sponsor")
 	menu.screen.get_node("EditStyle").pressed.emit()
 	menu.screen.get_node("Next6").pressed.emit()
 	menu.screen.get_node("ApplyStyle").pressed.emit()

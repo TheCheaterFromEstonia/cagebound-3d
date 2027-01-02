@@ -12,7 +12,7 @@ static func init(d):
 	d.results=[]
 	d.bouts=0
 	d.press=[]
-	d.sponsor=0
+	d.player.sponsor=d.player.get("sponsor",0)
 	for f in d.roster: f.heat=0
 	for division in C.DIVISIONS.size():
 		if division==d.division:

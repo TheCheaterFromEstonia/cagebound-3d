@@ -23,7 +23,6 @@ var committed=false
 var cue_time=0.
 var feedback=""
 var sent=false
-var partner_move=0
 var lane_offset=0
 var held=0.
 var marker
@@ -34,14 +33,16 @@ func setup(owner_arena,index):
 	mode=index
 	sequence=CHAINS.pick_random().duplicate()
 	if mode==1:
-		sequence=[false,true,false,true,randi()%2==0]
+		sequence=[KEY_A,KEY_W,KEY_D,KEY_A,KEY_W]
 		sequence.shuffle()
-		if sequence[0]==sequence[1] and sequence[1]==sequence[2]: sequence.reverse()
 	lane_offset=randi_range(0,4)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	arena.player.position=Vector3(-.52,0,0)
 	arena.cpu.position=Vector3(.52,0,0)
+	if mode==1:
+		arena.ground.shoot(arena,-1)
+		for j in 74: arena.ground.step(arena,1./60)
 	if mode==2:
 		arena.player.position=Vector3(-1.,0,0)
 		arena.cpu.position=Vector3(.85,0,0)
@@ -59,7 +60,7 @@ func setup(owner_arena,index):
 		place_marker()
 	arena.face_opponent(1)
 	for f in [arena.cpu,arena.player]:
-		f.pose(0.,0.)
+		if mode!=1: f.pose(0.,0.)
 		f.reset_physics_interpolation()
 	arena.frame(1.)
 	arena.camera.reset_physics_interpolation()
@@ -82,10 +83,22 @@ func handle(e):
 	if finished and e is InputEventKey and e.keycode==KEY_ENTER:
 		leave()
 		return true
-	if started and not finished and mode==3 and e is InputEventKey and e.keycode==KEY_T:
-		var clean=sent and clock>=1.13 and clock<=1.68
-		award(clean,"LEVEL CHANGE" if clean else "OFF TIMING")
-		return true
+	if started and not finished and e is InputEventKey:
+		var g=arena.ground
+		if mode==1 and g.attempt==-1 and e.keycode in g.DIRECTIONS:
+			g.handle(arena,e.keycode)
+			if not g.attempt: award(true,"STOPPED")
+			elif g.misses==2:
+				g.attempt=0
+				award(false,"MISREAD")
+			return true
+		if mode==3 and e.keycode==KEY_T and not g.active():
+			if sent and clock>=1.13 and clock<=1.68:
+				arena.player.energy=100
+				g.shoot(arena,1)
+				if g.active(): return true
+			award(false,"OFF TIMING")
+			return true
 	if not started or finished or mode!=0: return true
 	return e is InputEventKey and e.keycode not in [KEY_Q,KEY_E]
 
@@ -119,10 +132,6 @@ func partner():
 	if mode==3 and not sent and clock>=.86:
 		attack=0
 		sent=true
-	if mode==1 and not sent and clock>=1.13:
-		attack=partner_move
-		low=sequence[step]
-		sent=true
 	return {"strike":attack,"low":low,"move":Vector3.ZERO,"block":false,"defend_low":false}
 
 func contact(attacker,event):
@@ -133,9 +142,28 @@ func contact(attacker,event):
 		else:
 			feedback="NEXT   /   "+NAMES[sequence[step]]
 			cue_time=.6
-	elif mode==1 and sent and attacker==arena.cpu:
-		award(event.blocked,"BLOCKED" if event.blocked else "OPEN GUARD")
-		partner_move=randi_range(0,1)
+
+func grappling(dt):
+	var g=arena.ground
+	g.cpu_wait=5.
+	if not sent and clock>=.82:
+		g.start_move(arena,-1,sequence[step])
+		sent=true
+	if g.attempt==-1 and g.elapsed+dt>=g.window:
+		g.attempt=0
+		award(false,"LATE")
+	g.step(arena,dt)
+
+func entry(dt):
+	var g=arena.ground
+	g.step(arena,dt)
+	if g.state==g.DOWN and g.time>.14:
+		g.rise(arena)
+		# Interpolate back to center during the stand, before the next rep.
+		g.anchor=Vector3.ZERO
+		g.heading=Basis(Vector3.UP,PI/2)
+	if not g.active():
+		award(true,"TAKEDOWN")
 
 func tick(dt):
 	if committed or finished or not started: return
@@ -145,10 +173,15 @@ func tick(dt):
 	if left<=0:
 		complete()
 		return
-	arena.standing(dt)
+	if mode==1: grappling(dt)
+	elif mode==3 and arena.ground.active():
+		clock=0.
+		entry(dt)
+	else:
+		if mode==3: arena.ground.cooldown=maxf(0.,arena.ground.cooldown-dt)
+		arena.standing(dt)
 	if not finished:
 		if mode==3 and clock>1.85: award(false,"LATE")
-		elif mode==1 and sent and clock>1.92: award(false,"LATE")
 		elif mode==2:
 			var foot=arena.player.position
 			foot.y=marker.position.y
@@ -174,7 +207,7 @@ func _draw():
 		caption(result,250,634,780,22,GREEN)
 		caption("Enter    Return to training",250,669,780,17)
 	elif not started:
-		caption(["Land the calls in order with the mouse, Q and E.","Block high with Shift. Hold Space too for body shots.","Move with WASD. Stop inside each blue ring.","Read the jab. Tap T on the pullback when the cue turns green."][mode],250,630,780,19)
+		caption(["Land the calls in order with the mouse, Q and E.","Deny the pass. Match the A, W or D prompt before the bar runs out.","Move with WASD. Stop inside each blue ring.","Read the jab. Tap T on the pullback when the cue turns green."][mode],250,630,780,19)
 		caption("Enter    Begin drill        /        Esc    Back to training",250,671,780,18,GOLD)
 	else:
 		if mode==0:
@@ -183,11 +216,17 @@ func _draw():
 				var color=GOLD if i==step else (GREEN if i<step else Color("9faac0"))
 				caption(NAMES[sequence[i]],x,627,146,16,color)
 				caption(KEYS[sequence[i]],x,654,146,17,color)
+		elif mode==3 and arena.ground.active():
+			caption("DRIVE THROUGH",250,643,780,25,GREEN)
 		elif mode==3:
 			var opening=clock>=1.13 and clock<=1.68
 			caption("T   /   SHOOT" if opening else "READ THE JAB",250,643,780,25,GREEN if opening else GOLD)
 		elif mode==1:
-			caption("BODY    /    SHIFT + SPACE" if sequence[step] else "HEAD    /    SHIFT",250,643,780,25,GOLD)
+			var g=arena.ground
+			if g.attempt==-1:
+				caption("DENY   /   "+g.technique.to_upper()+"    /    "+g.LETTERS[g.direction],250,638,780,22,GOLD)
+				draw_rect(Rect2(429,649,422*(1.-g.elapsed/g.window),4),GREEN)
+			else: caption("READ THE PASS",250,638,780,21)
 		else:
 			caption("WASD    /    Plant your feet inside the blue ring",250,643,780,21,GOLD)
 		caption(feedback if cue_time>0 else "Esc    Leave drill",250,684,780,15,GREEN if cue_time>0 else Color("c0c7d2"))
